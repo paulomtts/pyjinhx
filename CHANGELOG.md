@@ -24,6 +24,12 @@
   and each component script ran twice; a component returned as an htmx fragment carried
   its assets twice the same way. Inline scripts now carry `data-pjx-asset` like inline
   styles, so the client reports them and a later delta does not send them again.
+- A route declared with `@app.get(...)` before `setup()` answers again. Adapting it rebuilt
+  the route's ASGI app with Starlette's `request_response`, which does not open the
+  per-request exit stack FastAPI's dependency solving needs, so every request failed with
+  `fastapi_inner_astack not found`. On FastAPI 0.137 to 0.139 a synchronous handler also
+  had its adapted async wrapper run in the threadpool and returned a coroutine. Routers
+  were unaffected.
 - Migration guide `load()` examples narrow the optional `ctx` before using it, so they type-check.
 
 ## 1.18.0 — Role-based package layout (2026-11-26)

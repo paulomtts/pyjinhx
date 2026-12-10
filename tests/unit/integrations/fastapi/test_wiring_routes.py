@@ -150,6 +150,23 @@ def test_include_router_before_setup_is_adapted():
     assert "<div>hello before</div>" in response.text
 
 
+def test_app_route_declared_before_setup_is_adapted():
+    app = FastAPI()
+
+    @app.get("/direct-before")
+    def direct_before():
+        return Greeting(name="direct")
+
+    apply_setup(app, _settings())
+
+    with TestClient(app) as client:
+        response = client.get("/direct-before")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "<div>hello direct</div>" in response.text
+
+
 def test_nested_include_router_is_adapted_end_to_end():
     from fastapi import APIRouter
 

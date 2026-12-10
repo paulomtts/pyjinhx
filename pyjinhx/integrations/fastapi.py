@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import inspect
 import logging
@@ -387,8 +388,9 @@ def _install_route_adaptation(backend: FastAPIBackend, app: Starlette) -> None:
     function ever runs. Omit the return annotation, or annotate with a real
     BaseComponent/pydantic subclass, on routes declared ahead of setup.
     """
-    from fastapi.routing import APIRoute
-    from starlette.routing import request_response
+    # FastAPI's own request_response, not Starlette's: only FastAPI's opens the
+    # per-request exit stack its dependency solving asserts on.
+    from fastapi.routing import APIRoute, request_response
 
     class PjxRoute(APIRoute):
         def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any):
@@ -403,6 +405,10 @@ def _install_route_adaptation(backend: FastAPIBackend, app: Starlette) -> None:
                 if call is not None and not getattr(call, "__pjx_adapted__", False):
                     adapted = _adapt_endpoint(backend, call)
                     route.dependant.call = adapted
+                    # fastapi < 0.140 caches whether the call is a coroutine
+                    # function, which the async ``adapted`` may have changed.
+                    with contextlib.suppress(AttributeError):
+                        del route.dependant.is_coroutine_callable  # pyright: ignore[reportAttributeAccessIssue]
                     # An included sub-router is dispatched through effective
                     # route contexts that fastapi rebuilds from ``endpoint``,
                     # not from the dependant we just patched.
