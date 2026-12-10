@@ -249,6 +249,10 @@ class RenderSession:
         # assets some other way (a build step, a CDN) suppresses emission.
         self.css_mode: AssetMode = AssetMode.INLINE
         self.js_mode: AssetMode = AssetMode.INLINE
+        # Tokens of the component assets emit_assets already put in this
+        # response, so the reactive delta composed after it does not send them
+        # a second time.
+        self.delivered_assets: set[str] = set()
         # The pjx.js + htmx payload for this render, set by client/inject.py and
         # read by emit_assets. Kept off css_assets/js_assets because those hold
         # file paths from component descriptors, while this is source text with
@@ -264,6 +268,11 @@ class RenderSession:
         # ahead of pjx-style and every builtin so any later rule can override
         # a token.
         self.theme_style: str | None = None
+        # BUNDLE mode's CSS link and JS preload. Apart from the other runtime
+        # tags because they are placed in the document's <head>, not after the
+        # markup: a stylesheet linked after the body lets a first visit paint
+        # unstyled.
+        self.head_tags: str | None = None
         self.runtime_injected: bool = False
         # Re-entrancy depth for render(): a nested .render() (a parent
         # stringifying a child mid-build) sees depth > 0 and skips emission, so
@@ -314,6 +323,15 @@ class RenderSession:
         # entry is worse than one that stops.
         for callback in self.on_rendered:
             callback(component, level, self)
+
+
+def _session_for(settings: "PjxSettings") -> RenderSession:
+    """A RenderSession on ``settings``' shared environment and asset delivery."""
+    session = RenderSession(jinja_env=_environment_for(settings))
+    if settings.assets == "bundle":
+        session.css_mode = AssetMode.BUNDLE
+        session.js_mode = AssetMode.BUNDLE
+    return session
 
 
 def current_session() -> RenderSession | None:
@@ -507,8 +525,7 @@ def request_scope(
         # caller that supplied one already chose its environment.
         from pyjinhx.config import current_settings
 
-        settings = current_settings()
-        session = RenderSession(jinja_env=_environment_for(settings))
+        session = _session_for(current_settings())
     session_token = _render_session.set(session)
     instances_token = _instances.set({})
     dirtied_token = _dirtied.set(set())

@@ -253,7 +253,8 @@ def test_rendering_inlines_the_blocks_and_strips_them_from_markup(
 
     token = asset_token(InlineAsset(template, "css"))
     assert f'<style data-pjx-asset="{token}">.card {{ color: red; }}</style>' in out
-    assert '<script>console.log("card");</script>' in out
+    js_token = asset_token(InlineAsset(template, "js"))
+    assert f'<script data-pjx-asset="{js_token}">console.log("card");</script>' in out
     assert out.count(".card { color: red; }") == 1
     assert "{#" not in out
 

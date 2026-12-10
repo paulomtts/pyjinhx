@@ -282,9 +282,9 @@ hook and emits no asset tags at all, which is exactly why it is only for inspect
 ???+ question "Why co-located assets?"
     Components carry their own behavior and styling. Collecting at the **root render** avoids duplicate script tags when nested components share assets.
 
-    Partial responses are not left behind: the response composer looks at which assets this request's fan-out needs, subtracts what the browser reports in `X-PJX-Assets`, and appends the difference as OOB `<style>`/`<script>` fragments. That delta delivery only happens for the kinds the session delivers inline — a session in `AssetMode.LINK` or `AssetMode.NONE` gets nothing, which is correct when a bundle already ships them.
+    Partial responses are not left behind: the response composer looks at which assets this request's fan-out needs, subtracts what the browser reports in `X-PJX-Assets`, and appends the difference as OOB `<style>`/`<script>` fragments. That delta delivery only happens for the kinds the session delivers inline — a session in `AssetMode.LINK`, `NONE` or `BUNDLE` gets nothing, which is correct when a bundle already ships them.
 
-    Production: use `AssetMode.NONE` and serve a pre-built bundle. See [Asset collection](../guide/assets.md).
+    Production: `setup(..., assets="bundle")`. See [Bundle mode](../guide/assets.md#bundle-mode).
 
 ---
 
@@ -727,26 +727,21 @@ one request, so there's nothing to keep consistent across workers.
 ## Step 13 — Production assets
 
 Inlining every component's CSS and JS into every response is the right default in
-development and the wrong one in production. The production shape is: build one CSS and
-one JS bundle from all component assets at startup, serve them as static files, link them
-from your layout `<head>`, and switch the request off inline delivery so components don't
-duplicate what the bundle already ships.
+development and the wrong one in production. The production shape is one CSS and one JS
+bundle, built from every component's assets at startup and cached by the browser for good,
+with no response repeating what the bundle already ships. One setting does it:
 
-The switch is `AssetMode`. `css_mode` and `js_mode` are **per-`RenderSession` attributes**
-— each defaults to `AssetMode.INLINE` — not a process-wide setting, so what you change is
-the session that `setup()`'s middleware opened for the current request. Setting both to
-`AssetMode.NONE` makes that response emit only HTML.
+```python
+setup(app, components_root="./components", assets="bundle")
+```
 
-!!! warning "The client runtime rides on inline JS"
-    Runtime injection no-ops when `js_mode` is not `AssetMode.INLINE`, so switching to
-    `NONE` also stops `pjx.js` and the vendored htmx from shipping — and without them
-    nothing sends the manifest, so nothing fans out. If you turn inline JS off you must
-    serve the runtime yourself: link `pjx.js` as a static file, or fold it into your
-    bundle.
+`PJX_ASSETS=bundle` in the environment does the same, so development can stay inline. The
+JS bundle starts with htmx and `pjx.js`, a cold page links the two bundles in place of the
+inlined runtime, and fragments and OOB swaps carry no asset at all. Each bundle's URL holds a
+digest of its contents, so a deploy that changes any asset changes the URL.
 
-See [Assets](../guide/assets.md#one-bundle-deployment) for the whole recipe — collecting
-the asset paths, the bundle-serving route with ETags, reaching the current request's
-session, and shipping the runtime statically.
+See [Bundle mode](../guide/assets.md#bundle-mode) for the order inside each bundle, adding your
+own files to it, and what it does not do.
 
 ---
 
@@ -788,7 +783,7 @@ The per-step **Why?** panels above cover the *why*; this is the at-a-glance *wha
 | **Required** | `setup(app, components_root=...)` (registers tags, wires `FastAPIBackend` + `PjxScopeMiddleware`) · component modules imported above `setup()`, routes declared below it · routes **return components**, never pre-rendered markup · explicit `id=` on every addressable region · `ReactiveComponent` (`react={...}` + classmethod `load()`) · `@mutates(Keys.…)` on mutations · `PjxKey` on keyed rows · `load()` lets `LookupError` out when the region is gone |
 | **Auto-provided** | HTMX + `pjx.js` (vendored, inlined on cold root renders while `js_mode` is `INLINE`; the htmx copy self-guards with `if (!window.htmx)`) · `data-pjx-id`/`-type`/`-hash`/`-load` stamping · OOB fan-out and asset delta on every composed response |
 | **Recommended** | `AppContext` · `data-pjx-reacts` + `data-pjx-loading` indicators · `setup(..., reactive_dev=True)` in dev |
-| **Production** | `AssetMode.NONE` + pre-built bundle, with `pjx.js` served yourself ([Assets](../guide/assets.md#one-bundle-deployment)) |
+| **Production** | `setup(..., assets="bundle")` ([Bundle mode](../guide/assets.md#bundle-mode)) |
 
 ---
 

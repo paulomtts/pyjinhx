@@ -17,9 +17,10 @@ class AssetMode(str, Enum):
     INLINE = "inline"
     NONE = "none"
     LINK = "link"
+    BUNDLE = "bundle"
 ```
 
-How a kind of asset (CSS or JS) reaches the page for one render. `INLINE` writes the file's contents directly into the response, `LINK` emits a `<link>`/`<script src>` tag, `NONE` emits nothing.
+How a kind of asset (CSS or JS) reaches the page for one render. `INLINE` writes the file's contents directly into the response, `LINK` emits a `<link>`/`<script src>` tag, `NONE` emits nothing, `BUNDLE` emits only the cold render's two bundle tags (see [Bundle mode](../guide/assets.md#bundle-mode)).
 
 ## AssetManifest
 
@@ -42,7 +43,17 @@ def emit_assets(
 
 Return the markup for a session's accumulated assets, per its `css_mode`/`js_mode` delivery mode. `resolver` maps an asset path to the URL it is served from, and is required only when a kind is in `LINK` mode.
 
+In `BUNDLE` mode that is the JS bundle's `<script src>` alone: the CSS bundle's `<link>` is in `session.head_tags`, for `place_head_tags`.
+
 **Raises:** `OSError` if an asset file is missing or unreadable under `INLINE` mode; `ValueError` if a kind is in `LINK` mode and no resolver was given.
+
+## place_head_tags
+
+```python
+def place_head_tags(session: RenderSession, markup: str) -> str
+```
+
+Return `markup` with `session.head_tags` (`BUNDLE` mode's CSS link and JS preload) inserted right before its first `</head>`, or ahead of it when it has none. `render()` calls it on the outermost render; markup is returned unchanged when the session has no head tags.
 
 ## asset_manifest
 

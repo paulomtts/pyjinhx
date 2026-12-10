@@ -14,6 +14,7 @@ from pyjinhx.client import (
     read_pjx_theme_css,
     read_vendored_htmx,
 )
+from pyjinhx.client.bundle import current_bundle
 from pyjinhx.rendering.assets import AssetMode
 from pyjinhx.rendering.session import RenderSession
 
@@ -75,12 +76,17 @@ def _is_mounted_request(request: Any) -> bool:
 
 
 def inject_runtime(session: RenderSession, request: Any = None) -> None:
-    """Record the inline pjx.js runtime on ``session`` for a cold render.
+    """Record the pjx.js runtime on ``session`` for a cold render.
 
-    Also records the ``<style id="pjx-theme">`` block when the configured
-    ``PjxSettings.theme`` is ``"default"``. No-ops when the request already
+    Inline, the runtime is one ``<script>`` plus the ``<style id="pjx-style">``
+    block, and the ``<style id="pjx-theme">`` block when the configured
+    ``PjxSettings.theme`` is ``"default"``. In BUNDLE mode a kind's runtime is
+    the published bundle instead, since the bundle holds the runtime, the
+    theme and every component asset: the CSS bundle's ``<link>`` and a
+    preload of the JS bundle go to ``session.head_tags``, and the JS bundle's
+    ``<script src>`` to ``session.runtime_script``. No-ops when the request already
     carries the mounted header, when this session was injected once already,
-    or when JS is not delivered inline.
+    or when JS is delivered neither inline nor bundled.
 
     Args:
         session: The RenderSession this render writes into.
@@ -90,28 +96,51 @@ def inject_runtime(session: RenderSession, request: Any = None) -> None:
     Raises:
         OSError: If pjx.js, the vendored htmx source, a loading artifact, or
             the theme sheet cannot be read.
+        RuntimeError: If a kind is in BUNDLE mode and no bundle was published.
     """
     if _is_mounted_request(request):
         return
     if session.runtime_injected:
         return
-    if session.js_mode is not AssetMode.INLINE:
+    if session.js_mode not in (AssetMode.INLINE, AssetMode.BUNDLE):
         return
-    # Function-local by necessity: config imports the render spine at import
-    # time, so a module-scope edge from here back up to it would be a real
-    # cycle. Read per call so a configure_pyjinhx() before the render counts.
-    from pyjinhx.config import current_settings
+    bundle = None
+    if AssetMode.BUNDLE in (session.css_mode, session.js_mode):
+        bundle = current_bundle()
+        if bundle is None:
+            raise RuntimeError(
+                "BUNDLE asset mode needs a built bundle; configure pyjinhx with "
+                "PjxSettings(assets='bundle') before rendering."
+            )
+    head_tags: list[str] = []
+    if bundle is not None and session.css_mode is AssetMode.BUNDLE:
+        head_tags.append(f'<link rel="stylesheet" href="{bundle.css.url}">')
+    if bundle is not None and session.js_mode is AssetMode.BUNDLE:
+        # The script stays after the markup, where it runs today; the preload
+        # only starts its download while the body is still arriving.
+        head_tags.append(f'<link rel="preload" href="{bundle.js.url}" as="script">')
+        session.runtime_script = f'<script src="{bundle.js.url}"></script>'
+    else:
+        # htmx first, so window.htmx exists by the time pjx.js registers its
+        # listeners; its own guard makes re-defining a page's htmx a no-op. The
+        # two loading artifacts come last: they call pjx.region/pjx.loadingTargets.
+        session.runtime_script = (
+            f"<script>{read_vendored_htmx()}{read_pjx_runtime()}"
+            f"{read_loading_indicator_js()}{read_page_loader_js()}</script>"
+        )
+    if head_tags:
+        session.head_tags = "\n".join(head_tags)
+    if bundle is None or session.css_mode is not AssetMode.BUNDLE:
+        # Function-local by necessity: config imports the render spine at import
+        # time, so a module-scope edge from here back up to it would be a real
+        # cycle. Read per call so a configure_pyjinhx() before the render counts.
+        from pyjinhx.config import current_settings
 
-    # htmx first, so window.htmx exists by the time pjx.js registers its
-    # listeners; its own guard makes re-defining a page's htmx a no-op. The two
-    # loading artifacts come last: they call pjx.region/pjx.loadingTargets.
-    session.runtime_script = (
-        f"<script>{read_vendored_htmx()}{read_pjx_runtime()}"
-        f"{read_loading_indicator_js()}{read_page_loader_js()}</script>"
-    )
-    session.runtime_style = f'<style id="pjx-style">{read_pjx_style_css()}</style>'
-    if current_settings().theme == "default":
-        session.theme_style = f'<style id="pjx-theme">{read_pjx_theme_css()}</style>'
+        session.runtime_style = f'<style id="pjx-style">{read_pjx_style_css()}</style>'
+        if current_settings().theme == "default":
+            session.theme_style = (
+                f'<style id="pjx-theme">{read_pjx_theme_css()}</style>'
+            )
     session.runtime_injected = True
 
 

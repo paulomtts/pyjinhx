@@ -728,10 +728,9 @@ A component can keep its CSS and JS inside its `.pjx` template instead of in sib
   `.css` file, but not a `{#css#}` block in the parent's template it renders: that
   subclass ships its own file **and** the parent's block.
 - `AssetMode.LINK` has no file to point a URL at, so a component with a block raises
-  `ValueError` in LINK mode. Use `INLINE`, or `NONE` with a bundle: `all_assets()`
-  lists each block as a path such as `ui/card.pjx#css`, and `read_text()`/`read_bytes()`
-  on it return the block body, so the [one-bundle](assets.md#one-bundle-deployment)
-  recipe works unchanged. Those two are all it supports: it names no real file, so
+  `ValueError` in LINK mode. Use `INLINE` or [bundle mode](assets.md#bundle-mode), which
+  reads the block like a file. `all_assets()` lists each block as a path such as
+  `ui/card.pjx#css`, and `read_text()`/`read_bytes()` on it return the block body. Those two are all it supports: it names no real file, so
   `open()`, `stat()` and file copies fail on it.
 
 ## Extra Fields

@@ -330,7 +330,7 @@ def test_concurrent_renders_no_filenotfound_races(monkeypatch):
     assert_no_bleed(observations)
     for observed in observations.values():
         assert "<style" in observed.html
-        assert "<script>" in observed.html
+        assert "<script" in observed.html
 
 
 def test_harness_barrier_actually_synchronizes():

@@ -441,10 +441,25 @@ ALLOWED_INTERNAL_IMPORTS: dict[str, frozenset[str]] = {
         {
             "pyjinhx.rendering.assets",
             "pyjinhx.client",
+            "pyjinhx.client.bundle",
             "pyjinhx.config",
             "pyjinhx.rendering.session",
         }
     ),
+    # The bundle concatenates the runtime readers with every registered
+    # component's assets, read through all_assets() and ordered by the same
+    # origin split emit_assets uses. config is type-only: settings are passed in.
+    # minify is how each part is shrunk before the bundle is hashed.
+    "client.bundle": frozenset(
+        {
+            "pyjinhx.client",
+            "pyjinhx.client.minify",
+            "pyjinhx.config",
+            "pyjinhx.rendering.assets",
+        }
+    ),
+    # The minifiers are pure text transforms, stdlib only.
+    "client.minify": frozenset(),
     # props_header/scanner/template_blocks are ordinary upward reads. render and session are
     # the reverse edges behind BaseComponent.render(): both are imported inside
     # the method body, never at module scope, because pipeline.py imports
@@ -474,6 +489,7 @@ ALLOWED_INTERNAL_IMPORTS: dict[str, frozenset[str]] = {
     # every lazy builtin module to load so discovery can register them all.
     "config": frozenset(
         {
+            "pyjinhx.client.bundle",
             "pyjinhx.dev",
             "pyjinhx.components.base",
             "pyjinhx.builtins",
@@ -518,6 +534,7 @@ ALLOWED_INTERNAL_IMPORTS: dict[str, frozenset[str]] = {
     "integrations.diskcache": frozenset({"pyjinhx.reactive.backend"}),
     "integrations.fastapi": frozenset(
         {
+            "pyjinhx.client.bundle",
             "pyjinhx.client.inject",
             "pyjinhx.components.base",
             "pyjinhx.config",

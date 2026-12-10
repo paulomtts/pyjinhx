@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import inspect
 import logging
@@ -12,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import HTMLResponse, Response
 
+from pyjinhx.client.bundle import BUNDLE_URL_PREFIX, BundleFile, current_bundle
 from pyjinhx.client.inject import (
     LoadedAssets,
     MountedManifest,
@@ -34,8 +36,7 @@ from pyjinhx.integrations.responses import PASSTHROUGH, PjxResponse, compose
 from pyjinhx.reactive.root_attrs import stamp_reactive_root_attrs
 from pyjinhx.rendering.registry import register_rendered_instance
 from pyjinhx.rendering.session import (
-    RenderSession,
-    _environment_for,
+    _session_for,
     accumulate_assets,
     current_session,
     request_scope,
@@ -164,8 +165,68 @@ def apply_setup(
     app.add_middleware(PjxScopeMiddleware, context_factory=context_factory)
     if settings.static_root is not None:
         backend.mount_static(app, str(settings.static_root))
+    if settings.assets == "bundle":
+        _mount_bundle(app)
     _install_route_adaptation(backend, app)
     backend.mark_installed(app)
+
+
+_IMMUTABLE = "public, max-age=31536000, immutable"
+
+
+def _accepts_gzip(accept_encoding: str) -> bool:
+    """Whether an ``Accept-Encoding`` value allows gzip (``gzip;q=0`` refuses it)."""
+    for coding in accept_encoding.split(","):
+        name, _, params = coding.partition(";")
+        if name.strip().lower() not in ("gzip", "*"):
+            continue
+        quality = params.strip().removeprefix("q=").strip()
+        try:
+            return not quality or float(quality) > 0
+        except ValueError:
+            return False
+    return False
+
+
+def _serve_bundle(kind: str) -> Callable[[Any], Any]:
+    """The endpoint serving the published bundle of ``kind`` (``js`` or ``css``)."""
+
+    async def serve(request: Any) -> Response:
+        bundle = current_bundle()
+        bundle_file: BundleFile | None = (
+            None if bundle is None else getattr(bundle, kind)
+        )
+        # A digest other than the live one is a page from before a deploy; its
+        # bytes are gone, and serving the new ones under an immutable old URL
+        # would pin them there.
+        if bundle_file is None or request.path_params["digest"] != bundle_file.digest:
+            return Response(status_code=404)
+        headers = {"Cache-Control": _IMMUTABLE, "Vary": "Accept-Encoding"}
+        if _accepts_gzip(request.headers.get("accept-encoding", "")):
+            headers["Content-Encoding"] = "gzip"
+            body = bundle_file.gzipped
+        else:
+            body = bundle_file.body
+        return Response(body, media_type=bundle_file.media_type, headers=headers)
+
+    return serve
+
+
+def _mount_bundle(app: Starlette) -> None:
+    """Serve the bundles at their digest URLs, ahead of the app's own routes.
+
+    First in the route list so an app's catch-all route cannot answer for them.
+    """
+    from starlette.routing import Route
+
+    for kind in ("css", "js"):
+        route = Route(
+            f"{BUNDLE_URL_PREFIX}{{digest}}.{kind}",
+            _serve_bundle(kind),
+            methods=["GET"],
+            include_in_schema=False,
+        )
+        app.router.routes.insert(0, route)
 
 
 _BACKEND = FastAPIBackend()
@@ -203,8 +264,7 @@ class PjxScopeMiddleware(BaseHTTPMiddleware):
         # request_scope() seeds a session it builds itself from the configured
         # settings, but it leaves a caller-supplied one alone — so the same
         # seeding has to happen here, at the only call site that supplies one.
-        settings = current_settings()
-        session = RenderSession(jinja_env=_environment_for(settings))
+        session = _session_for(current_settings())
         session.on_rendered.append(accumulate_assets)
         session.on_rendered.append(stamp_reactive_root_attrs)
         session.on_rendered.append(register_rendered_instance)
@@ -328,8 +388,9 @@ def _install_route_adaptation(backend: FastAPIBackend, app: Starlette) -> None:
     function ever runs. Omit the return annotation, or annotate with a real
     BaseComponent/pydantic subclass, on routes declared ahead of setup.
     """
-    from fastapi.routing import APIRoute
-    from starlette.routing import request_response
+    # FastAPI's own request_response, not Starlette's: only FastAPI's opens the
+    # per-request exit stack its dependency solving asserts on.
+    from fastapi.routing import APIRoute, request_response
 
     class PjxRoute(APIRoute):
         def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any):
@@ -344,6 +405,10 @@ def _install_route_adaptation(backend: FastAPIBackend, app: Starlette) -> None:
                 if call is not None and not getattr(call, "__pjx_adapted__", False):
                     adapted = _adapt_endpoint(backend, call)
                     route.dependant.call = adapted
+                    # fastapi < 0.140 caches whether the call is a coroutine
+                    # function, which the async ``adapted`` may have changed.
+                    with contextlib.suppress(AttributeError):
+                        del route.dependant.is_coroutine_callable  # pyright: ignore[reportAttributeAccessIssue]
                     # An included sub-router is dispatched through effective
                     # route contexts that fastapi rebuilds from ``endpoint``,
                     # not from the dependant we just patched.

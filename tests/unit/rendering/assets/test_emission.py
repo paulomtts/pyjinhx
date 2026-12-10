@@ -2,17 +2,28 @@
 
 from pathlib import Path
 
-from pyjinhx.rendering.assets import BUILTIN_ORIGIN_ATTR, AssetMode, asset_token
+from pyjinhx.rendering.assets import (
+    BUILTIN_ORIGIN_ATTR,
+    AssetMode,
+    asset_token,
+    place_head_tags,
+)
 from pyjinhx.rendering.session import RenderSession
 
 _TEMPLATE_DIR = Path(__file__).parents[3] / "fixtures" / "templates"
 
 
-def test_asset_mode_members_are_inline_none_and_link():
+def test_asset_mode_members_are_inline_none_link_and_bundle():
     assert AssetMode.INLINE.value == "inline"
     assert AssetMode.NONE.value == "none"
     assert AssetMode.LINK.value == "link"
-    assert set(AssetMode) == {AssetMode.INLINE, AssetMode.NONE, AssetMode.LINK}
+    assert AssetMode.BUNDLE.value == "bundle"
+    assert set(AssetMode) == {
+        AssetMode.INLINE,
+        AssetMode.NONE,
+        AssetMode.LINK,
+        AssetMode.BUNDLE,
+    }
 
 
 def test_session_defaults_both_kinds_to_inline():
@@ -43,7 +54,8 @@ def test_inline_emits_style_and_script_with_exact_file_contents(tmp_path):
 
     token = asset_token(css)
     assert f'<style data-pjx-asset="{token}">.box {{ color: red; }}</style>' in out
-    assert "<script>console.log('box');</script>" in out
+    js_token = asset_token(js)
+    assert f"<script data-pjx-asset=\"{js_token}\">console.log('box');</script>" in out
 
 
 def test_inline_css_is_tokened_so_a_swapped_style_can_be_relocated(tmp_path):
@@ -60,9 +72,10 @@ def test_inline_css_is_tokened_so_a_swapped_style_can_be_relocated(tmp_path):
     assert f'data-pjx-asset="{asset_token(css)}"' in out
 
 
-def test_inline_js_stays_untokened(tmp_path):
-    """Scripts are never relocated by pjx.js (re-appending one re-executes
-    it), so stamping a token nobody reads would be dead weight."""
+def test_inline_js_is_tokened_so_the_client_reports_it_loaded(tmp_path):
+    """pjx.js reports every [data-pjx-asset] in X-PJX-Assets; an untokened
+    cold-render script is unknown to the delta, which sends it again and the
+    browser runs it twice."""
     js = tmp_path / "box.js"
     js.write_text("console.log('box');")
     session = _session(tmp_path)
@@ -70,7 +83,33 @@ def test_inline_js_stays_untokened(tmp_path):
 
     out = emit_assets(session)
 
-    assert "data-pjx-asset" not in out
+    assert f'<script data-pjx-asset="{asset_token(js)}">' in out
+
+
+def test_emission_records_what_it_delivered(tmp_path):
+    css = tmp_path / "box.css"
+    css.write_text(".box { color: red; }")
+    js = tmp_path / "box.js"
+    js.write_text("console.log('box');")
+    session = _session(tmp_path)
+    session.css_assets.add(css)
+    session.js_assets.add(js)
+
+    emit_assets(session)
+
+    assert session.delivered_assets == {asset_token(css), asset_token(js)}
+
+
+def test_none_mode_delivers_nothing(tmp_path):
+    css = tmp_path / "box.css"
+    css.write_text(".box { color: red; }")
+    session = _session(tmp_path)
+    session.css_assets.add(css)
+    session.css_mode = AssetMode.NONE
+
+    emit_assets(session)
+
+    assert session.delivered_assets == set()
 
 
 def test_none_mode_emits_nothing_for_that_kind(tmp_path):
@@ -190,7 +229,7 @@ def test_link_css_with_inline_js_emits_both_css_first(tmp_path):
 
     assert out == (
         '<link rel="stylesheet" href="/static/box.css">\n'
-        "<script>console.log('box');</script>"
+        f"<script data-pjx-asset=\"{asset_token(js)}\">console.log('box');</script>"
     )
 
 
@@ -254,7 +293,8 @@ def test_render_inlines_accumulated_css_and_js(tmp_path):
 
     token = asset_token(css)
     assert f'<style data-pjx-asset="{token}">.box {{ color: red; }}</style>' in out
-    assert "<script>console.log('box');</script>" in out
+    js_token = asset_token(js)
+    assert f"<script data-pjx-asset=\"{js_token}\">console.log('box');</script>" in out
 
 
 def test_render_with_none_modes_returns_plain_markup(tmp_path):
@@ -608,7 +648,13 @@ def test_nested_render_emits_component_asset_tags_exactly_once(tmp_path):
         out.count(f'<style data-pjx-asset="{token}">.nested {{ color: red; }}</style>')
         == 1
     )
-    assert out.count("<script>console.log('nested');</script>") == 1
+    js_token = asset_token(js)
+    assert (
+        out.count(
+            f"<script data-pjx-asset=\"{js_token}\">console.log('nested');</script>"
+        )
+        == 1
+    )
 
 
 def test_single_top_level_render_still_emits_runtime_and_assets(tmp_path):
@@ -649,3 +695,47 @@ def test_repeated_independent_top_level_renders_each_emit_assets(tmp_path):
         )
         == 1
     )
+
+
+# --- BUNDLE mode's head tags ---
+
+
+def _with_head_tags(tags: str | None) -> RenderSession:
+    session = RenderSession()
+    session.head_tags = tags
+    return session
+
+
+def test_head_tags_go_before_the_closing_head():
+    session = _with_head_tags('<link rel="stylesheet" href="/b.css">')
+
+    placed = place_head_tags(
+        session, "<html><head><title>t</title></head><body/></html>"
+    )
+
+    assert placed == (
+        '<html><head><title>t</title><link rel="stylesheet" href="/b.css">\n'
+        "</head><body/></html>"
+    )
+
+
+def test_head_tags_match_the_closing_head_in_any_case():
+    session = _with_head_tags("<link>")
+
+    assert place_head_tags(session, "<HEAD></HEAD ><p>x</p>") == (
+        "<HEAD><link>\n</HEAD ><p>x</p>"
+    )
+
+
+def test_head_tags_go_ahead_of_markup_without_a_head():
+    session = _with_head_tags("<link>")
+
+    assert place_head_tags(session, "<header>h</header><p>x</p>") == (
+        "<link>\n<header>h</header><p>x</p>"
+    )
+
+
+def test_no_head_tags_leave_the_markup_untouched():
+    markup = "<html><head></head><body/></html>"
+
+    assert place_head_tags(_with_head_tags(None), markup) == markup

@@ -81,6 +81,7 @@ class AssetMode(str, Enum):
     INLINE = "inline"
     NONE = "none"
     LINK = "link"
+    BUNDLE = "bundle"
 ```
 
-Per-kind (CSS/JS) delivery mode for a render. `INLINE` is the default so a cold render works with no configuration; `NONE` is how a caller shipping assets some other way (a build step, a CDN) suppresses emission; `LINK` emits a reference instead of inlining contents (`<link rel="stylesheet">` for CSS, `<script src>` for JS), requiring a URL resolver to turn each asset path into a servable URL.
+Per-kind (CSS/JS) delivery mode for a render. `INLINE` is the default so a cold render works with no configuration; `NONE` is how a caller shipping assets some other way (a build step, a CDN) suppresses emission; `LINK` emits a reference instead of inlining contents (`<link rel="stylesheet">` for CSS, `<script src>` for JS), requiring a URL resolver to turn each asset path into a servable URL; `BUNDLE` emits the prebuilt bundle's `<link>` (in the page's `<head>`) and `<script src>` (after the markup) on a cold render in place of the runtime, and nothing else. Set `PjxSettings(assets="bundle")` rather than the attribute: the setting builds and serves the bundle (see [Bundle mode](../guide/assets.md#bundle-mode)).

@@ -7,6 +7,27 @@
     those two versions, never as a description of how pyjinhx behaves today. The topmost
     section is the only one that describes current behaviour.
 
+## 1.18.x → 1.19.0 (asset delivery)
+
+Nothing changes for an app that keeps the default `INLINE` delivery, except the markup:
+
+- An inline component script now carries `data-pjx-asset`, as an inline style already
+  did: `<script data-pjx-asset="...">`. A test that matches `<script>` followed by a
+  component's source needs the attribute.
+- A cold page, and a component returned as an htmx fragment, no longer repeat their
+  inline assets as `hx-swap-oob="beforeend:head"` fragments, so each component script
+  runs once. A script that relied on running twice runs once.
+
+To move to the new bundle delivery, replace a hand-built bundle (the `all_assets()`
+recipe with `AssetMode.NONE` set from a dependency, plus a statically served `pjx.js`)
+with `setup(app, assets="bundle")`, move layout `<script>`/`<link>` files you want cached
+with it into `bundle_js_before`/`bundle_js_after`/`bundle_css_before`/`bundle_css_after`,
+and drop your own runtime tags: the JS bundle starts with htmx and `pjx.js`. The CSS bundle
+is linked right before your layout's `</head>`, so code that moved pyjinhx's trailing styles
+into `<head>` has nothing left to move. The bundles are minified; a test that looks for a
+component's source in them, as written, builds with `bundle_minify=False`. See
+[Bundle mode](guide/assets.md#bundle-mode).
+
 ## 1.17.x → 1.18.0 (module layout)
 
 The public API is unchanged: everything in `pyjinhx.__all__` and in
@@ -671,7 +692,7 @@ Renderer.set_default_css_mode(AssetMode.NONE)
 
 Link the bundles in your layout `<head>`. Components will no longer emit inline or URL-referenced asset tags — the bundle covers everything.
 
-See [One-bundle deployment](guide/assets.md#one-bundle-deployment) for a full FastAPI example.
+In 1.19 and later, `setup(app, assets="bundle")` builds and serves the bundles itself; see [Bundle mode](guide/assets.md#bundle-mode).
 
 The bundle helpers (`Finder.all_assets()`, `asset_manifest()`, `resolver_with_hash()`, `make_default_asset_url_resolver()`, `Finder.layout_asset_tags()`, `DEFAULT_RUNTIME_URL`) are **unchanged** and remain the production path for `AssetMode.NONE`.
 

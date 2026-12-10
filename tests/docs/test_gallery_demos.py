@@ -105,13 +105,17 @@ def test_post_build_inlines_component_css(tmp_path):
 
 def test_post_build_inlines_component_js(tmp_path):
     from pyjinhx.builtins.pjx_accordion_group import PJXAccordionGroup
+    from pyjinhx.rendering.assets import asset_token
 
     hooks.on_post_build({"site_dir": str(tmp_path)})
     page = (tmp_path / "demos" / "pjx-accordion-group.html").read_text()
     js_paths = PJXAccordionGroup.__pjx_descriptor__.js_paths
     assert js_paths, "PJXAccordionGroup is expected to carry a script"
     for p in js_paths:
-        assert f"<script>{Path(p).read_text()}</script>" in page
+        token = asset_token(Path(p))
+        assert (
+            f'<script data-pjx-asset="{token}">{Path(p).read_text()}</script>' in page
+        )
 
 
 def test_multi_component_demo_emits_each_asset_once(tmp_path):
@@ -288,11 +292,15 @@ def test_runtime_demos_are_registered_demos():
 def test_post_build_gives_the_graph_page_the_runtime_once_in_the_body(tmp_path):
     from pyjinhx.builtins.pjx_graph import PJXGraph
     from pyjinhx.client import read_pjx_runtime, read_vendored_htmx
+    from pyjinhx.rendering.assets import asset_token
 
     hooks.on_post_build({"site_dir": str(tmp_path)})
     page = (tmp_path / "demos" / "pjx-graph.html").read_text()
     (js_path,) = PJXGraph.__pjx_descriptor__.js_paths
-    graph_script = f"<script>{Path(js_path).read_text()}</script>"
+    graph_script = (
+        f'<script data-pjx-asset="{asset_token(js_path)}">'
+        f"{Path(js_path).read_text()}</script>"
+    )
     assert page.count(graph_script) == 1
     assert page.count(read_vendored_htmx()) == 1
     assert page.count('<style id="pjx-style">') == 1
@@ -306,11 +314,15 @@ def test_post_build_gives_the_roster_picker_page_the_runtime_once_in_the_body(
 ):
     from pyjinhx.builtins.pjx_roster_picker import PJXRosterPicker
     from pyjinhx.client import read_pjx_runtime, read_vendored_htmx
+    from pyjinhx.rendering.assets import asset_token
 
     hooks.on_post_build({"site_dir": str(tmp_path)})
     page = (tmp_path / "demos" / "pjx-roster-picker.html").read_text()
     (js_path,) = PJXRosterPicker.__pjx_descriptor__.js_paths
-    picker_script = f"<script>{Path(js_path).read_text()}</script>"
+    picker_script = (
+        f'<script data-pjx-asset="{asset_token(js_path)}">'
+        f"{Path(js_path).read_text()}</script>"
+    )
     assert page.count(picker_script) == 1
     assert page.count(read_vendored_htmx()) == 1
     assert page.count('<style id="pjx-style">') == 1
