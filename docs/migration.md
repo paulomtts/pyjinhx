@@ -7,6 +7,24 @@
     those two versions, never as a description of how pyjinhx behaves today. The topmost
     section is the only one that describes current behaviour.
 
+## 1.18.x → 1.19.0 (asset delivery)
+
+Nothing changes for an app that keeps the default `INLINE` delivery, except the markup:
+
+- An inline component script now carries `data-pjx-asset`, as an inline style already
+  did: `<script data-pjx-asset="...">`. A test that matches `<script>` followed by a
+  component's source needs the attribute.
+- A cold page, and a component returned as an htmx fragment, no longer repeat their
+  inline assets as `hx-swap-oob="beforeend:head"` fragments, so each component script
+  runs once. A script that relied on running twice runs once.
+
+To move to the new bundle delivery, replace a hand-built bundle (the `all_assets()`
+recipe with `AssetMode.NONE` set from a dependency, plus a statically served `pjx.js`)
+with `setup(app, assets="bundle")`, move layout `<script>`/`<link>` files you want cached
+with it into `bundle_js_before`/`bundle_js_after`/`bundle_css_before`/`bundle_css_after`,
+and drop your own runtime tags: the JS bundle starts with htmx and `pjx.js`. See
+[Bundle mode](guide/assets.md#bundle-mode).
+
 ## 1.17.x → 1.18.0 (module layout)
 
 The public API is unchanged: everything in `pyjinhx.__all__` and in

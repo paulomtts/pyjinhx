@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.19.0 — Bundle asset delivery (2026-12-10)
 
 ### Added
 - Bundle mode: `PjxSettings(assets="bundle")`, or `PJX_ASSETS=bundle`. When pyjinhx is
@@ -14,7 +14,8 @@
   accepts it, and answers `404` for any other digest. A cold page links the two files in
   place of the inlined runtime and component assets; fragments, OOB swaps and the reactive
   delta carry no asset. A bundled page runs under `script-src 'self'`. See
-  [Bundle mode](docs/guide/assets.md#bundle-mode).
+  [Bundle mode](docs/guide/assets.md#bundle-mode) and the
+  [migration guide](docs/migration.md).
 - `AssetMode.BUNDLE`, the per-session mode that setting selects.
 
 ### Fixed
