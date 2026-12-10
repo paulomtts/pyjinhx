@@ -671,7 +671,7 @@ Renderer.set_default_css_mode(AssetMode.NONE)
 
 Link the bundles in your layout `<head>`. Components will no longer emit inline or URL-referenced asset tags — the bundle covers everything.
 
-See [One-bundle deployment](guide/assets.md#one-bundle-deployment) for a full FastAPI example.
+In 1.19 and later, `setup(app, assets="bundle")` builds and serves the bundles itself; see [Bundle mode](guide/assets.md#bundle-mode).
 
 The bundle helpers (`Finder.all_assets()`, `asset_manifest()`, `resolver_with_hash()`, `make_default_asset_url_resolver()`, `Finder.layout_asset_tags()`, `DEFAULT_RUNTIME_URL`) are **unchanged** and remain the production path for `AssetMode.NONE`.
 

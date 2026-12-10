@@ -47,7 +47,7 @@ The deeper machinery behind these symbols — the parser, finder, asset resolver
 | Symbol | Description | Documentation |
 |--------|-------------|---------------|
 | `PjxSettings` | Invalidation backend and reactive dev flags | [Configuration](../api/config.md#pjxsettings) |
-| `AssetMode` | Enum: `INLINE`, `LINK` or `NONE` | [Renderer](../api/renderer.md#assetmode) |
+| `AssetMode` | Enum: `INLINE`, `LINK`, `NONE` or `BUNDLE` | [Renderer](../api/renderer.md#assetmode) |
 
 ## Command line
 

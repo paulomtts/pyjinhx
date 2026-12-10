@@ -2,7 +2,27 @@
 
 ## Unreleased
 
+### Added
+- Bundle mode: `PjxSettings(assets="bundle")`, or `PJX_ASSETS=bundle`. When pyjinhx is
+  configured it builds the runtime and every registered component's CSS and JS, inline
+  `{#css#}`/`{#js#}` blocks included, into one JS and one CSS file. JS runs htmx, `pjx.js`
+  and the loading artifacts first, then builtin and app component JS; CSS puts the theme
+  and `pjx-style` first, then builtin CSS before app CSS. `bundle_js_before`,
+  `bundle_js_after`, `bundle_css_before` and `bundle_css_after` add your own files ahead of
+  or behind that. The FastAPI adapter serves each file at
+  `/_pjx/bundle.<digest>.<js|css>`, immutable for a year and gzipped when the client
+  accepts it, and answers `404` for any other digest. A cold page links the two files in
+  place of the inlined runtime and component assets; fragments, OOB swaps and the reactive
+  delta carry no asset. A bundled page runs under `script-src 'self'`. See
+  [Bundle mode](docs/guide/assets.md#bundle-mode).
+- `AssetMode.BUNDLE`, the per-session mode that setting selects.
+
 ### Fixed
+- An inline asset is sent once per response. A cold page carries no `X-PJX-Assets`
+  header, so every asset its render inlined was sent again as an OOB fragment below it,
+  and each component script ran twice; a component returned as an htmx fragment carried
+  its assets twice the same way. Inline scripts now carry `data-pjx-asset` like inline
+  styles, so the client reports them and a later delta does not send them again.
 - Migration guide `load()` examples narrow the optional `ctx` before using it, so they type-check.
 
 ## 1.18.0 — Role-based package layout (2026-11-26)

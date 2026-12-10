@@ -17,9 +17,10 @@ class AssetMode(str, Enum):
     INLINE = "inline"
     NONE = "none"
     LINK = "link"
+    BUNDLE = "bundle"
 ```
 
-How a kind of asset (CSS or JS) reaches the page for one render. `INLINE` writes the file's contents directly into the response, `LINK` emits a `<link>`/`<script src>` tag, `NONE` emits nothing.
+How a kind of asset (CSS or JS) reaches the page for one render. `INLINE` writes the file's contents directly into the response, `LINK` emits a `<link>`/`<script src>` tag, `NONE` emits nothing, `BUNDLE` emits only the cold render's two bundle tags (see [Bundle mode](../guide/assets.md#bundle-mode)).
 
 ## AssetManifest
 
