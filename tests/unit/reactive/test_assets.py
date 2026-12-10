@@ -12,7 +12,7 @@ from pyjinhx.reactive.fanout import FanoutCandidate
 from pyjinhx.reactive.keys import MutationKey
 from pyjinhx.rendering.assets import AssetMode, asset_token
 from pyjinhx.rendering.segments import RenderedLevel
-from pyjinhx.rendering.session import RenderSession
+from pyjinhx.rendering.session import RenderSession, accumulate_assets
 
 
 class Keys(MutationKey):
@@ -338,3 +338,37 @@ def test_none_mode_emits_nothing_even_when_the_walk_accumulated_assets(
     assert isinstance(composed, responses_module.PjxResponse)
 
     assert "data-pjx-asset" not in str(composed.body)
+
+
+def test_an_asset_this_response_already_inlined_is_not_sent_again(asset_files):
+    """A cold page reports no X-PJX-Assets, so the delta would otherwise repeat
+    every asset its own render inlined and each script would run twice."""
+    css, js = asset_files
+    session = RenderSession()
+    session.delivered_assets.update({asset_token(css), asset_token(js)})
+
+    assert missing_asset_oob([candidate()], frozenset(), session) == ""
+
+
+def test_a_component_returned_as_a_fragment_carries_its_assets_once(
+    asset_files, tmp_path
+):
+    from pyjinhx.integrations import responses as responses_module
+
+    css, _ = asset_files
+    template = tmp_path / "asset_widget.pjx"
+    template.write_text('<div id="{{ id }}">widget</div>')
+    AssetWidget.__pjx_descriptor__ = dataclasses.replace(
+        AssetWidget.__pjx_descriptor__, template_path=template
+    )
+    session = RenderSession()
+    session.on_rendered.append(accumulate_assets)
+    session.pjx_mounted = []
+
+    composed = responses_module.compose(AssetWidget(id="w1"), session=session)
+    assert isinstance(composed, responses_module.PjxResponse)
+
+    assert composed.body.count(".widget{color:red}") == 1
+    assert composed.body.count("window.widget=1;") == 1
+    assert 'hx-swap-oob="beforeend:head"' not in composed.body
+    assert f'data-pjx-asset="{asset_token(css)}"' in composed.body

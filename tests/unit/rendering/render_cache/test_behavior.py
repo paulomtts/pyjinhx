@@ -242,12 +242,18 @@ def test_hit_still_emits_css_and_js(spy: SpyBackend, tmp_path: Path):
         f'<style data-pjx-asset="{shell_token}">.shell{{color:SHELLCSS}}</style>'
         in warm
     )
-    assert "<script>window.SHELLJS=1</script>" in warm
+    assert (
+        f'<script data-pjx-asset="{asset_token(shell_js)}">window.SHELLJS=1</script>'
+        in warm
+    )
     assert (
         f'<style data-pjx-asset="{child_token}">.child{{color:CHILDCSS}}</style>'
         in warm
     )
-    assert "<script>window.CHILDJS=1</script>" in warm
+    assert (
+        f'<script data-pjx-asset="{asset_token(child_js)}">window.CHILDJS=1</script>'
+        in warm
+    )
     # The second render really was a hit, so the assertions above are about the
     # replay rather than about a second live render.
     assert spy.puts.count(shell_key) == 1

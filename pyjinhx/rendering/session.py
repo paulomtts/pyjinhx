@@ -249,6 +249,10 @@ class RenderSession:
         # assets some other way (a build step, a CDN) suppresses emission.
         self.css_mode: AssetMode = AssetMode.INLINE
         self.js_mode: AssetMode = AssetMode.INLINE
+        # Tokens of the component assets emit_assets already put in this
+        # response, so the reactive delta composed after it does not send them
+        # a second time.
+        self.delivered_assets: set[str] = set()
         # The pjx.js + htmx payload for this render, set by client/inject.py and
         # read by emit_assets. Kept off css_assets/js_assets because those hold
         # file paths from component descriptors, while this is source text with

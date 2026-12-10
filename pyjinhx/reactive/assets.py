@@ -131,8 +131,10 @@ def missing_asset_oob(
         loaded: ``LoadedAssets.parse()`` output — the tokens the browser
             reports. An unreadable header parses to an empty set, which means
             every required asset is delivered rather than none.
-        session: The RenderSession whose css_mode/js_mode decide delivery and
-            whose css_assets/js_assets carry what the walk actually rendered.
+        session: The RenderSession whose css_mode/js_mode decide delivery,
+            whose css_assets/js_assets carry what the walk actually rendered,
+            and whose delivered_assets name what this response already
+            carries inline.
         resolver: Maps an asset path to the URL it is served from, in the shape
             asset_manifest() takes. A LINK-mode kind delivers nothing without
             one.
@@ -142,6 +144,9 @@ def missing_asset_oob(
         client already has everything, no candidate declares an asset, or the
         session delivers that kind some other way.
     """
+    # A cold page has no X-PJX-Assets header, so without this every asset its
+    # own render inlined would be sent again below it, and each script run twice.
+    loaded = loaded | session.delivered_assets
     css_paths, js_paths = required_asset_paths(candidates)
     # Unioned, not replaced: a clean candidate short-circuits before it renders,
     # so on_rendered never fires for it and the accumulator never sees the

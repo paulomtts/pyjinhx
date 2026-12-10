@@ -6,7 +6,8 @@ Invariant: every component style pyjinhx puts on a page carries a
 swappable region is still visible to ``pjx.js``'s
 ``pjxLoadedAssets``/``pjxPromoteInlineAssets`` — the same token the client
 already recognized is not paid for twice, and a style a swap would otherwise
-delete is relocated to ``<head>`` before that can happen.
+delete is relocated to ``<head>`` before that can happen. Inline scripts carry
+the token too, so a later request reports them and is not sent them again.
 
 The two runtime blocks, ``<style id="pjx-theme">`` and
 ``<style id="pjx-style">``, are the exception: server-emitted once per cold
@@ -70,7 +71,6 @@ def _inline_tags(
     open_tag: str,
     close_tag: str,
     *,
-    tokened: bool = False,
     origin_attr: str = "",
 ) -> list[str]:
     """Read each path and wrap its contents in the given tag pair, sorted by path.
@@ -80,25 +80,20 @@ def _inline_tags(
     output. A path that cannot be read raises: an asset silently dropped from
     the page is a styling bug nobody can see in the response.
 
+    Each tag carries a ``data-pjx-asset`` attribute, the same token
+    ``X-PJX-Assets``/the OOB delta compute, so the client reports the asset as
+    loaded on its next request and the server does not send it again.
+
     Args:
-        tokened: Stamp a ``data-pjx-asset`` attribute on each tag, using the
-            same token ``X-PJX-Assets``/the OOB delta compute. Only CSS asks
-            for this: a script's effect outlives its node, so pjx.js never
-            relocates one, and an untokened script has nothing to gain from
-            carrying an identity nobody reads.
         origin_attr: Extra markup inserted right after ``data-pjx-asset``, e.g.
             ``' data-pjx-origin="builtin"'``. An inline style is promoted into
             ``<head>`` after any settle, so it needs the same origin marker the
             OOB fragments carry to land ahead of app CSS once there.
     """
-    if tokened:
-        return [
-            f'{open_tag} data-pjx-asset="{asset_token(path)}"{origin_attr}>'
-            f"{path.read_text()}{close_tag}"
-            for path in sorted(paths, key=str)
-        ]
     return [
-        f"{open_tag}{path.read_text()}{close_tag}" for path in sorted(paths, key=str)
+        f'{open_tag} data-pjx-asset="{asset_token(path)}"{origin_attr}>'
+        f"{path.read_text()}{close_tag}"
+        for path in sorted(paths, key=str)
     ]
 
 
@@ -166,10 +161,10 @@ def emit_assets(
         block (if any) comes first, then its runtime style block (if any) —
         both regardless of css_mode — then builtin CSS, then app CSS; the
         inline runtime script (if any) leads the JS tags. Empty string when
-        both kinds are NONE or nothing was accumulated. Each inline component
-        ``<style>`` carries a ``data-pjx-asset`` token; the ``pjx-theme`` and
-        ``pjx-style`` blocks and scripts do not, since pjx.js never relocates
-        one and nothing reads the identity.
+        both kinds are NONE or nothing was accumulated. Each inline component ``<style>`` and ``<script>`` carries
+        a ``data-pjx-asset`` token; the ``pjx-theme`` and ``pjx-style`` blocks
+        and the runtime script do not. The token of every component asset
+        emitted is added to ``session.delivered_assets``.
 
     Raises:
         OSError: If an asset file is missing or unreadable under INLINE mode.
@@ -190,31 +185,31 @@ def emit_assets(
     builtin_css, app_css = _split_by_origin(session.css_assets)
     if session.css_mode is AssetMode.INLINE:
         tags += _inline_tags(
-            builtin_css,
-            "<style",
-            "</style>",
-            tokened=True,
-            origin_attr=BUILTIN_ORIGIN_ATTR,
+            builtin_css, "<style", "</style>", origin_attr=BUILTIN_ORIGIN_ATTR
         )
-        tags += _inline_tags(app_css, "<style", "</style>", tokened=True)
+        tags += _inline_tags(app_css, "<style", "</style>")
     elif session.css_mode is AssetMode.LINK:
         css_resolver = _require_resolver(resolver)
         tags += _url_tags(
             builtin_css, css_resolver, '<link rel="stylesheet" href="{url}">'
         )
         tags += _url_tags(app_css, css_resolver, '<link rel="stylesheet" href="{url}">')
+    if session.css_mode in (AssetMode.INLINE, AssetMode.LINK):
+        session.delivered_assets.update(map(asset_token, session.css_assets))
     if session.js_mode is AssetMode.INLINE:
         # Runtime first: component scripts may call into pjx/htmx as soon as
         # they execute, so the tag that defines them has to precede them.
         if session.runtime_script is not None:
             tags.append(session.runtime_script)
-        tags += _inline_tags(session.js_assets, "<script>", "</script>")
+        tags += _inline_tags(session.js_assets, "<script", "</script>")
     elif session.js_mode is AssetMode.LINK:
         tags += _url_tags(
             session.js_assets,
             _require_resolver(resolver),
             '<script src="{url}"></script>',
         )
+    if session.js_mode in (AssetMode.INLINE, AssetMode.LINK):
+        session.delivered_assets.update(map(asset_token, session.js_assets))
     return "\n".join(tags)
 
 
