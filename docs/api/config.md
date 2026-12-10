@@ -69,6 +69,7 @@ class PjxSettings:
     bundle_js_after: tuple[Path | str, ...] = ()
     bundle_css_before: tuple[Path | str, ...] = ()
     bundle_css_after: tuple[Path | str, ...] = ()
+    bundle_minify: bool = True
 ```
 
 - `reactive_dev` — enables reactive dev guardrails when true.
@@ -79,6 +80,7 @@ class PjxSettings:
 
 - `assets` — how component CSS and JS reach the page. `"inline"` (the default) inlines them per render; `"bundle"` builds the runtime and every component's assets into one JS and one CSS file each time pyjinhx is configured, serves them at `/_pjx/bundle.<digest>.<js|css>` as immutable, links them from a cold render and sends no asset with any other response. Any other value raises `ValueError`. See [Bundle mode](../guide/assets.md#bundle-mode).
 - `bundle_js_before`, `bundle_js_after`, `bundle_css_before`, `bundle_css_after` — files added to the bundles, ahead of or behind everything pyjinhx ships, in the order given. Setting any of them without `assets="bundle"` raises `ValueError`.
+- `bundle_minify` — strips comments and whitespace from both bundles before they are hashed and gzipped (the default). `False` leaves each part as written, after a comment naming its file, for debugging. Ignored outside bundle mode.
 
 ### from_env
 
@@ -95,6 +97,7 @@ def from_env(cls) -> PjxSettings
 | `PJX_STATIC_ROOT` | unset | Sets `static_root` from a filesystem path |
 | `PJX_THEME` | unset | Sets `theme`; only `default` is accepted (empty means unset, anything else raises `ValueError`) |
 | `PJX_ASSETS` | `inline` | Sets `assets`; `inline` or `bundle` (empty means unset, anything else raises `ValueError`) |
+| `PJX_BUNDLE_MINIFY` | on | Sets `bundle_minify`; same boolean parsing as `PJX_REACTIVE_DEV` |
 
 ## configure_pyjinhx / shutdown_pyjinhx
 

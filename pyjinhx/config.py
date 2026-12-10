@@ -105,6 +105,8 @@ class PjxSettings:
     from a cold render, and sends no asset with any other response. The
     ``bundle_*`` files are added to those bundles, before or after pyjinhx's
     own content, in the order given; they need ``assets="bundle"``.
+    ``bundle_minify`` strips comments and whitespace from both bundles; turn it
+    off to read a bundle with a comment naming each file's start.
     """
 
     reactive_dev: bool = False
@@ -127,6 +129,7 @@ class PjxSettings:
     bundle_js_after: tuple[Path | str, ...] = ()
     bundle_css_before: tuple[Path | str, ...] = ()
     bundle_css_after: tuple[Path | str, ...] = ()
+    bundle_minify: bool = True
 
     def __post_init__(self) -> None:
         # Literal is not enforced at runtime, and a misspelt mode or an extra
@@ -155,6 +158,7 @@ class PjxSettings:
             static_root=_env_path("PJX_STATIC_ROOT"),
             theme=_env_theme("PJX_THEME"),
             assets=_env_assets("PJX_ASSETS"),
+            bundle_minify=_env_bool("PJX_BUNDLE_MINIFY", True),
         )
 
     def merge(self, **overrides: Any) -> PjxSettings:

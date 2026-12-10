@@ -16,6 +16,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from pyjinhx.client import bundle as bundle_module
+from pyjinhx.client.bundle import build_bundle
 from pyjinhx.components.base import BaseComponent
 from pyjinhx.config import PjxSettings
 from pyjinhx.integrations.fastapi import apply_setup
@@ -119,3 +120,49 @@ def test_an_inline_page_runs_each_component_script_once(page, card_js):
 
     assert page.evaluate("window.cardRuns") == 1
     assert asset_token(card_js) in page.evaluate("pjx.loadedAssets()")
+
+
+@pytest.fixture
+def builtin_assets(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bundle every builtin's assets, and nothing other tests registered."""
+    from pyjinhx import builtins
+    from pyjinhx.rendering.assets import _is_builtin_asset, all_assets
+
+    for name in builtins.__all__:
+        getattr(builtins, name)
+    css, js = all_assets()
+    builtin_only = (
+        tuple(path for path in css if _is_builtin_asset(path)),
+        tuple(path for path in js if _is_builtin_asset(path)),
+    )
+    monkeypatch.setattr(bundle_module, "all_assets", lambda: builtin_only)
+
+
+def _load_bundle(page: Page, minify: bool) -> dict[str, object]:
+    bundle = build_bundle(
+        PjxSettings(assets="bundle", theme="default", bundle_minify=minify)
+    )
+    page.set_content("<!DOCTYPE html><html><head></head><body></body></html>")
+    page.add_style_tag(content=bundle.css.body.decode("utf-8"))
+    page.add_script_tag(content=bundle.js.body.decode("utf-8"))
+    # A value holding var() serializes as written, so the space after its
+    # commas, and runs of space, are evened out before comparing.
+    return page.evaluate(
+        """() => ({
+            globals: Object.keys(window).sort(),
+            rules: Array.from(document.styleSheets[0].cssRules, (r) =>
+                r.cssText.replace(/\\s*,\\s*/g, ",").replace(/\\s+/g, " ")
+            ),
+        })"""
+    )
+
+
+def test_the_minified_builtin_bundle_runs_like_the_readable_one(
+    page, builtin_assets, page_errors
+):
+    readable = _load_bundle(page, minify=False)
+    minified = _load_bundle(page, minify=True)
+
+    assert page_errors == []
+    assert "pjx" in minified["globals"]
+    assert minified == readable

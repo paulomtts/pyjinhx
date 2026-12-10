@@ -173,9 +173,23 @@ as the app's lifespan starts — it builds two files from every registered compo
 | `bundle_js_after` files | app component CSS, by path |
 | | `bundle_css_after` files |
 
-Each part starts with a comment naming its file (the name only, never its directory), and
-each JS part ends with `;` so a file that omits its last semicolon cannot run into the next.
+Each JS part ends with `;` so a file that omits its last semicolon cannot run into the next.
 A component's `{#css#}`/`{#js#}` block is read like a file.
+
+Both bundles are minified at build, before the digest and the gzip copy are made: comments
+and the whitespace no token needs are removed, and nothing else changes. Strings, template
+literals, regular expressions, `url()` bodies and custom property values are kept as written,
+`/*! ... */` comments are kept for their license notices, and a line break that could end a
+JS statement stays. A file the minifier cannot read to its end (an unterminated string or
+comment) goes in as written. The minifier is pyjinhx's own, in pure Python, so a build needs
+no Node toolchain. On the builtins plus the todo example the JS bundle goes from 321 KB
+(89 KB gzipped) to 225 KB (62 KB gzipped), htmx being already minified, and the CSS bundle from
+135 KB (23 KB gzipped) to 103 KB (16 KB gzipped).
+
+To read a bundle while debugging, turn minification off with `bundle_minify=False` (or
+`PJX_BUNDLE_MINIFY=0`): each part is then left as written, after a comment naming its file
+(the name only, never its directory), so a line in the browser's devtools leads back to its
+component.
 
 Each bundle is named by a digest of its bytes and served at `/_pjx/bundle.<digest>.js` and
 `/_pjx/bundle.<digest>.css`, ahead of the app's own routes, with

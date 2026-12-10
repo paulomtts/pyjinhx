@@ -59,8 +59,12 @@ def _text(body: bytes) -> str:
     return body.decode("utf-8")
 
 
+# Unminified, so each part reads as written and can be found by its source text.
+READABLE = PjxSettings(assets="bundle", bundle_minify=False)
+
+
 def test_js_starts_with_the_runtime_in_inject_order(app_assets):
-    js = _text(build_bundle(PjxSettings(assets="bundle")).js.body)
+    js = _text(build_bundle(READABLE).js.body)
 
     order = [
         js.index(read_vendored_htmx()),
@@ -74,19 +78,19 @@ def test_js_starts_with_the_runtime_in_inject_order(app_assets):
 
 
 def test_component_js_follows_the_runtime_in_path_order(app_assets):
-    js = _text(build_bundle(PjxSettings(assets="bundle")).js.body)
+    js = _text(build_bundle(READABLE).js.body)
 
     assert js.index("window.a=1") < js.index("window.card=1") < js.index("window.z=1")
 
 
 def test_every_js_part_ends_with_a_statement_break(app_assets):
-    js = _text(build_bundle(PjxSettings(assets="bundle")).js.body)
+    js = _text(build_bundle(READABLE).js.body)
 
     assert "window.a=1\n;\n" in js
 
 
 def test_css_puts_the_runtime_style_then_builtin_then_app(app_assets):
-    css = _text(build_bundle(PjxSettings(assets="bundle")).css.body)
+    css = _text(build_bundle(READABLE).css.body)
 
     order = [
         css.index(read_pjx_style_css()),
@@ -99,22 +103,22 @@ def test_css_puts_the_runtime_style_then_builtin_then_app(app_assets):
 
 
 def test_the_theme_sheet_leads_the_css_only_when_the_theme_is_on(app_assets):
-    without = _text(build_bundle(PjxSettings(assets="bundle")).css.body)
-    themed = _text(build_bundle(PjxSettings(assets="bundle", theme="default")).css.body)
+    without = _text(build_bundle(READABLE).css.body)
+    themed = _text(build_bundle(READABLE.merge(theme="default")).css.body)
 
     assert read_pjx_theme_css() not in without
     assert themed.index(read_pjx_theme_css()) < themed.index(read_pjx_style_css())
 
 
 def test_inline_block_bodies_are_in_the_bundles(app_assets):
-    bundle = build_bundle(PjxSettings(assets="bundle"))
+    bundle = build_bundle(READABLE)
 
     assert "/* card.pjx#css */\n.card{color:green}" in _text(bundle.css.body)
     assert "/* card.pjx#js */\nwindow.card=1" in _text(bundle.js.body)
 
 
 def test_part_labels_name_the_file_not_its_directory(app_assets):
-    bundle = build_bundle(PjxSettings(assets="bundle"))
+    bundle = build_bundle(READABLE)
 
     assert str(app_assets) not in _text(bundle.css.body)
     assert str(app_assets) not in _text(bundle.js.body)
@@ -131,6 +135,7 @@ def test_extra_files_go_before_and_after_pyjinhx_content(app_assets):
     bundle = build_bundle(
         PjxSettings(
             assets="bundle",
+            bundle_minify=False,
             bundle_js_before=(app_assets / "vendor.js",),
             bundle_js_after=(str(app_assets / "late.js"),),
             bundle_css_before=(app_assets / "reset.css",),
@@ -144,6 +149,29 @@ def test_extra_files_go_before_and_after_pyjinhx_content(app_assets):
     assert js.index("window.z=1") < js.index("window.late=1")
     assert css.index(".reset{}") < css.index(read_pjx_style_css())
     assert css.index(".z{color:blue}") < css.index(".site{}")
+
+
+def test_bundles_are_minified_by_default(app_assets):
+    (app_assets / "a.js").write_text("// note\nwindow.a = 1;\n")
+    (app_assets / "a.css").write_text("/* note */\n.a {\n  color: red;\n}\n")
+    bundle = build_bundle(PjxSettings(assets="bundle"))
+    js = _text(bundle.js.body)
+    css = _text(bundle.css.body)
+
+    assert "window.a=1;" in js
+    assert ".a{color:red;}" in css
+    assert "note" not in js + css
+    assert "/* htmx */" not in js
+    readable = build_bundle(READABLE)
+    assert len(bundle.js.body) < len(readable.js.body)
+    assert len(bundle.css.body) < len(readable.css.body)
+
+
+def test_an_unminified_bundle_keeps_each_part_as_written(app_assets):
+    (app_assets / "a.js").write_text("// note\nwindow.a = 1;\n")
+    js = _text(build_bundle(READABLE).js.body)
+
+    assert "/* a.js */\n// note\nwindow.a = 1;\n" in js
 
 
 def test_a_missing_extra_file_fails_the_build(app_assets):

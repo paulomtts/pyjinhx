@@ -22,7 +22,10 @@ To move to the new bundle delivery, replace a hand-built bundle (the `all_assets
 recipe with `AssetMode.NONE` set from a dependency, plus a statically served `pjx.js`)
 with `setup(app, assets="bundle")`, move layout `<script>`/`<link>` files you want cached
 with it into `bundle_js_before`/`bundle_js_after`/`bundle_css_before`/`bundle_css_after`,
-and drop your own runtime tags: the JS bundle starts with htmx and `pjx.js`. See
+and drop your own runtime tags: the JS bundle starts with htmx and `pjx.js`. The CSS bundle
+is linked right before your layout's `</head>`, so code that moved pyjinhx's trailing styles
+into `<head>` has nothing left to move. The bundles are minified; a test that looks for a
+component's source in them, as written, builds with `bundle_minify=False`. See
 [Bundle mode](guide/assets.md#bundle-mode).
 
 ## 1.17.x → 1.18.0 (module layout)

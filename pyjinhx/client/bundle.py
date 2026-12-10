@@ -8,8 +8,10 @@ the runtime style, builtin component CSS, app component CSS, then
 ``bundle_css_after``. Component assets are path-sorted within their origin,
 and an inline ``{#css#}``/``{#js#}`` block is read like a file.
 
-Each file is named by a digest of its bytes, so its URL can be cached for good:
-an edit makes a new URL rather than a stale hit.
+Each part is minified (``pyjinhx.client.minify``) unless ``bundle_minify`` is
+off, which leaves it as written after a comment naming its file. Each file is
+named by a digest of its bytes, so its URL can be cached for good: an edit
+makes a new URL rather than a stale hit.
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import threading
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePath
 from typing import TYPE_CHECKING
@@ -30,6 +32,7 @@ from pyjinhx.client import (
     read_pjx_theme_css,
     read_vendored_htmx,
 )
+from pyjinhx.client.minify import minify_css, minify_js
 from pyjinhx.rendering.assets import _split_by_origin, all_assets
 
 if TYPE_CHECKING:
@@ -82,12 +85,18 @@ def _labelled(path: Path) -> tuple[str, str]:
 
 
 def _bundle_file(
-    parts: Sequence[tuple[str, str]], extension: str, separator: str, media_type: str
+    parts: Sequence[tuple[str, str]],
+    extension: str,
+    separator: str,
+    media_type: str,
+    minify: Callable[[str], str] | None,
 ) -> BundleFile:
-    """Join ``parts``, each after a comment naming it, into one served file."""
-    body = "".join(
-        f"/* {label} */\n{text}\n{separator}" for label, text in parts
-    ).encode("utf-8")
+    """Join ``parts`` into one served file, each minified or after its label."""
+    if minify is None:
+        joined = "".join(f"/* {label} */\n{text}\n{separator}" for label, text in parts)
+    else:
+        joined = "".join(f"{minify(text)}\n{separator}" for _, text in parts)
+    body = joined.encode("utf-8")
     digest = hashlib.sha256(body).hexdigest()[:16]
     return BundleFile(
         body=body,
@@ -103,8 +112,8 @@ def build_bundle(settings: PjxSettings) -> AssetBundle:
     """Build the JS and CSS bundles from every component class imported so far.
 
     Args:
-        settings: Supplies the theme and the extra files to place before and
-            after pyjinhx's own content.
+        settings: Supplies the theme, the extra files to place before and
+            after pyjinhx's own content, and whether to minify.
 
     Returns:
         The two bundles, byte-identical for identical inputs.
@@ -128,11 +137,24 @@ def build_bundle(settings: PjxSettings) -> AssetBundle:
     css_parts.append(("pjx-style", read_pjx_style_css()))
     css_parts += [_labelled(path) for path in _origin_ordered(css_paths)]
     css_parts += [_labelled(Path(path)) for path in settings.bundle_css_after]
+    minify = settings.bundle_minify
     return AssetBundle(
         # Scripts that ran as separate tags now share one: the semicolon keeps a
         # file that ends without one from running into the next file's code.
-        js=_bundle_file(js_parts, "js", ";\n", "text/javascript; charset=utf-8"),
-        css=_bundle_file(css_parts, "css", "", "text/css; charset=utf-8"),
+        js=_bundle_file(
+            js_parts,
+            "js",
+            ";\n",
+            "text/javascript; charset=utf-8",
+            minify_js if minify else None,
+        ),
+        css=_bundle_file(
+            css_parts,
+            "css",
+            "",
+            "text/css; charset=utf-8",
+            minify_css if minify else None,
+        ),
     )
 
 

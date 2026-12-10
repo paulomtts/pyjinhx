@@ -18,6 +18,11 @@
   delta carry no asset. A bundled page runs under `script-src 'self'`. See
   [Bundle mode](docs/guide/assets.md#bundle-mode) and the
   [migration guide](docs/migration.md).
+- Both bundles are minified before they are hashed and gzipped, by a conservative
+  pure-Python minifier that removes comments and whitespace only (no Node toolchain, no
+  new dependency). `bundle_minify=False`, or `PJX_BUNDLE_MINIFY=0`, leaves each part as
+  written after a comment naming its file. See
+  [Bundle mode](docs/guide/assets.md#bundle-mode).
 - `AssetMode.BUNDLE`, the per-session mode that setting selects.
 
 ### Fixed

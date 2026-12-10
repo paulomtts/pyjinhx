@@ -449,13 +449,17 @@ ALLOWED_INTERNAL_IMPORTS: dict[str, frozenset[str]] = {
     # The bundle concatenates the runtime readers with every registered
     # component's assets, read through all_assets() and ordered by the same
     # origin split emit_assets uses. config is type-only: settings are passed in.
+    # minify is how each part is shrunk before the bundle is hashed.
     "client.bundle": frozenset(
         {
             "pyjinhx.client",
+            "pyjinhx.client.minify",
             "pyjinhx.config",
             "pyjinhx.rendering.assets",
         }
     ),
+    # The minifiers are pure text transforms, stdlib only.
+    "client.minify": frozenset(),
     # props_header/scanner/template_blocks are ordinary upward reads. render and session are
     # the reverse edges behind BaseComponent.render(): both are imported inside
     # the method body, never at module scope, because pipeline.py imports

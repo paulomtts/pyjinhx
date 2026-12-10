@@ -70,6 +70,7 @@ def test_from_env_falls_back_to_defaults(monkeypatch: pytest.MonkeyPatch):
         "PJX_STATIC_ROOT",
         "PJX_THEME",
         "PJX_ASSETS",
+        "PJX_BUNDLE_MINIFY",
     ):
         monkeypatch.delenv(name, raising=False)
     settings = PjxSettings.from_env()
@@ -91,6 +92,13 @@ def test_theme_is_stored_as_given():
 def test_from_env_reads_the_asset_delivery(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("PJX_ASSETS", "bundle")
     assert PjxSettings.from_env().assets == "bundle"
+
+
+def test_from_env_reads_whether_to_minify_the_bundles(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setenv("PJX_BUNDLE_MINIFY", "0")
+    assert PjxSettings.from_env().bundle_minify is False
 
 
 def test_from_env_rejects_an_unknown_asset_delivery(monkeypatch: pytest.MonkeyPatch):
@@ -374,7 +382,8 @@ def test_deferred_cache_machinery_is_not_ported():
     Milestone 10 (#800) reopens that deferral for a cross-request cache: the
     only field it adds here is cache_backend, an opt-in handed in by the app.
     theme is the opt-in default theme from ADR 0007, and assets with its four
-    bundle_* lists is the asset delivery, both unrelated to caching.
+    bundle_* lists and bundle_minify is the asset delivery, both unrelated to
+    caching.
     """
     names = {field.name for field in dataclasses.fields(PjxSettings)}
     assert names == {
@@ -391,6 +400,7 @@ def test_deferred_cache_machinery_is_not_ported():
         "bundle_js_after",
         "bundle_css_before",
         "bundle_css_after",
+        "bundle_minify",
     }
 
 
