@@ -320,6 +320,15 @@ class RenderSession:
             callback(component, level, self)
 
 
+def _session_for(settings: "PjxSettings") -> RenderSession:
+    """A RenderSession on ``settings``' shared environment and asset delivery."""
+    session = RenderSession(jinja_env=_environment_for(settings))
+    if settings.assets == "bundle":
+        session.css_mode = AssetMode.BUNDLE
+        session.js_mode = AssetMode.BUNDLE
+    return session
+
+
 def current_session() -> RenderSession | None:
     """Return the RenderSession bound to this request, or None outside a scope."""
     return _render_session.get()
@@ -511,8 +520,7 @@ def request_scope(
         # caller that supplied one already chose its environment.
         from pyjinhx.config import current_settings
 
-        settings = current_settings()
-        session = RenderSession(jinja_env=_environment_for(settings))
+        session = _session_for(current_settings())
     session_token = _render_session.set(session)
     instances_token = _instances.set({})
     dirtied_token = _dirtied.set(set())

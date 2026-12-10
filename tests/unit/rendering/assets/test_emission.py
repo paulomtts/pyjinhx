@@ -8,11 +8,17 @@ from pyjinhx.rendering.session import RenderSession
 _TEMPLATE_DIR = Path(__file__).parents[3] / "fixtures" / "templates"
 
 
-def test_asset_mode_members_are_inline_none_and_link():
+def test_asset_mode_members_are_inline_none_link_and_bundle():
     assert AssetMode.INLINE.value == "inline"
     assert AssetMode.NONE.value == "none"
     assert AssetMode.LINK.value == "link"
-    assert set(AssetMode) == {AssetMode.INLINE, AssetMode.NONE, AssetMode.LINK}
+    assert AssetMode.BUNDLE.value == "bundle"
+    assert set(AssetMode) == {
+        AssetMode.INLINE,
+        AssetMode.NONE,
+        AssetMode.LINK,
+        AssetMode.BUNDLE,
+    }
 
 
 def test_session_defaults_both_kinds_to_inline():

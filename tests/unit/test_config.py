@@ -69,11 +69,13 @@ def test_from_env_falls_back_to_defaults(monkeypatch: pytest.MonkeyPatch):
         "PJX_COMPONENTS_ROOT",
         "PJX_STATIC_ROOT",
         "PJX_THEME",
+        "PJX_ASSETS",
     ):
         monkeypatch.delenv(name, raising=False)
     settings = PjxSettings.from_env()
     assert settings == PjxSettings()
     assert settings.theme is None
+    assert settings.assets == "inline"
 
 
 def test_from_env_rejects_a_non_bool_string(monkeypatch: pytest.MonkeyPatch):
@@ -84,6 +86,27 @@ def test_from_env_rejects_a_non_bool_string(monkeypatch: pytest.MonkeyPatch):
 
 def test_theme_is_stored_as_given():
     assert PjxSettings(theme="default").theme == "default"
+
+
+def test_from_env_reads_the_asset_delivery(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("PJX_ASSETS", "bundle")
+    assert PjxSettings.from_env().assets == "bundle"
+
+
+def test_from_env_rejects_an_unknown_asset_delivery(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("PJX_ASSETS", "link")
+    with pytest.raises(ValueError, match="PJX_ASSETS"):
+        PjxSettings.from_env()
+
+
+def test_an_unknown_asset_delivery_is_refused():
+    with pytest.raises(ValueError, match="bundel"):
+        PjxSettings(assets="bundel")  # pyright: ignore[reportArgumentType]
+
+
+def test_bundle_files_outside_bundle_mode_are_refused():
+    with pytest.raises(ValueError, match="assets='bundle'"):
+        PjxSettings(bundle_js_after=("late.js",))
 
 
 def test_from_env_treats_an_empty_theme_as_unset(monkeypatch: pytest.MonkeyPatch):
@@ -350,7 +373,8 @@ def test_deferred_cache_machinery_is_not_ported():
 
     Milestone 10 (#800) reopens that deferral for a cross-request cache: the
     only field it adds here is cache_backend, an opt-in handed in by the app.
-    theme is the opt-in default theme from ADR 0007, unrelated to caching.
+    theme is the opt-in default theme from ADR 0007, and assets with its four
+    bundle_* lists is the asset delivery, both unrelated to caching.
     """
     names = {field.name for field in dataclasses.fields(PjxSettings)}
     assert names == {
@@ -362,6 +386,11 @@ def test_deferred_cache_machinery_is_not_ported():
         "jinja_filters",
         "cache_backend",
         "theme",
+        "assets",
+        "bundle_js_before",
+        "bundle_js_after",
+        "bundle_css_before",
+        "bundle_css_after",
     }
 
 

@@ -117,6 +117,9 @@ def test_nothing_below_config_imports_config():
     calls current_settings() inside its own body to decide whether to record
     the theme sheet. test_inject_only_imports_config_inside_a_function_body
     pins it there.
+
+    client/bundle.py is the seventh, and type-only: build_bundle() names
+    PjxSettings in its signature and is handed the settings by config.
     """
     importers = {
         module_name(path)
@@ -124,6 +127,7 @@ def test_nothing_below_config_imports_config():
         if "pyjinhx.config" in internal_imports(path)
     }
     assert importers == {
+        "client.bundle",
         "client.inject",
         "integrations.fastapi",
         "reactive.cache",

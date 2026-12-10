@@ -441,8 +441,19 @@ ALLOWED_INTERNAL_IMPORTS: dict[str, frozenset[str]] = {
         {
             "pyjinhx.rendering.assets",
             "pyjinhx.client",
+            "pyjinhx.client.bundle",
             "pyjinhx.config",
             "pyjinhx.rendering.session",
+        }
+    ),
+    # The bundle concatenates the runtime readers with every registered
+    # component's assets, read through all_assets() and ordered by the same
+    # origin split emit_assets uses. config is type-only: settings are passed in.
+    "client.bundle": frozenset(
+        {
+            "pyjinhx.client",
+            "pyjinhx.config",
+            "pyjinhx.rendering.assets",
         }
     ),
     # props_header/scanner/template_blocks are ordinary upward reads. render and session are
@@ -474,6 +485,7 @@ ALLOWED_INTERNAL_IMPORTS: dict[str, frozenset[str]] = {
     # every lazy builtin module to load so discovery can register them all.
     "config": frozenset(
         {
+            "pyjinhx.client.bundle",
             "pyjinhx.dev",
             "pyjinhx.components.base",
             "pyjinhx.builtins",
@@ -518,6 +530,7 @@ ALLOWED_INTERNAL_IMPORTS: dict[str, frozenset[str]] = {
     "integrations.diskcache": frozenset({"pyjinhx.reactive.backend"}),
     "integrations.fastapi": frozenset(
         {
+            "pyjinhx.client.bundle",
             "pyjinhx.client.inject",
             "pyjinhx.components.base",
             "pyjinhx.config",

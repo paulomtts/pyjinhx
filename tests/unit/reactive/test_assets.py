@@ -340,6 +340,19 @@ def test_none_mode_emits_nothing_even_when_the_walk_accumulated_assets(
     assert "data-pjx-asset" not in str(composed.body)
 
 
+def test_bundle_mode_emits_nothing_even_when_the_walk_accumulated_assets(
+    asset_files,
+):
+    css, js = asset_files
+    session = RenderSession()
+    session.css_mode = AssetMode.BUNDLE
+    session.js_mode = AssetMode.BUNDLE
+    session.css_assets.add(css)
+    session.js_assets.add(js)
+
+    assert missing_asset_oob([candidate()], frozenset(), session) == ""
+
+
 def test_an_asset_this_response_already_inlined_is_not_sent_again(asset_files):
     """A cold page reports no X-PJX-Assets, so the delta would otherwise repeat
     every asset its own render inlined and each script would run twice."""

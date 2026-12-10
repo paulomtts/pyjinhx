@@ -64,6 +64,10 @@ class AssetMode(str, Enum):
     # (<link rel="stylesheet"> vs <script src>), so a separate SRC member would
     # only create a way to set the wrong one on the wrong kind.
     LINK = "link"
+    # Every component's asset, built into one file per kind at startup
+    # (pyjinhx.client.bundle): a cold render links that file in place of the
+    # runtime, and nothing else ever carries an asset of this kind.
+    BUNDLE = "bundle"
 
 
 def _inline_tags(
@@ -117,9 +121,8 @@ def _sorted_resolved(
             # wrong kind of asset for this mode, not the wrong Python type.
             raise ValueError(  # noqa: TRY004
                 f"{path.template}: an inline {{#{path.kind}#}} block has no file "
-                f"to link. Deliver it in INLINE mode, or in NONE mode with a "
-                f"bundle built from all_assets(), or move it to a sibling "
-                f".{path.kind} file."
+                f"to link. Deliver it in INLINE or BUNDLE mode, or move it to "
+                f"a sibling .{path.kind} file."
             )
     return tuple(resolver(path) for path in sorted(paths, key=str))
 
@@ -160,8 +163,10 @@ def emit_assets(
         Concatenated CSS tags then JS tags, newline-joined. The session's theme
         block (if any) comes first, then its runtime style block (if any) —
         both regardless of css_mode — then builtin CSS, then app CSS; the
-        inline runtime script (if any) leads the JS tags. Empty string when
-        both kinds are NONE or nothing was accumulated. Each inline component ``<style>`` and ``<script>`` carries
+        runtime script (if any) leads the JS tags. In BUNDLE mode the runtime
+        tags are the bundle's ``<link>``/``<script src>`` and no component
+        asset is emitted. Empty string when both kinds are NONE or nothing was
+        accumulated. Each inline component ``<style>`` and ``<script>`` carries
         a ``data-pjx-asset`` token; the ``pjx-theme`` and ``pjx-style`` blocks
         and the runtime script do not. The token of every component asset
         emitted is added to ``session.delivered_assets``.
@@ -196,11 +201,14 @@ def emit_assets(
         tags += _url_tags(app_css, css_resolver, '<link rel="stylesheet" href="{url}">')
     if session.css_mode in (AssetMode.INLINE, AssetMode.LINK):
         session.delivered_assets.update(map(asset_token, session.css_assets))
+    # Runtime first: component scripts may call into pjx/htmx as soon as they
+    # execute, so the tag that defines them has to precede them.
+    if session.runtime_script is not None and session.js_mode in (
+        AssetMode.INLINE,
+        AssetMode.BUNDLE,
+    ):
+        tags.append(session.runtime_script)
     if session.js_mode is AssetMode.INLINE:
-        # Runtime first: component scripts may call into pjx/htmx as soon as
-        # they execute, so the tag that defines them has to precede them.
-        if session.runtime_script is not None:
-            tags.append(session.runtime_script)
         tags += _inline_tags(session.js_assets, "<script", "</script>")
     elif session.js_mode is AssetMode.LINK:
         tags += _url_tags(

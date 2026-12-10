@@ -25,6 +25,7 @@ from importlib.util import find_spec as _find_spec
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from pyjinhx.client.bundle import build_bundle, publish_bundle
 from pyjinhx.components.base import all_component_classes
 from pyjinhx.components.classless import register_document
 from pyjinhx.components.discovery import build_registry, walk_templates
@@ -42,6 +43,7 @@ _UNSET: Any = object()
 
 _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
+_ASSETS = ("inline", "bundle")
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -62,6 +64,18 @@ def _env_bool(name: str, default: bool) -> bool:
 def _env_path(name: str) -> Path | None:
     raw = os.environ.get(name)
     return Path(raw) if raw else None
+
+
+def _env_assets(name: str) -> Literal["inline", "bundle"]:
+    """``name``'s value as an asset delivery, or ``"inline"`` when unset or empty."""
+    raw = os.environ.get(name)
+    if raw is None or raw == "":
+        return "inline"
+    if raw == "inline" or raw == "bundle":
+        return raw
+    raise ValueError(
+        f"{name}={raw!r} is not an asset delivery; use one of {list(_ASSETS)}."
+    )
 
 
 def _env_theme(name: str) -> Literal["default"] | None:
@@ -85,6 +99,12 @@ class PjxSettings:
     theme sheet as ``<style id="pjx-theme">``, first, ahead of all other CSS.
     ``jinja_globals`` and ``jinja_filters`` are registered onto each request's
     Jinja environment by the session that reads them.
+
+    ``assets="bundle"`` builds the runtime and every component's CSS and JS
+    into one file per kind when pyjinhx is configured, links those two files
+    from a cold render, and sends no asset with any other response. The
+    ``bundle_*`` files are added to those bundles, before or after pyjinhx's
+    own content, in the order given; they need ``assets="bundle"``.
     """
 
     reactive_dev: bool = False
@@ -102,6 +122,28 @@ class PjxSettings:
     # Opt-in: None means no theme sheet, so an app that never asks for the
     # theme renders exactly as before.
     theme: Literal["default"] | None = None
+    assets: Literal["inline", "bundle"] = "inline"
+    bundle_js_before: tuple[Path | str, ...] = ()
+    bundle_js_after: tuple[Path | str, ...] = ()
+    bundle_css_before: tuple[Path | str, ...] = ()
+    bundle_css_after: tuple[Path | str, ...] = ()
+
+    def __post_init__(self) -> None:
+        # Literal is not enforced at runtime, and a misspelt mode or an extra
+        # file outside bundle mode would otherwise be silently ignored.
+        if self.assets not in _ASSETS:
+            raise ValueError(
+                f"assets={self.assets!r} is not an asset delivery; use one of "
+                f"{list(_ASSETS)}."
+            )
+        extras = (
+            self.bundle_js_before,
+            self.bundle_js_after,
+            self.bundle_css_before,
+            self.bundle_css_after,
+        )
+        if self.assets != "bundle" and any(extras):
+            raise ValueError("the bundle_* files need assets='bundle'.")
 
     @classmethod
     def from_env(cls) -> PjxSettings:
@@ -112,6 +154,7 @@ class PjxSettings:
             components_root=_env_path("PJX_COMPONENTS_ROOT"),
             static_root=_env_path("PJX_STATIC_ROOT"),
             theme=_env_theme("PJX_THEME"),
+            assets=_env_assets("PJX_ASSETS"),
         )
 
     def merge(self, **overrides: Any) -> PjxSettings:
@@ -159,10 +202,15 @@ def _apply_reactive_dev(enabled: bool) -> None:
 
 
 def configure_pyjinhx(settings: PjxSettings) -> PjxSettings:
-    """Publish ``settings`` as this process's configuration and apply its effects."""
+    """Publish ``settings`` as this process's configuration and apply its effects.
+
+    In bundle mode this builds the bundles, from the component classes
+    imported so far.
+    """
     global _current
     _current = settings
     _apply_reactive_dev(settings.reactive_dev)
+    publish_bundle(build_bundle(settings) if settings.assets == "bundle" else None)
     return settings
 
 
@@ -183,6 +231,7 @@ def shutdown_pyjinhx() -> None:
             close()
     _current = PjxSettings()
     _apply_reactive_dev(False)
+    publish_bundle(None)
 
 
 def setup(

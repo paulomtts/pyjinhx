@@ -142,7 +142,8 @@ def missing_asset_oob(
     Returns:
         CSS fragments then JS fragments, newline-joined, or ``""`` when the
         client already has everything, no candidate declares an asset, or the
-        session delivers that kind some other way.
+        session delivers that kind some other way (NONE, or BUNDLE, whose one
+        file the cold render already linked).
     """
     # A cold page has no X-PJX-Assets header, so without this every asset its
     # own render inlined would be sent again below it, and each script run twice.
