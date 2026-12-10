@@ -16,7 +16,7 @@ from pyjinhx.components.base import BaseComponent, _pascal_to_snake
 from pyjinhx.components.classless import component_for_tag
 from pyjinhx.components.discovery import get_class
 from pyjinhx.components.props_header import warn_stale_def_header
-from pyjinhx.rendering.assets import emit_assets
+from pyjinhx.rendering.assets import emit_assets, place_head_tags
 from pyjinhx.rendering.render_cache import (
     auto_id_in_output,
     holds_spliced_components,
@@ -497,7 +497,8 @@ def render(component: BaseComponent, session: "RenderSession | None" = None) -> 
         only when this is the outermost render() call for the session — a
         nested call (a parent stringifying a child mid-build) returns pure
         markup, with assets appended once by the call that unwinds back to
-        the top.
+        the top. That call also places BUNDLE mode's head tags in the
+        markup's ``<head>``, or ahead of the markup when it has none.
 
     Fires each ``session.on_rendered`` callback with ``(component, level,
     session)`` after each component's level is built, depth-first post-order.
@@ -526,4 +527,4 @@ def render(component: BaseComponent, session: "RenderSession | None" = None) -> 
     markup = serialize(level)
     if session.render_depth > 0:
         return markup
-    return markup + emit_assets(session)
+    return place_head_tags(session, markup) + emit_assets(session)

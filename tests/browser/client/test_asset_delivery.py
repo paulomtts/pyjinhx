@@ -97,6 +97,10 @@ def test_a_bundled_page_runs_under_a_self_only_script_policy(
     assert page.evaluate("typeof window.htmx") == "object"
     color = page.evaluate("getComputedStyle(document.querySelector('.served')).color")
     assert color == "rgb(1, 2, 3)"
+    # The page has no <head> of its own; the parser files the leading link there.
+    assert page.evaluate(
+        "document.head.querySelector('link[rel=stylesheet][href^=\"/_pjx/\"]') !== null"
+    )
     assert page_errors == []
     assert console_errors == []
 

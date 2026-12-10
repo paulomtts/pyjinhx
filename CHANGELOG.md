@@ -12,7 +12,9 @@
   or behind that. The FastAPI adapter serves each file at
   `/_pjx/bundle.<digest>.<js|css>`, immutable for a year and gzipped when the client
   accepts it, and answers `404` for any other digest. A cold page links the two files in
-  place of the inlined runtime and component assets; fragments, OOB swaps and the reactive
+  place of the inlined runtime and component assets: the CSS, and a preload of the JS, at
+  the end of the page's `<head>` (ahead of the markup when it has none), so a first visit
+  does not paint unstyled, and the script after the markup; fragments, OOB swaps and the reactive
   delta carry no asset. A bundled page runs under `script-src 'self'`. See
   [Bundle mode](docs/guide/assets.md#bundle-mode) and the
   [migration guide](docs/migration.md).

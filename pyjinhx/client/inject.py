@@ -81,8 +81,10 @@ def inject_runtime(session: RenderSession, request: Any = None) -> None:
     Inline, the runtime is one ``<script>`` plus the ``<style id="pjx-style">``
     block, and the ``<style id="pjx-theme">`` block when the configured
     ``PjxSettings.theme`` is ``"default"``. In BUNDLE mode a kind's runtime is
-    the published bundle's tag instead, since the bundle holds the runtime,
-    the theme and every component asset. No-ops when the request already
+    the published bundle instead, since the bundle holds the runtime, the
+    theme and every component asset: the CSS bundle's ``<link>`` and a
+    preload of the JS bundle go to ``session.head_tags``, and the JS bundle's
+    ``<script src>`` to ``session.runtime_script``. No-ops when the request already
     carries the mounted header, when this session was injected once already,
     or when JS is delivered neither inline nor bundled.
 
@@ -110,7 +112,13 @@ def inject_runtime(session: RenderSession, request: Any = None) -> None:
                 "BUNDLE asset mode needs a built bundle; configure pyjinhx with "
                 "PjxSettings(assets='bundle') before rendering."
             )
+    head_tags: list[str] = []
+    if bundle is not None and session.css_mode is AssetMode.BUNDLE:
+        head_tags.append(f'<link rel="stylesheet" href="{bundle.css.url}">')
     if bundle is not None and session.js_mode is AssetMode.BUNDLE:
+        # The script stays after the markup, where it runs today; the preload
+        # only starts its download while the body is still arriving.
+        head_tags.append(f'<link rel="preload" href="{bundle.js.url}" as="script">')
         session.runtime_script = f'<script src="{bundle.js.url}"></script>'
     else:
         # htmx first, so window.htmx exists by the time pjx.js registers its
@@ -120,9 +128,9 @@ def inject_runtime(session: RenderSession, request: Any = None) -> None:
             f"<script>{read_vendored_htmx()}{read_pjx_runtime()}"
             f"{read_loading_indicator_js()}{read_page_loader_js()}</script>"
         )
-    if bundle is not None and session.css_mode is AssetMode.BUNDLE:
-        session.runtime_style = f'<link rel="stylesheet" href="{bundle.css.url}">'
-    else:
+    if head_tags:
+        session.head_tags = "\n".join(head_tags)
+    if bundle is None or session.css_mode is not AssetMode.BUNDLE:
         # Function-local by necessity: config imports the render spine at import
         # time, so a module-scope edge from here back up to it would be a real
         # cycle. Read per call so a configure_pyjinhx() before the render counts.

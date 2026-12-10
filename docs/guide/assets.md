@@ -184,13 +184,27 @@ the client accepts it, and `404` for any other digest — a page from before a d
 bytes that no longer exist. An edit to any asset changes the digest, so the URL changes and no
 cache keeps the old file.
 
-A cold full-page render emits only the two tags, where `INLINE` mode puts its assets:
+A cold full-page render emits only the bundles. The CSS link, and a preload that starts
+fetching the JS early, go right before the page's `</head>`, after your layout's own head
+tags, so a first visit never paints unstyled. The script stays where `INLINE` mode puts its
+assets, after the markup:
 
 ```html
-<div id="root-component">...</div>
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>...</title>
 <link rel="stylesheet" href="/_pjx/bundle.3f9c0a1b2c3d4e5f.css">
+<link rel="preload" href="/_pjx/bundle.8a7b6c5d4e3f2a1b.js" as="script">
+</head>
+  <body>...</body>
+</html>
 <script src="/_pjx/bundle.8a7b6c5d4e3f2a1b.js"></script>
 ```
+
+A page whose root component has no `</head>` gets the two `<link>` tags ahead of its markup
+instead, which the browser files into the implicit `<head>`: the stylesheet still applies
+before the content paints.
 
 Fragments, OOB swaps and the reactive delta carry no asset at all.
 
@@ -213,9 +227,11 @@ setup(
 )
 ```
 
-The bundle tags sit at the end of the page, not in `<head>`. A file moved from `<head>` into
-`bundle_js_before` therefore runs after the body has been parsed, not before: keep a script
-in `<head>` if markup in the body calls it while the page loads. A `defer` script moves into
+The JS bundle's script sits at the end of the page, not in `<head>`. A file moved from
+`<head>` into `bundle_js_before` therefore runs after the body has been parsed, not before:
+keep a script in `<head>` if markup in the body calls it while the page loads. CSS has no such
+catch: the CSS bundle is linked at the end of `<head>`, so `bundle_css_before` files cascade
+after any stylesheet still linked in your `<head>`. A `defer` script moves into
 `bundle_js_after` without a change in when it runs relative to the runtime.
 
 ### What bundle mode does not do
@@ -259,8 +275,8 @@ setup(app, components_root="./components")
 
 !!! warning "`pyjinhx.rendering.assets` is not yet public"
     Everything in the rest of this page — `asset_manifest()`, `all_assets()`,
-    `resolver_with_hash()`, `hashed_filename()`, `emit_assets()`, `asset_token()` — lives
-    in `pyjinhx.rendering.assets`, which is **not** in `pyjinhx.__all__`. These are the only spelling
+    `resolver_with_hash()`, `hashed_filename()`, `emit_assets()`, `place_head_tags()`,
+    `asset_token()` — lives in `pyjinhx.rendering.assets`, which is **not** in `pyjinhx.__all__`. These are the only spelling
     for build-time asset enumeration today, so they are documented here, but the module path
     may change. Only `AssetMode` and `RenderSession` are public.
 
@@ -324,6 +340,7 @@ resolver = resolver_with_hash("/static/components", root="./components")
 | Symbol | Purpose |
 |--------|---------|
 | `emit_assets()` | Markup for a session's accumulated assets, per delivery mode |
+| `place_head_tags()` | Put bundle mode's CSS link and JS preload in a page's `<head>` |
 | `asset_manifest()` | Build an `AssetManifest` (resolved URLs) from a `RenderSession` |
 | `all_assets()` | Every registered component's CSS/JS paths as `(css_paths, js_paths)` |
 | `hashed_filename()` | Content-hash a `Path` for cache-busting (`hash_len=8` by default) |

@@ -16,6 +16,7 @@ render, untokened, and never relocated by ``pjx.js``.
 
 import hashlib
 import os
+import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import Enum
@@ -164,8 +165,9 @@ def emit_assets(
         block (if any) comes first, then its runtime style block (if any) —
         both regardless of css_mode — then builtin CSS, then app CSS; the
         runtime script (if any) leads the JS tags. In BUNDLE mode the runtime
-        tags are the bundle's ``<link>``/``<script src>`` and no component
-        asset is emitted. Empty string when both kinds are NONE or nothing was
+        script is the bundle's ``<script src>`` and no component asset is
+        emitted; the bundle's ``<link>`` is in ``session.head_tags``, which
+        ``place_head_tags`` puts in the page's ``<head>``. Empty string when both kinds are NONE or nothing was
         accumulated. Each inline component ``<style>`` and ``<script>`` carries
         a ``data-pjx-asset`` token; the ``pjx-theme`` and ``pjx-style`` blocks
         and the runtime script do not. The token of every component asset
@@ -219,6 +221,33 @@ def emit_assets(
     if session.js_mode in (AssetMode.INLINE, AssetMode.LINK):
         session.delivered_assets.update(map(asset_token, session.js_assets))
     return "\n".join(tags)
+
+
+_HEAD_CLOSE = re.compile(r"</head\s*>", re.IGNORECASE)
+
+
+def place_head_tags(session: "RenderSession", markup: str) -> str:
+    """Return ``markup`` with the session's ``head_tags`` placed in its ``<head>``.
+
+    The tags go right before the first ``</head>``, so they follow the
+    layout's own head stylesheets as the inline styles emitted after the
+    markup do. Markup with no ``</head>`` gets them ahead of it instead: a
+    stylesheet linked before the content still applies before it paints.
+
+    Args:
+        session: The RenderSession whose ``head_tags`` inject_runtime set.
+        markup: The finished markup of the outermost render.
+
+    Returns:
+        ``markup`` unchanged when the session has no head tags.
+    """
+    if not session.head_tags:
+        return markup
+    head_close = _HEAD_CLOSE.search(markup)
+    if head_close is None:
+        return f"{session.head_tags}\n{markup}"
+    at = head_close.start()
+    return f"{markup[:at]}{session.head_tags}\n{markup[at:]}"
 
 
 @dataclass(frozen=True)

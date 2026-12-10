@@ -26,6 +26,16 @@ class DeliveryCard(BaseComponent):
     pass
 
 
+class DeliveryPage(BaseComponent):
+    pass
+
+
+PAGE = (
+    "<!DOCTYPE html><html><head><title>t</title></head>"
+    "<body><main>page</main></body></html>"
+)
+
+
 @pytest.fixture
 def card_assets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     template = tmp_path / "delivery_card.pjx"
@@ -40,6 +50,11 @@ def card_assets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         css_paths=(css,),
         js_paths=(js,),
     )
+    page = tmp_path / "delivery_page.pjx"
+    page.write_text(PAGE)
+    DeliveryPage.__pjx_descriptor__ = dataclasses.replace(
+        DeliveryPage.__pjx_descriptor__, template_path=page
+    )
     monkeypatch.setattr(bundle_module, "all_assets", lambda: ((css,), (js,)))
     return tmp_path
 
@@ -47,6 +62,10 @@ def card_assets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def _app(settings: PjxSettings) -> FastAPI:
     app = FastAPI()
     apply_setup(app, settings)
+
+    @app.get("/page")
+    def page():
+        return DeliveryPage()
 
     # A catch-all, so a bundle request reaching it would render the card.
     @app.get("/{anything:path}")
@@ -100,15 +119,35 @@ def test_inline_fragment_omits_nothing_the_client_lacks(inline_client):
     assert "<script" in fragment
 
 
-def test_bundle_cold_page_carries_exactly_the_two_bundle_tags(bundle_client):
+def test_bundle_cold_document_links_the_css_in_its_head(bundle_client):
+    bundle = _bundle()
+    page = bundle_client.get("/page").text
+
+    assert page == (
+        "<!DOCTYPE html><html><head><title>t</title>"
+        f'<link rel="stylesheet" href="{bundle.css.url}">\n'
+        f'<link rel="preload" href="{bundle.js.url}" as="script">\n'
+        "</head><body><main>page</main></body></html>"
+        f'<script src="{bundle.js.url}"></script>'
+    )
+
+
+def test_bundle_cold_page_without_a_head_links_the_css_ahead_of_it(bundle_client):
     bundle = _bundle()
     page = bundle_client.get("/").text
 
     assert page == (
-        '<div id="card" class="card">card</div>'
         f'<link rel="stylesheet" href="{bundle.css.url}">\n'
+        f'<link rel="preload" href="{bundle.js.url}" as="script">\n'
+        '<div id="card" class="card">card</div>'
         f'<script src="{bundle.js.url}"></script>'
     )
+
+
+def test_inline_cold_document_keeps_its_head_untouched(inline_client):
+    page = inline_client.get("/page").text
+
+    assert page.startswith(f"{PAGE}<style")
 
 
 def test_bundle_fragment_carries_no_asset(bundle_client):

@@ -268,6 +268,11 @@ class RenderSession:
         # ahead of pjx-style and every builtin so any later rule can override
         # a token.
         self.theme_style: str | None = None
+        # BUNDLE mode's CSS link and JS preload. Apart from the other runtime
+        # tags because they are placed in the document's <head>, not after the
+        # markup: a stylesheet linked after the body lets a first visit paint
+        # unstyled.
+        self.head_tags: str | None = None
         self.runtime_injected: bool = False
         # Re-entrancy depth for render(): a nested .render() (a parent
         # stringifying a child mid-build) sees depth > 0 and skips emission, so

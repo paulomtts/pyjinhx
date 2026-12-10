@@ -2,7 +2,12 @@
 
 from pathlib import Path
 
-from pyjinhx.rendering.assets import BUILTIN_ORIGIN_ATTR, AssetMode, asset_token
+from pyjinhx.rendering.assets import (
+    BUILTIN_ORIGIN_ATTR,
+    AssetMode,
+    asset_token,
+    place_head_tags,
+)
 from pyjinhx.rendering.session import RenderSession
 
 _TEMPLATE_DIR = Path(__file__).parents[3] / "fixtures" / "templates"
@@ -690,3 +695,47 @@ def test_repeated_independent_top_level_renders_each_emit_assets(tmp_path):
         )
         == 1
     )
+
+
+# --- BUNDLE mode's head tags ---
+
+
+def _with_head_tags(tags: str | None) -> RenderSession:
+    session = RenderSession()
+    session.head_tags = tags
+    return session
+
+
+def test_head_tags_go_before_the_closing_head():
+    session = _with_head_tags('<link rel="stylesheet" href="/b.css">')
+
+    placed = place_head_tags(
+        session, "<html><head><title>t</title></head><body/></html>"
+    )
+
+    assert placed == (
+        '<html><head><title>t</title><link rel="stylesheet" href="/b.css">\n'
+        "</head><body/></html>"
+    )
+
+
+def test_head_tags_match_the_closing_head_in_any_case():
+    session = _with_head_tags("<link>")
+
+    assert place_head_tags(session, "<HEAD></HEAD ><p>x</p>") == (
+        "<HEAD><link>\n</HEAD ><p>x</p>"
+    )
+
+
+def test_head_tags_go_ahead_of_markup_without_a_head():
+    session = _with_head_tags("<link>")
+
+    assert place_head_tags(session, "<header>h</header><p>x</p>") == (
+        "<link>\n<header>h</header><p>x</p>"
+    )
+
+
+def test_no_head_tags_leave_the_markup_untouched():
+    markup = "<html><head></head><body/></html>"
+
+    assert place_head_tags(_with_head_tags(None), markup) == markup

@@ -50,18 +50,18 @@ def test_inline_settings_publish_no_bundle():
         shutdown_pyjinhx()
 
 
-def test_a_cold_render_emits_exactly_the_two_bundle_tags(bundled):
+def test_a_cold_render_puts_the_css_in_the_head_and_the_script_after(bundled):
     bundle = current_bundle()
     assert bundle is not None
     session = _bundle_session(bundled)
 
     inject_runtime(session)
-    out = emit_assets(session)
 
-    assert out == (
+    assert session.head_tags == (
         f'<link rel="stylesheet" href="{bundle.css.url}">\n'
-        f'<script src="{bundle.js.url}"></script>'
+        f'<link rel="preload" href="{bundle.js.url}" as="script">'
     )
+    assert emit_assets(session) == f'<script src="{bundle.js.url}"></script>'
     assert session.theme_style is None
     assert session.delivered_assets == set()
 
@@ -71,6 +71,7 @@ def test_a_fragment_emits_no_asset(bundled):
 
     inject_runtime(session, "[]")
 
+    assert session.head_tags is None
     assert emit_assets(session) == ""
 
 
@@ -97,6 +98,9 @@ def test_bundled_js_with_inline_css_keeps_the_inline_runtime_style(bundled):
     inject_runtime(session)
 
     assert session.runtime_script == f'<script src="{bundle.js.url}"></script>'
+    assert session.head_tags == (
+        f'<link rel="preload" href="{bundle.js.url}" as="script">'
+    )
     assert session.runtime_style is not None
     assert session.runtime_style.startswith('<style id="pjx-style">')
     assert session.theme_style is not None
