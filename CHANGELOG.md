@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.20.0 — Icon labels without a native tooltip (2026-12-20)
 
 ### Added
 - `PJXIcon(native_tooltip=True)`: put the label in an SVG `<title>`, so the browser shows
