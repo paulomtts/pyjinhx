@@ -108,6 +108,13 @@ def test_an_extra_attrs_aria_label_wins_over_the_label(trigger_session, key):
     assert f'{key}="Help"' in html
 
 
+@pytest.mark.parametrize("key", ["aria-labelledby", "ARIA-LABELLEDBY"])
+def test_an_extra_attrs_aria_labelledby_wins_over_the_label(trigger_session, key):
+    html = _html(trigger_session, label="Ajuda", extra_attrs={key: "name-el"})
+    assert "aria-label=" not in html.lower()
+    assert f'{key}="name-el"' in html
+
+
 @pytest.mark.parametrize("key", ["role", "ROLE"])
 def test_an_extra_attrs_role_wins_over_the_label_role(trigger_session, key):
     html = _html(trigger_session, label="Ajuda", extra_attrs={key: "button"})

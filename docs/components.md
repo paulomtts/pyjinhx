@@ -970,7 +970,7 @@ A `<tr>` for either the head or body section. When `selectable=True`, a checkbox
 
     **Classes:** `pjx-drawer`; side modifiers `pjx-drawer--left`, `--right`, `--bottom`; closing state `pjx-drawer--closing`. The inner layout classes (`__header`, `__title`, `__close`, `__body`, `__footer`) belong to the part components — see below.
 
-    `showModal()` gives the dialog an implicit `role="dialog"` and `aria-modal="true"`. Pass `aria-label`, or `aria-labelledby="<header-id>-title"` pointing at your `PJXDrawerHeader`'s title — both pass through to the root: `<PJXDrawer aria-labelledby="demo-drawer-h-title">`.
+    `showModal()` gives the dialog an implicit `role="dialog"` and `aria-modal="true"`. Pass `aria-label`, or `aria-labelledby="<header-id>-title"` pointing at your `PJXDrawerHeader`'s title — through `extra_attrs`: `<PJXDrawer extra_attrs='{"aria-labelledby": "demo-drawer-h-title"}'>`.
 
 ??? note "Python"
 
@@ -1191,7 +1191,7 @@ Native `<dialog>` shell. Compose with `PJXModalHeader`, `PJXModalBody`, and `PJX
 
     **Classes:** `pjx-modal`; closing state `pjx-modal--closing`; `pjx-modal__box`. Part-component classes (`__header`, `__title`, `__close`, `__body`, `__footer`) belong to the respective part components below.
 
-    `showModal()` gives the dialog an implicit `role="dialog"` and `aria-modal="true"` — no extra markup needed. Content is arbitrary, so there's no automatic accessible name; pass `aria-label`, or `aria-labelledby="<header-id>-title"` pointing at your `PJXModalHeader`'s title — both pass through to the root like any other attribute: `<PJXModal aria-labelledby="demo-modal-h-title">`.
+    `showModal()` gives the dialog an implicit `role="dialog"` and `aria-modal="true"` — no extra markup needed. Content is arbitrary, so there's no automatic accessible name; pass `aria-label`, or `aria-labelledby="<header-id>-title"` pointing at your `PJXModalHeader`'s title — through `extra_attrs`: `<PJXModal extra_attrs='{"aria-labelledby": "demo-modal-h-title"}'>`.
 
 ??? note "Python"
 
@@ -1643,13 +1643,13 @@ The focusable trigger part of a tooltip. **Assets:** `pjx_tooltip_trigger.css`.
     | Field | Type | Default | Description |
     | --- | --- | --- | --- |
     | `content` | `str \| BaseComponent` | `""` | Trigger label or element. |
-    | `label` | `str \| None` | `None` | Names the trigger for assistive tech. Use it when `content` has no text, e.g. an icon: the trigger is the Tab stop, so the name must be on it. A string → `role="img"` + `aria-label` on the trigger, and `content` goes inside an `aria-hidden` wrapper, so a labelled `PJXIcon` inside is not announced twice. `None` or `""` → the markup below, unchanged. An `aria-label` or `role` in `extra_attrs` wins, in any letter case. |
+    | `label` | `str \| None` | `None` | Names the trigger for assistive tech. Use it when `content` has no text, e.g. an icon: the trigger is the Tab stop, so the name must be on it. A string → `role="img"` + `aria-label` on the trigger, and `content` goes inside an `aria-hidden` wrapper, so a labelled `PJXIcon` inside is not announced twice. `None` or `""` → the markup below, unchanged. An `aria-label`, `aria-labelledby` or `role` in `extra_attrs` wins, in any letter case. |
 
 ??? note "DOM & classes"
 
     `<span class="pjx-tooltip__trigger" tabindex="0">`. The JS sets `aria-describedby` to the tip's id at show time. Place inside a `PJXTooltip` shell.
 
-    With a `label`: `<span class="pjx-tooltip__trigger" tabindex="0" role="img" aria-label="…"><span class="pjx-tooltip__trigger-content" aria-hidden="true">…</span></span>`. Assistive tech reads the label once, on focus, followed by the tip as its description. Do not put a focusable element in a labelled trigger: the wrapper hides it from assistive tech.
+    With a `label`: `<span class="pjx-tooltip__trigger" tabindex="0" role="img" aria-label="…"><span class="pjx-tooltip__trigger-content" aria-hidden="true">…</span></span>`. Assistive tech reads the label once, on focus, as an image ("Help, image"), followed by the tip as its description. Do not put a focusable element in a labelled trigger: the wrapper hides it from assistive tech.
 
     **Classes:** `pjx-tooltip__trigger`, `pjx-tooltip__trigger-content`.
 
@@ -2652,11 +2652,11 @@ Structural, themeable button. Composes [`PJXRegionLoader`](#pjxregionloader) for
 
 ??? note "DOM & classes"
 
-    Root `<button>` rendering `{{ content }}` verbatim. No JS API — pass `hx-*`/`@click` inline (they pass through to the root). The default `.pjx-button` is visually neutral so it never fights your design system; paint variants via `.pjx-button--<variant>`.
+    Root `<button>` rendering `{{ content }}` verbatim. No JS API — pass `hx-*`/`@click` through `extra_attrs` (they land on the root). The default `.pjx-button` is visually neutral so it never fights your design system; paint variants via `.pjx-button--<variant>`.
 
     **Classes:** `pjx-button`; `pjx-button--block`; variant seams `pjx-button--<variant>`.
 
-    An icon-only button (`content` is just a `PJXIcon`, which renders `aria-hidden`) has no accessible name on its own — pass `aria-label` (it passes through to the root like any other attribute): `<PJXButton aria-label="Delete"><PJXIcon name="trash"/></PJXButton>`.
+    An icon-only button (`content` is just a `PJXIcon`, which renders `aria-hidden`) has no accessible name on its own — pass `aria-label` through `extra_attrs`: `<PJXButton extra_attrs='{"aria-label": "Delete"}'><PJXIcon name="trash"/></PJXButton>`.
 
 ??? note "Python"
 

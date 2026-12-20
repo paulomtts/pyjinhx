@@ -105,11 +105,14 @@ def test_a_labelled_trigger_is_a_named_tab_stop_read_once(
     assert page.locator("svg title, [title]").count() == 0
 
 
-def test_a_text_trigger_is_still_named_by_its_text(page: Page):
+def test_a_text_trigger_without_a_label_is_unchanged(page: Page):
+    """No label: no role, no aria-label; the text is in the tree once."""
     _focus_trigger_by_keyboard(page, PJXTooltipTrigger(id="trig", content="Mais"))
 
     focused = page.locator(":focus")
     expect(focused).to_have_id("trig")
-    expect(focused).to_contain_text("Mais")
+    expect(focused).not_to_have_attribute("role", re.compile(".*"))
+    expect(focused).not_to_have_attribute("aria-label", re.compile(".*"))
+    assert page.locator("body").aria_snapshot().count("Mais") == 1
     expect(page.get_by_role("tooltip")).to_have_count(1)
     expect(page.get_by_role("tooltip")).to_be_visible()
