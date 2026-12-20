@@ -12,7 +12,13 @@ class PJXIcon(BaseComponent):
     name: str
     size: int | str = 16
     stroke_width: float = 1.5
+    # Names the icon for assistive tech (role="img" + aria-label). It draws no
+    # native browser tooltip: an SVG <title> would, and inside a PJXTooltipTrigger
+    # that tooltip sat on top of the PJXTooltip tip.
     label: str | None = None
+    # Opt in to the native tooltip: the label goes in an SVG <title> (which also
+    # names the icon) instead of aria-label. Has no effect without a label.
+    native_tooltip: bool = False
     class_name: AttrValue = ""
     extra_attrs: ExtraAttrs = Field(default_factory=dict)
 
