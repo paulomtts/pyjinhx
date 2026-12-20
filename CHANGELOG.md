@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- `PJXIcon(label=...)` names the icon with `aria-label` on the `<svg>` (still with
+  `role="img"`) and no longer renders an SVG `<title>`. Browsers show an SVG `<title>` as a
+  native tooltip, so a labelled icon inside a `PJXTooltipTrigger` showed two tooltips on
+  hover: the PJXTooltip tip and the browser's own label on top of it. The accessible name
+  does not change. A labelled icon outside a tooltip no longer shows the browser tooltip
+  on hover; pass `native_tooltip=True` to keep it, which renders the `<title>` as before
+  (and no `aria-label`). An `aria-label` given in `extra_attrs` still wins over `label`.
+
+### Added
+- `PJXIcon(native_tooltip=True)`: put the label in an SVG `<title>`, so the browser shows
+  it as a native tooltip on hover. It has no effect without a `label`.
+
 ## 1.19.0 — Bundle asset delivery (2026-12-10)
 
 ### Added

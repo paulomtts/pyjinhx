@@ -49,11 +49,46 @@ def test_str_size_renders_verbatim(icon_session):
     assert 'width="1.5rem"' in html
 
 
-def test_label_sets_role_and_title(icon_session):
+def test_label_names_the_icon_with_aria_label(icon_session):
     html = _html(icon_session, name="search", label="Buscar")
     assert 'role="img"' in html
-    assert "<title>Buscar</title>" in html
+    assert 'aria-label="Buscar"' in html
     assert "aria-hidden" not in html
+
+
+def test_label_draws_no_native_tooltip(icon_session):
+    """An SVG <title> is shown by the browser as a native tooltip; inside a
+    PJXTooltipTrigger it would sit on top of the PJXTooltip tip (#double-tooltip)."""
+    html = _html(icon_session, name="search", label="Buscar")
+    assert "<title>" not in html
+    assert "title=" not in html
+
+
+def test_native_tooltip_opts_into_the_svg_title(icon_session):
+    html = _html(icon_session, name="search", label="Buscar", native_tooltip=True)
+    assert 'role="img"' in html
+    assert "<title>Buscar</title>" in html
+    # The <title> names the icon; an aria-label too would be announced twice.
+    assert "aria-label" not in html
+
+
+def test_native_tooltip_without_a_label_stays_hidden(icon_session):
+    html = _html(icon_session, name="search", native_tooltip=True)
+    assert 'aria-hidden="true"' in html
+    assert "<title>" not in html
+
+
+def test_label_escapes_into_the_attribute(icon_session):
+    html = _html(icon_session, name="search", label='Say "hi" & <go>')
+    assert 'aria-label="Say &#34;hi&#34; &amp; &lt;go&gt;"' in html
+
+
+def test_an_aria_label_in_extra_attrs_wins_over_label(icon_session):
+    html = _html(
+        icon_session, name="search", label="Buscar", extra_attrs={"aria-label": "Find"}
+    )
+    assert html.count("aria-label=") == 1
+    assert 'aria-label="Find"' in html
 
 
 def test_no_label_is_aria_hidden(icon_session):

@@ -585,7 +585,8 @@ Inline SVG icon from a vendored [Lucide](https://lucide.dev) set (ISC). **Assets
     | `name` | `str` | *(required)* | Icon key into the vendored set (e.g. `chevron-right`, `plus`, `search`). An unknown name renders a hidden placeholder (nothing visible) and logs a warning. |
     | `size` | `int \| str` | `16` | `int` → `width`/`height` in px; `str` → used verbatim as a CSS length. |
     | `stroke_width` | `float` | `1.5` | SVG `stroke-width`. |
-    | `label` | `str \| None` | `None` | `None` → `aria-hidden="true"`; a string → `role="img"` + a `<title>`. |
+    | `label` | `str \| None` | `None` | `None` → `aria-hidden="true"`; a string → `role="img"` + `aria-label`. It draws no browser tooltip, so a labelled icon is safe inside a `PJXTooltipTrigger`. An `aria-label` in `extra_attrs` wins. |
+    | `native_tooltip` | `bool` | `False` | With a `label`, render it as an SVG `<title>` instead of `aria-label`, so the browser shows it as a native tooltip on hover. Do not use it inside a `PJXTooltipTrigger`: the tip and the native tooltip would both show. No effect without a `label`. |
 
 ??? note "DOM & classes"
 

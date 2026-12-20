@@ -3,6 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
+from pyjinhx.builtins.pjx_icon import PJXIcon
 from pyjinhx.builtins.pjx_tooltip import PJXTooltip
 from pyjinhx.builtins.pjx_tooltip_content import PJXTooltipContent
 from pyjinhx.builtins.pjx_tooltip_trigger import PJXTooltipTrigger
@@ -141,3 +142,20 @@ def test_composed_tooltip_nests_trigger_and_tip_under_one_root(tooltip_session):
         '<span id="tc" class="pjx-tooltip__tip" role="tooltip" hidden>Tip text</span>'
         "</span>"
     )
+
+
+def test_a_labelled_icon_trigger_has_one_tooltip_source(tooltip_session):
+    """A labelled PJXIcon in the trigger keeps its name but adds no SVG <title>,
+    which the browser would show as a second, native tooltip over the tip."""
+    html = _html(
+        tooltip_session,
+        content=[
+            PJXTooltipTrigger(
+                id="trig", content=PJXIcon(id="ic", name="info", label="Ajuda")
+            ),
+            PJXTooltipContent(id="tip", content="Long explanation"),
+        ],
+    )
+    assert "<title>" not in html
+    assert 'aria-label="Ajuda"' in html
+    assert html.count('role="tooltip"') == 1
