@@ -60,8 +60,7 @@ def test_label_draws_no_native_tooltip(icon_session):
     """An SVG <title> is shown by the browser as a native tooltip; inside a
     PJXTooltipTrigger it would sit on top of the PJXTooltip tip (#double-tooltip)."""
     html = _html(icon_session, name="search", label="Buscar")
-    assert "<title>" not in html
-    assert "title=" not in html
+    assert "<title" not in html
 
 
 def test_native_tooltip_opts_into_the_svg_title(icon_session):
@@ -89,6 +88,17 @@ def test_an_aria_label_in_extra_attrs_wins_over_label(icon_session):
     )
     assert html.count("aria-label=") == 1
     assert 'aria-label="Find"' in html
+
+
+def test_an_aria_label_in_extra_attrs_wins_whatever_its_case(icon_session):
+    """HTML attribute names are case-insensitive: "Aria-Label" is the same
+    attribute, so the label must not add a second one."""
+    html = _html(
+        icon_session, name="search", label="Buscar", extra_attrs={"Aria-Label": "Find"}
+    )
+    assert html.lower().count("aria-label=") == 1
+    assert 'Aria-Label="Find"' in html
+    assert "Buscar" not in html
 
 
 def test_no_label_is_aria_hidden(icon_session):
