@@ -585,7 +585,7 @@ Inline SVG icon from a vendored [Lucide](https://lucide.dev) set (ISC). **Assets
     | `name` | `str` | *(required)* | Icon key into the vendored set (e.g. `chevron-right`, `plus`, `search`). An unknown name renders a hidden placeholder (nothing visible) and logs a warning. |
     | `size` | `int \| str` | `16` | `int` → `width`/`height` in px; `str` → used verbatim as a CSS length. |
     | `stroke_width` | `float` | `1.5` | SVG `stroke-width`. |
-    | `label` | `str \| None` | `None` | `None` → `aria-hidden="true"`; a string → `role="img"` + `aria-label`. It draws no browser tooltip, so a labelled icon is safe inside a `PJXTooltipTrigger`. An `aria-label` in `extra_attrs` wins. |
+    | `label` | `str \| None` | `None` | `None` → `aria-hidden="true"`; a string → `role="img"` + `aria-label`. It draws no browser tooltip, so a labelled icon is safe inside a `PJXTooltipTrigger`. Inside a trigger, the trigger is the Tab stop: give the trigger the `label` too (see [`PJXTooltipTrigger`](#pjxtooltiptrigger)). An `aria-label` in `extra_attrs` wins. |
     | `native_tooltip` | `bool` | `False` | With a `label`, render it as an SVG `<title>` instead of `aria-label`, so the browser shows it as a native tooltip on hover. Do not use it inside a `PJXTooltipTrigger`: the tip and the native tooltip would both show. No effect without a `label`. |
 
 ??? note "DOM & classes"
@@ -1643,17 +1643,23 @@ The focusable trigger part of a tooltip. **Assets:** `pjx_tooltip_trigger.css`.
     | Field | Type | Default | Description |
     | --- | --- | --- | --- |
     | `content` | `str \| BaseComponent` | `""` | Trigger label or element. |
+    | `label` | `str \| None` | `None` | Names the trigger for assistive tech. Use it when `content` has no text, e.g. an icon: the trigger is the Tab stop, so the name must be on it. A string → `role="img"` + `aria-label` on the trigger, and `content` goes inside an `aria-hidden` wrapper, so a labelled `PJXIcon` inside is not announced twice. `None` or `""` → the markup below, unchanged. An `aria-label` or `role` in `extra_attrs` wins, in any letter case. |
 
 ??? note "DOM & classes"
 
     `<span class="pjx-tooltip__trigger" tabindex="0">`. The JS sets `aria-describedby` to the tip's id at show time. Place inside a `PJXTooltip` shell.
 
-    **Classes:** `pjx-tooltip__trigger`.
+    With a `label`: `<span class="pjx-tooltip__trigger" tabindex="0" role="img" aria-label="…"><span class="pjx-tooltip__trigger-content" aria-hidden="true">…</span></span>`. Assistive tech reads the label once, on focus, followed by the tip as its description. Do not put a focusable element in a labelled trigger: the wrapper hides it from assistive tech.
+
+    **Classes:** `pjx-tooltip__trigger`, `pjx-tooltip__trigger-content`.
 
 ??? note "Python"
 
     ```python
     PJXTooltipTrigger(content="Hover over me")
+
+    # An icon-only trigger: name the trigger, not only the icon.
+    PJXTooltipTrigger(label="Help", content=PJXIcon(name="info"))
     ```
 
 ## Interaction & loading
