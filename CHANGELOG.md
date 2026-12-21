@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.21.0 — Named tooltip triggers (2026-12-20)
 
 ### Added
 - `PJXTooltipTrigger(label=...)`: names the trigger for assistive tech. The trigger is the
