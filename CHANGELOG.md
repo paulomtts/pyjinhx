@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `PJXTooltipTrigger(label=...)`: names the trigger for assistive tech. The trigger is the
+  element that takes keyboard focus, so an icon-only trigger had no accessible name even
+  when the `PJXIcon` inside had a `label`. With a label the trigger renders `role="img"`
+  and `aria-label`, and its content goes inside a
+  `<span class="pjx-tooltip__trigger-content" aria-hidden="true">` wrapper, so a labelled
+  icon inside is not announced a second time. An `aria-label`, `aria-labelledby` or `role`
+  in `extra_attrs` wins, in any letter case. A trigger without a label renders the same markup as before.
+
+### Fixed
+- Docs: every builtin has `extra_attrs` (the conventions guide said `PJXIcon` and
+  `PJXAccordion` did not), and builtins that need an accessible name have a prop for it
+  (the guide said names need no dedicated prop).
+- Docs: builtins do not take undeclared attributes inline on a tag. The conventions guide
+  and the `PJXButton`, `PJXModal` and `PJXDrawer` docs said `<PJXButton aria-label="...">`
+  passes through to the root; it raises a `ValidationError`, as it has since v2. The
+  examples now use `extra_attrs`.
+
 ## 1.20.0 — Icon labels without a native tooltip (2026-12-20)
 
 ### Added

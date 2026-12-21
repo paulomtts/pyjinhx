@@ -11,12 +11,12 @@ Every pyjinhx builtin follows the same contract, so knowing one means knowing al
 3. **`extra_attrs`** passes extra attributes (validated — values may not contain `"`) onto the root element — the carrier for
    `hx-*`, `data-*`, `aria-*`, or Alpine directives:
    `PJXAlert(body="Prices may change.", extra_attrs={"hx-get": "/refresh", "hx-trigger": "every 30s"})`.
-   Any attribute passed inline on a PascalCase tag is also injected onto the root automatically
-   (see [Attribute pass-through](#attribute-pass-through) below).
-   The newer structural builtins (`PJXIcon`, `PJXAccordion`) intentionally **omit**
-   the `extra_attrs` field — inline tag attributes (`<PJXIcon Hx-Post="/save"/>`) still pass
-   through to the root, but the dict-style `extra_attrs={...}` API is not available on them; use
-   inline attributes or `class_name` instead.
+   Builtins are strict: an attribute they do not declare, written inline on the tag
+   (`<PJXCard hx-get="/orders">`), raises a `ValidationError`. In a template, pass it as JSON:
+   `<PJXCard extra_attrs='{"hx-get": "/orders"}'>` (see
+   [Attribute pass-through](#attribute-pass-through) below).
+   Every builtin has the field, `PJXIcon` and `PJXAccordion` included. `PJXDropdown` inherits it
+   from `PJXPopover` but does not render it yet.
 4. **All copy is props.** Every user-visible string, aria-labels included, has an English default
    you can replace: `PJXModalHeader(title="Excluir?", close_label="Fechar")`.
 5. **JS is headless.** Builtin JavaScript never writes inline styles for state — visibility and variants are classes/attributes; computed positioning coordinates (tooltip/popover placement) are the one sanctioned inline-style use. Communication is through `pjx:*` DOM events and `data-pjx-*` attributes; programmatic APIs live under the single `window.pjx` namespace.
@@ -81,13 +81,16 @@ functions return `false` when a `before-*` hook canceled the action.
 ## Attribute pass-through
 
 Inline tag attributes that are not declared fields of a component are automatically injected
-onto that component's root element. This applies to **every** component — builtins,
-`BaseComponent` subclasses, and template-only components created with `component()` — with no
-template boilerplate required.
+onto that component's root element. This applies to template-only (classless) components, those
+built by a `{#def#}` header or `component()`, with no template boilerplate required.
+
+Builtins and other `BaseComponent` subclasses are strict (`extra="forbid"`): an undeclared
+attribute raises a `ValidationError`, on a tag as in Python. Pass it through `extra_attrs`
+instead, as JSON on a tag:
 
 ```html
-<!-- hx-get and data-label pass through to the root of PJXCard automatically -->
-<PJXCard id="my-card" hx-get="/orders" hx-trigger="every 5s" data-label="orders-panel"/>
+<!-- hx-get and data-label land on the root of PJXCard -->
+<PJXCard id="my-card" extra_attrs='{"hx-get": "/orders", "hx-trigger": "every 5s", "data-label": "orders-panel"}'/>
 ```
 
 **Override semantics:** an inline attribute replaces any same-named attribute the template
@@ -116,11 +119,14 @@ library would otherwise amortize across its users. The contract, by pattern (see
 - **Disabled means non-operable, not just inert.** `aria-disabled` + `tabindex="-1"` alone doesn't
   stop a native element's default action (e.g. a `<summary>` still toggles on Enter/Space); cancel
   the default action explicitly, as `PJXAccordionTrigger`'s JS does.
-- **Accessible names for icon-only/non-text content** go through the same [attribute
-  pass-through](#attribute-pass-through) as everything else — `aria-label`/`aria-labelledby` need
-  no dedicated prop. Where a template composes two builtins that need to reference each other
+- **Accessible names for icon-only/non-text content.** A builtin whose own markup needs a name
+  has a prop for it, under rule 4: `PJXIcon(label=...)`, `PJXTooltipTrigger(label=...)`,
+  `PJXCarousel(label=...)`, `PJXModalHeader(close_label=...)`, `PJXBreadcrumb(aria_label=...)` and
+  so on. Where a builtin has no such prop (an icon-only `PJXButton`, say), pass
+  `aria-label`/`aria-labelledby` through `extra_attrs`. On `PJXIcon` and `PJXTooltipTrigger` an `aria-label` in
+  `extra_attrs` wins over `label`, in any letter case. Where a template composes two builtins that need to reference each other
   (e.g. `PJXModal` + `PJXModalHeader`'s title), the referenced part exposes a predictable `id`
-  (`"{id}-title"`) rather than the pair auto-wiring a hidden dependency.
+  (`"{header id}-title"`) rather than the pair auto-wiring a hidden dependency.
 - **`prefers-reduced-motion`** is honored on any transform/opacity transition tied to open/close
   state (modal, drawer, notification, toast, region-loader, accordion chevron) by clamping
   `animation-duration`/`transition` under the media query — not by removing the animation, since
