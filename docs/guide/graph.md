@@ -204,6 +204,15 @@ Opening the panel is the app's job; see [Events and JavaScript API](#events-and-
   would enter a group, that group carries `data-pjx-graph-group-drop` and shows its `drop_hint`;
   both go when the drag ends, however it ends. The hint is display only and fires nothing. To move
   a node in or out of a group with no drag, call `pjx.graph.groups.setMember`.
+- **Resizing a group**: dragging the handle at a group's bottom-right corner (present when
+  `resizable`) resizes the group; its top-left stays put and its members do not move. The size
+  never goes below `min_width`/`min_height`, nor below the box that holds the group's members
+  (their right and bottom edges). The pointer's travel is divided by the zoom scale, so the corner
+  follows the pointer. A press on the handle never drags, pans or selects. On release,
+  `pjx:graph:group:resize` fires and, with a `storage_key`, the new box is stored (see
+  [Positions and persistence](#positions-and-persistence)). A press that does not pass the drag
+  slop changes nothing, and if the browser takes the gesture over (`pointercancel`) the group goes
+  back to its size. To size a group from code, call `pjx.graph.groups.fit`.
 - **Dragging from an out-port** draws a dashed wire. Releasing it over another node of the same
   stage fires `pjx:graph:wire`. Releasing it on a group's tab lands on the group's in-port, as a
   release on the in-port itself does. Releasing it on the source node or on empty canvas cancels.
@@ -240,6 +249,7 @@ are data fields.
 | `pjx:graph:group:enter` | `{node, group}` | no | The drop entered `group`, after its `move` and any `leave`. The engine then sets the node's `data-pjx-graph-group-member`. |
 | `pjx:graph:group:before-leave` | `{node, group}` | yes | Member `node` was released with its centre outside its group `group`'s box, or `groups.setMember` asked to take it out of `group`. Canceling it puts the node back; no `move` fires. |
 | `pjx:graph:group:leave` | `{node, group}` | no | The drop left `group`, after its `move`. The engine then removes the attribute, unless the node entered another group. |
+| `pjx:graph:group:resize` | `{group, width, height}` | no | Group `group` was resized by its handle, or placed and sized by `groups.fit`. `width`/`height` are world pixels. No `move` fires. |
 | `pjx:graph:wire-start` | `{from, port, kind}` | yes | A press on an out-port passed the drag slop. Canceling it draws no wire and fires nothing more for this press. |
 | `pjx:graph:before-wire` | `{from, port, to, kind, to_port}` | yes | A started wire was released over node `to`. Canceling it means no `wire`. |
 | `pjx:graph:wire` | `{from, port, to, kind, to_port}` | no | A wire from `from`'s out-port `port` was released over node `to` (its in-port `to_port`, or `""`). |
@@ -262,6 +272,8 @@ Selecting the item that is already selected changes nothing and fires nothing.
 | `pjx.graph.panel.close(root)` | `true` (also when already closed), or `false` when `before-close` was canceled. | |
 | `pjx.graph.groups.setMember(root, nodeId, groupId)` | `true` once node `nodeId` is in group `groupId` (`null`: in no group), or `false` when `before-leave` or `before-enter` was canceled. Fires the same `group:*` events as a drop, in the same order, with no `move`, then sets `data-pjx-graph-group-member` for display. Asking for the group the node is already in fires nothing. | When `root` is not a mounted stage, when `nodeId` names none of this stage's nodes or names a group, or when `groupId` is neither `null` nor one of this stage's groups. |
 | `pjx.graph.groups.members(root, groupId)` | A new array of the ids of this stage's nodes whose `data-pjx-graph-group-member` is `groupId`, in document order; `[]` when there are none. A nested stage's nodes and groups are never listed. | When `root` is not a mounted stage, or `groupId` is not a string. |
+| `pjx.graph.groups.bounds(root, groupId)` | A new `{x, y, width, height}`: where group `groupId` shows and its size, in world pixels, a stored drop or resize included. | When `root` is not a mounted stage, or when `groupId` names none of this stage's groups (a plain node's id, or a nested stage's group, included). |
+| `pjx.graph.groups.fit(root, groupId, padding)` | The group's new bounds, as `bounds` returns them. Places and sizes group `groupId` to hold its members plus `padding`, which is a number for every side, or `{top, right, bottom, left}` with any side left out set to 24; leaving `padding` out pads every side by 24. The members do not move, and `min_width`/`min_height` do not apply. Stores the box as a resize does and fires one `group:resize`. A group with no members (or none with a server position) keeps its box: nothing is stored or fired. | As `bounds`, and when `padding` is not `undefined`, a finite number ≥ 0, or an object whose given sides are finite numbers ≥ 0. Nothing changes when it throws. |
 
 All three `panel.*` calls also throw when `root` is not a mounted stage, or when it has no panel as a
 direct child. `mount()` is rarely needed, since stages boot on their own. Each stage keeps its
@@ -437,7 +449,11 @@ events steer the pointer, they do not guard the data.
 A node shows at its server `data-x`/`data-y` unless the user dropped it somewhere else. With a
 `storage_key`, the engine keeps one browser record under the localStorage key
 `pjx-graph:<storage_key>`. It holds the last pan/zoom view, and each dropped node's position together
-with the server position it was dragged from (its base).
+with the server position it was dragged from (its base): `{x, y, base: {x, y}}`. A resized group's
+entry also holds its size: `{x, y, w, h, base: {x, y}}`. The base is still only the server
+position, so a server change to `width`/`height` alone keeps the stored size, while a server move
+discards position and size together. Moving a resized group by its tab keeps its stored size. An
+entry without `w`/`h` is a plain drop.
 
 - On mount, a stored view is restored (clamped to the current zoom range) instead of fitting.
 - A stored drop holds as long as the server keeps sending that node's base position.
@@ -703,6 +719,9 @@ These classes, attributes, events and states are versioned API.
 | `data-pjx-graph-ready` | Stage root | Set by the engine once mounted and its edges are drawn. |
 | `data-node-id`, `data-node-type` | Node root | The node's id and type. |
 | `data-x`, `data-y` | Node root | The server position, in world pixels. |
+| `data-w`, `data-h` | Group root | The server size, in world pixels. |
+| `data-min-w`, `data-min-h` | Group root | The smallest size the resize handle allows. |
+| `data-pjx-graph-group-resize` | Resize handle | Marks a group's resize handle, a `<button>` present when `resizable`. |
 | `data-pjx-graph-group-member` | Node root | The `group_id` of the node's group. Present only when set. |
 | `data-pjx-graph-group-drop` | Group root | Set by the engine while a held node's centre is where a release would enter this group. Display only. |
 | `data-pjx-graph-port="in"` / `"out"` | Port handle | Port direction. |
