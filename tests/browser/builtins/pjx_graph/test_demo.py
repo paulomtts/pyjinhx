@@ -72,10 +72,16 @@ def _drag(page: Page, start: tuple[float, float], end: tuple[float, float]) -> N
 def test_the_page_boots_and_draws_its_initial_edges(
     page, page_errors, console_errors, site
 ):
+    """Fails if the demo loses its group or the group loses its members."""
     _serve(page, site)
     assert page.evaluate("() => typeof htmx.swap") == "function"
-    assert page.locator("#demo-graph [data-node-id]").count() == 4
+    # Four steps plus the group, which carries data-node-id like a node.
+    assert page.locator("#demo-graph [data-node-id]").count() == 5
     assert page.locator("#demo-graph path.pjx-graph__edge").count() == 2
+    assert page.locator("#demo-graph-ingest").is_visible()
+    assert page.evaluate(
+        "() => pjx.graph.groups.members(document.getElementById('demo-graph'), 'ingest')"
+    ) == ["fetch", "transform"]
     assert page_errors == []
     assert console_errors == []
 
@@ -192,6 +198,24 @@ def test_clicking_nodes_fills_the_panel_and_its_close_button_closes_it(
     _open(page, "trigger")
     assert _panel_state(page) == "true"
     assert "Starts a run at the top of every hour." in page.inner_text(PANEL_CONTENT)
+    assert page_errors == []
+    assert console_errors == []
+
+
+GROUP_DETAILS = "Fetch and Transform, moved together."
+
+
+def test_clicking_the_group_shows_its_details(page, page_errors, console_errors, site):
+    """Fails if the ``ingest`` panel template is removed: the panel would keep
+    the previous node's text."""
+    _serve(page, site)
+    _open(page, "trigger")
+    assert "Starts a run at the top of every hour." in page.inner_text(PANEL_CONTENT)
+    page.click("#demo-graph-ingest .pjx-graph__group-title")
+    assert _panel_state(page) == "true"
+    text = page.inner_text(PANEL_CONTENT)
+    assert GROUP_DETAILS in text
+    assert "Starts a run" not in text
     assert page_errors == []
     assert console_errors == []
 
