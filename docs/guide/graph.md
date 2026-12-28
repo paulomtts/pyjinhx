@@ -465,7 +465,8 @@ with the server position it was dragged from (its base): `{x, y, base: {x, y}}`.
 entry also holds its size: `{x, y, w, h, base: {x, y}}`. The base is still only the server
 position, so a server change to `width`/`height` alone keeps the stored size, while a server move
 discards position and size together. Moving a resized group by its tab keeps its stored size. An
-entry without `w`/`h` is a plain drop. A group grown to hold its members is never stored: the engine grows it again on each load.
+entry without `w`/`h` is a plain drop. A group grown to hold its members is never stored: the
+engine grows it again on each load.
 
 - On mount, a stored view is restored (clamped to the current zoom range) instead of fitting.
 - A stored drop holds as long as the server keeps sending that node's base position.
@@ -704,6 +705,7 @@ The engine also writes, so do not set them yourself:
 A group's tab reads `--pjx-graph-zoom`: below 84% zoom it grows from its bottom-left corner, by
 `0.84 / zoom`, up to 1.75 times (1.4 at 60%, 1.75 at 48% and below), so its title stays readable.
 Outside a mounted stage the tab is never scaled.
+
 Edge states have no built-in colors: style `.pjx-graph__edge--<state>` in the app. The panel's open
 animation honors `prefers-reduced-motion`.
 
