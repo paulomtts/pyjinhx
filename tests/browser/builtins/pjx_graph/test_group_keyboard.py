@@ -245,7 +245,7 @@ def test_a_key_step_is_in_world_pixels_at_any_zoom(page, page_errors, session):
 def test_keys_the_group_does_not_own_move_nothing(page, page_errors, session):
     """Fails if the handler matches the group by closest() instead of the target
     itself (the input, handle and member cases), takes plain nodes, ignores
-    Ctrl, ignores an app's preventDefault(), or moves a group with no server
+    Ctrl or Meta, ignores an app's preventDefault(), or moves a group with no server
     position."""
     m1 = _node(
         "m1", 80, 120, group="grp", icon=Markup('<input aria-label="Name" value="ab">')
@@ -278,6 +278,9 @@ def test_keys_the_group_does_not_own_move_nothing(page, page_errors, session):
     _focus(page, "#g-grp")
     page.keyboard.press("Control+ArrowRight")
     unmoved("Ctrl held on the focused group")
+
+    page.keyboard.press("Meta+ArrowRight")
+    unmoved("Meta held on the focused group")
 
     page.evaluate(
         "() => document.getElementById('g-grp').addEventListener("
