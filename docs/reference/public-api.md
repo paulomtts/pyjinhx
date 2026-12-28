@@ -71,7 +71,7 @@ Imported from `pyjinhx.builtins`. They are listed here because they carry a Java
 | `PJXGraphNodes` | The node layer of a `PJXGraph`: a stable container of node markup | [Graph](../guide/graph.md#pjxgraphnodes) |
 | `PJXGraphNode` | One node card of a `PJXGraph`, absolutely positioned at `(x, y)` | [Graph](../guide/graph.md#pjxgraphnode) |
 | `PJXGraphEdges` | The edge layer of a `PJXGraph`: one hidden `span` per edge | [Graph](../guide/graph.md#pjxgraphedges) |
-| `PJXGraphGroup` | A node of a `PJXGraph` that contains nodes: a sized box under a title tab, with outer and inner out-ports | [Graph](../guide/graph.md) |
+| `PJXGraphGroup` | A node of a `PJXGraph` that contains nodes: a sized box under a title tab, with outer and inner out-ports | [Graph](../guide/graph.md#pjxgraphgroup) |
 | `PJXGraphControls` | Zoom in, zoom out and fit buttons that float over a `PJXGraph` canvas | [Graph](../guide/graph.md#pjxgraphcontrols) |
 | `PJXGraphSidePanel` | A floating card beside a `PJXGraph` canvas: header plus one content region | [Graph](../guide/graph.md#pjxgraphsidepanel) |
 

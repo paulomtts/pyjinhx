@@ -1,6 +1,7 @@
 from pyjinhx.builtins.pjx_graph import PJXGraph
 from pyjinhx.builtins.pjx_graph_controls import PJXGraphControls
 from pyjinhx.builtins.pjx_graph_edges import PJXGraphEdges
+from pyjinhx.builtins.pjx_graph_group import PJXGraphGroup
 from pyjinhx.builtins.pjx_graph_node import PJXGraphNode
 from pyjinhx.builtins.pjx_graph_nodes import PJXGraphNodes
 from pyjinhx.builtins.pjx_graph_side_panel import PJXGraphSidePanel
@@ -95,8 +96,28 @@ SCRIPT = """<script>
 </script>"""
 
 
+# Fetch and Transform sit in one group. Nodes are 224px wide, so the box spans
+# Fetch (x 240) to Transform's right edge (704) and stops left of Store (720);
+# the engine grows it on mount if a member pokes out. No ports and no edges, so
+# the stage's two edges stay as they are.
+GROUP = "ingest"
+MEMBERS = ("fetch", "transform")
+GROUP_TITLE = "Ingest"
+GROUP_DETAILS = "Fetch and Transform, moved together."
+
+
 def graph():
     last = len(STEPS) - 1
+    group = PJXGraphGroup(
+        id=f"demo-graph-{GROUP}",
+        group_id=GROUP,
+        x=224,
+        y=0,
+        width=488,
+        height=272,
+        eyebrow="Group",
+        title=GROUP_TITLE,
+    )
     nodes = [
         PJXGraphNode(
             id=f"demo-graph-{node_id}",
@@ -108,6 +129,7 @@ def graph():
             summary=summary,
             in_port=index > 0,
             out_ports=("next",) if index < last else (),
+            group=GROUP if node_id in MEMBERS else "",
         ).render()
         for index, (node_id, x, y, eyebrow, title, summary, _details) in enumerate(
             STEPS
@@ -118,6 +140,7 @@ def graph():
         aria_label="Order pipeline",
         # An iframe in the docs must not remember a previous visitor's drags.
         storage_key="",
+        groups=group,
         nodes=PJXGraphNodes(
             id="demo-graph-nodes", nodes_html=PJXGraphNodes.join(nodes)
         ),
@@ -126,10 +149,17 @@ def graph():
         panel=PJXGraphSidePanel(id="demo-graph-panel", title="Step details"),
     ).render()
     # What the panel route would return for each node, kept inert until opened.
+    # Clicking the group selects it too, so it needs a panel of its own; the
+    # group renders first, so its template comes first.
+    rows = [(GROUP, GROUP_TITLE, GROUP_DETAILS)]
+    rows += [
+        (node_id, title, details)
+        for node_id, _x, _y, _eyebrow, title, _summary, details in STEPS
+    ]
     panels = "".join(
         f'<template data-demo-panel="{node_id}">'
         f"<p><strong>{title}</strong></p><p>{details}</p></template>"
-        for node_id, _x, _y, _eyebrow, title, _summary, details in STEPS
+        for node_id, title, details in rows
     )
     # The demo stage is 360px wide; four nodes and the panel need the full page.
     return (

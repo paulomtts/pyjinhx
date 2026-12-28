@@ -217,6 +217,8 @@ def test_dropdown_demo_menu_entries_are_not_escaped():
 
 
 def test_graph_demo_renders_the_pipeline_stage():
+    """Fails if the group is dropped from the demo, if a member loses ``group=``,
+    or if the group's panel template is removed."""
     from demos.graph import graph
 
     from pyjinhx.rendering.session import request_scope
@@ -229,9 +231,12 @@ def test_graph_demo_renders_the_pipeline_stage():
     assert "data-pjx-graph-storage-key" not in html  # no persistence
     assert 'id="demo-graph-edges"' in html
     assert html.count("data-pjx-graph-edge ") == 2
-    steps = ["trigger", "fetch", "transform", "store"]
-    assert re.findall(r'data-node-id="([^"]+)"', html) == steps
-    assert re.findall(r'<template data-demo-panel="([^"]+)"', html) == steps
+    # The groups slot renders before the nodes, so the group's id comes first.
+    ids = ["ingest", "trigger", "fetch", "transform", "store"]
+    assert re.findall(r'data-node-id="([^"]+)"', html) == ids
+    assert re.findall(r'<template data-demo-panel="([^"]+)"', html) == ids
+    assert html.count("data-pjx-graph-group ") == 1
+    assert html.count('data-pjx-graph-group-member="ingest"') == 2
     assert 'id="demo-graph-panel"' in html
     assert 'data-pjx-graph-panel data-open="false"' in html
     assert "data-pjx-graph-controls" in html

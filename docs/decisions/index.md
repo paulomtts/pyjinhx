@@ -19,3 +19,4 @@ explicitly in their **Status** line.
 | [0007](0007-default-theme.md) | Opt-in default theme with grouped `--pjx-*` tokens |
 | [0008](0008-graph-port-kinds-and-wire-events.md) | Graph wire kinds live on ports; wires are steered by cancelable events |
 | [0009](0009-a-component-is-a-pjx-document.md) | A component is a pjx document, optionally owned by a class |
+| [0010](0010-graph-groups.md) | Graph groups are nodes that contain nodes; the app owns membership |
