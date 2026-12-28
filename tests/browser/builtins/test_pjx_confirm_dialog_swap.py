@@ -80,11 +80,14 @@ def _serve(page: Page, session: RenderSession, initial: str = "") -> list[str]:
 
 
 def _confirm_after_swap(
-    page: Page, button: str, note: str = "a", ask: str = "#del"
+    page: Page, button: str, note: str = "a", ask: str = "#del", ajax: str = ""
 ) -> None:
-    """Click ``ask``, replace the slot (and the included form) while the dialog
-    is open, press OK."""
-    page.click(ask)
+    """Click ``ask`` (or run the script ``ajax`` instead), replace the slot (and
+    the included form) while the dialog is open, press OK."""
+    if ajax:
+        page.evaluate(ajax)
+    else:
+        page.click(ask)
     page.wait_for_selector("dialog[open]")
     page.evaluate(
         "([form, button]) => { document.getElementById('f').outerHTML = form;"
@@ -170,3 +173,41 @@ def test_ok_sends_nothing_when_the_replacement_differs_in_how_it_sends(
     _confirm_after_swap(page, button)
     assert posts == []
     assert page.evaluate("stale") == [["del", "post", "/delete"]]
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        pytest.param("values: {n: 5}", id="values"),
+        pytest.param("target: '#slot', swap: 'innerHTML'", id="target-and-swap"),
+        pytest.param("headers: {'X-Item': '2'}", id="headers"),
+        pytest.param("select: 'p'", id="select"),
+        pytest.param("handler: () => true", id="handler"),
+    ],
+)
+def test_ok_sends_nothing_when_htmx_ajax_asked_with_its_own_options(
+    page: Page, session: RenderSession, options: str
+):
+    """Fails when the options of an ``htmx.ajax()`` call are dropped on the
+    resend: the replacement would send another request than the one the user
+    confirmed."""
+    posts = _serve(page, session)
+    _confirm_after_swap(
+        page,
+        _button(),
+        ajax=f"htmx.ajax('POST', '/delete', {{source: '#del', {options}}})",
+    )
+    assert posts == []
+    assert page.evaluate("stale") == [["del", "post", "/delete"]]
+
+
+def test_ok_sends_once_when_htmx_ajax_asked_with_only_a_source(
+    page: Page, session: RenderSession
+):
+    """Fails when any ``htmx.ajax()`` request counts as stale, although one
+    with no options of its own sends what its element sends."""
+    posts = _serve(page, session)
+    _confirm_after_swap(
+        page, _button(), ajax="htmx.ajax('POST', '/delete', {source: '#del'})"
+    )
+    assert posts == ["delete?note=a&n=1"]

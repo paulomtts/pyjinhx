@@ -67,6 +67,13 @@
         ]);
     }
 
+    // Options an htmx.ajax() call gave the request (values, target, swap,
+    // headers, select, handler...) are not on the element, so a replacement
+    // cannot send them again. A click on the element carries none.
+    function hasOwnOptions(etc) {
+        return Object.keys(etc || {}).some((name) => name !== 'returnPromise' && etc[name] != null);
+    }
+
     // A disabled element, or one under hx-disable, sends nothing itself.
     function maySend(elt) {
         return !elt.matches(':disabled') && !elt.closest('[hx-disable],[data-hx-disable]');
@@ -104,7 +111,9 @@
             // took its id sends it instead, but only if it would send exactly
             // what the user agreed to.
             const replacement = elt.id ? document.getElementById(elt.id) : null;
-            if (replacement && maySend(replacement) && requestOf(replacement, verb) === request) {
+            const same = replacement && maySend(replacement) && !hasOwnOptions(evt.detail.etc)
+                && requestOf(replacement, verb) === request;
+            if (same) {
                 resending = replacement;
                 try {
                     htmx.ajax(verb, path, { source: replacement });
