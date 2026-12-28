@@ -239,158 +239,31 @@ def test_a_class_that_excludes_nothing_hashes_its_id_too():
     assert Bare(id="one").state_hash() != Bare(id="two").state_hash()
 
 
-class Tag(BaseComponent):
-    label: str = "t"
-    content: Slot = ""
-
-
-class Boxed(ReactiveComponent):
+class Badge(BaseComponent):
     label: str = ""
-    content: Slot = ""
 
 
-class Holder(ReactiveComponent):
-    tag: Tag | None = None
+class Held(ReactiveComponent):
+    status: Slot = ""
 
 
-def test_auto_ids_of_slotted_components_leave_the_hash_alone():
-    """Fails when a slotted component's minted ``pjx-<n>`` id is hashed.
-
-    Each instance mints a fresh id, so two renders of unchanged state would
-    never hash the same and the region would be swapped every time.
-    """
-    assert Boxed(content=Tag()).state_hash() == Boxed(content=Tag()).state_hash()
-    assert (
-        Boxed(content=[Tag(), Tag()]).state_hash()
-        == Boxed(content=[Tag(), Tag()]).state_hash()
-    )
-    assert (
-        Holder(tag=Tag(content=Tag())).state_hash()
-        == Holder(tag=Tag(content=Tag())).state_hash()
-    )
-
-
-def test_an_explicit_id_on_a_slotted_component_still_counts():
-    assert (
-        Boxed(content=Tag(id="a")).state_hash()
-        != Boxed(content=Tag(id="b")).state_hash()
-    )
-    assert (
-        Holder(tag=Tag(content=Tag(id="a"))).state_hash()
-        != Holder(tag=Tag(content=Tag(id="b"))).state_hash()
-    )
-
-
-def test_auto_ids_in_rendered_slot_markup_leave_the_hash_alone():
-    """Fails when ``pjx-<n>`` ids inside markup a slot already holds are hashed."""
-
-    def markup(n: int) -> str:
-        return (
-            f"<span id=\"pjx-{n}\" aria-controls='pjx-{n}-menu'>x</span>"
-            f'<div hx-target="#pjx-{n}-results"></div>'
-        )
-
-    assert (
-        Boxed(content=markup(1)).state_hash() == Boxed(content=markup(2)).state_hash()
-    )
-    assert (
-        Holder(tag=Tag(content=markup(1))).state_hash()
-        == Holder(tag=Tag(content=markup(2))).state_hash()
-    )
-
-
-def test_auto_id_lookalikes_outside_slot_attributes_still_count():
-    assert Boxed(content="pjx-1").state_hash() != Boxed(content="pjx-2").state_hash()
-    assert (
-        Boxed(content='<i title="see pjx-1">').state_hash()
-        != Boxed(content='<i title="see pjx-2">').state_hash()
-    )
-    assert (
-        Boxed(content='<i id="pjx-1a">').state_hash()
-        != Boxed(content='<i id="pjx-2a">').state_hash()
-    )
-    # A plain string field is text, escaped on render, never markup.
-    assert (
-        Boxed(label='id="pjx-1"').state_hash() != Boxed(label='id="pjx-2"').state_hash()
-    )
+class Listed(ReactiveComponent):
+    badges: list[BaseComponent] = []  # noqa: RUF012 — pydantic copies the default
 
 
 @pytest.mark.parametrize(
-    "markup",
+    "region",
     [
-        '<input value="pjx-{n}">',
-        '<a href="pjx-{n}">x</a>',
-        "<i data-row='pjx-{n}'></i>",
-        '<i title="pjx-{n}"></i>',
-    ],
-)
-def test_auto_id_lookalikes_in_attributes_that_name_no_id_still_count(markup: str):
-    """Fails when any attribute value starting with ``pjx-<n>`` is blanked:
-    a real change such as ``value="pjx-12"`` to ``"pjx-13"`` is then missed."""
-    assert (
-        Boxed(content=markup.format(n=12)).state_hash()
-        != Boxed(content=markup.format(n=13)).state_hash()
-    )
-
-
-@pytest.mark.parametrize(
-    "markup",
-    [
-        '<i aria-describedby="hint pjx-{n}"></i>',
-        '<i aria-labelledby="pjx-{n}-label pjx-{n}-help"></i>',
-        '<input list="pjx-{n}-options" form="pjx-{n}">',
-        '<td headers="a pjx-{n}"></td>',
-        '<button hx-target="#pjx-{n} .row" hx-include="#pjx-{n}-form"></button>',
-        "<button data-hx-indicator='closest #pjx-{n}'></button>",
-        '<button data-pjx-toggle="pjx-{n}-menu"></button>',
-    ],
-)
-def test_auto_ids_anywhere_in_id_reference_lists_leave_the_hash_alone(markup: str):
-    """Fails when only a minted id at the start of an attribute value is
-    blanked: one later in a space-separated list or a selector still counts."""
-    assert (
-        Boxed(content=markup.format(n=1)).state_hash()
-        == Boxed(content=markup.format(n=2)).state_hash()
-    )
-
-
-@pytest.mark.parametrize(
-    "markup",
-    [
-        pytest.param('<code>&lt;div id="pjx-{n}"&gt;</code>', id="code-sample"),
-        pytest.param('<p>Write id="pjx-{n}" here</p>', id="element-text"),
-        pytest.param("""<i title='see id="pjx-{n}"'>x</i>""", id="in-another-value"),
-        pytest.param('<div id="pjx-{n}" class="a', id="unterminated-value"),
-        pytest.param('<div id="pjx-{n}"', id="unclosed-tag"),
-        pytest.param('<b title="a"\xa0id="pjx-{n}">', id="non-ascii-space"),
-    ],
-)
-def test_auto_id_lookalikes_outside_a_parsed_start_tag_still_count(markup: str):
-    """Fails when slot text is searched for id attributes without first finding
-    a whole start tag: a change that only looks like a minted id is then missed."""
-    assert (
-        Boxed(content=markup.format(n=1)).state_hash()
-        != Boxed(content=markup.format(n=2)).state_hash()
-    )
-
-
-@pytest.mark.parametrize(
-    "markup",
-    [
+        pytest.param(lambda label: Held(status=Badge(label=label)), id="slot"),
         pytest.param(
-            '<input\n    type="checkbox" checked\n    value=on\n    id="pjx-{n}"\n/>',
-            id="multiline-bare-and-unquoted",
+            lambda label: Held(status=[Badge(label=label)]), id="list-in-slot"
         ),
         pytest.param(
-            """<i title="a > b" data-x='<b>' ID = "pjx-{n}">x</i>""",
-            id="angle-brackets-in-values",
+            lambda label: Listed(badges=[Badge(label=label)]), id="list-field"
         ),
     ],
 )
-def test_auto_ids_in_any_well_formed_start_tag_leave_the_hash_alone(markup: str):
-    """Fails when the start-tag pattern rejects valid HTML: the region is then
-    swapped on every fan-out."""
-    assert (
-        Boxed(content=markup.format(n=1)).state_hash()
-        == Boxed(content=markup.format(n=2)).state_hash()
-    )
+def test_a_change_inside_a_held_component_changes_the_hash(region):
+    """Fails when a held component's minted id is left out of the hash while the
+    rest of it is not dumped: the changed region is then never sent again."""
+    assert region("Aberto").state_hash() != region("Pago").state_hash()

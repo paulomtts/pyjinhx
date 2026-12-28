@@ -8,7 +8,6 @@ at registration, never per render.
 import hashlib
 import inspect
 import json
-import re
 from collections.abc import Callable, Iterable
 from enum import Enum
 from typing import (
@@ -36,92 +35,6 @@ from pyjinhx.reactive.backend_health import (
 from pyjinhx.reactive.cache import cache_get, cache_has, cache_put
 from pyjinhx.reactive.keys import coerce_load_key_str, coerce_reactive_key
 from pyjinhx.rendering.session import get_load_context
-
-# The attributes that name an id or refer to ids, by id list or selector.
-_ID_ATTRIBUTES = frozenset(
-    {"id", "for", "list", "form", "headers", "data-pjx-toggle"}
-    | {
-        f"aria-{name}"
-        for name in (
-            "controls",
-            "labelledby",
-            "describedby",
-            "owns",
-            "activedescendant",
-        )
-    }
-    | {
-        f"{prefix}hx-{name}"
-        for prefix in ("", "data-")
-        for name in ("target", "include", "indicator", "disabled-elt")
-    }
-)
-
-# One attribute, its name and its value when quoted, and a whole start tag made
-# of them. Matching the tag first keeps text that only looks like an attribute,
-# in content or inside another value, out of reach.
-_ATTRIBUTE_PATTERN = (
-    r"""\s+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|[^\s"'=<>`]+))?"""
-)
-# ASCII: HTML does not split attributes on a non-breaking space.
-_ATTRIBUTE = re.compile(_ATTRIBUTE_PATTERN, re.ASCII)
-_START_TAG = re.compile(
-    rf"""<[A-Za-z][^\s/<>"'=]*(?:{_ATTRIBUTE_PATTERN})*\s*/?>""", re.ASCII
-)
-
-# A minted id, or one derived from it, as a token or a #selector in such an
-# attribute: pjx-3, pjx-3-menu, #pjx-3-results, "#pjx-3 .row".
-_AUTO_ID = re.compile(r"(^|[\s#])pjx-\d+(?!\w)")
-
-
-def _blank_attribute(attribute: re.Match[str]) -> str:
-    """Blank the minted ids in one matched attribute, if it names or refers to ids."""
-    text = attribute[0]
-    quoted = 2 if attribute[2] is not None else 3
-    if attribute[1].lower() not in _ID_ATTRIBUTES or attribute[quoted] is None:
-        return text
-    start, end = (at - attribute.start() for at in attribute.span(quoted))
-    return text[:start] + _AUTO_ID.sub(r"\1pjx-", text[start:end]) + text[end:]
-
-
-def _blank_auto_ids(markup: str) -> str:
-    """Blank minted ids in the id attributes of ``markup``'s start tags to ``pjx-``.
-
-    Anything that does not parse as a start tag is left as it is, so it counts.
-    """
-    return _START_TAG.sub(lambda tag: _ATTRIBUTE.sub(_blank_attribute, tag[0]), markup)
-
-
-def _drop_auto_ids(component: BaseComponent, dumped: dict[str, Any]) -> None:
-    """Take the minted ``pjx-<n>`` ids of nested components out of ``dumped``.
-
-    ``dumped`` is the JSON dump of ``component``. Walks the nested components
-    beside their dumps: one whose id was minted loses its ``id`` key, and a
-    slot holding rendered markup has ``pjx-<n>`` ids blanked in the
-    attributes that name or refer to ids. An id set by the caller on a
-    component, and any other text, stay.
-    """
-    slot_fields = type(component).__pjx_descriptor__.slot_fields
-    for name, value in dumped.items():
-        if isinstance(value, str) and name in slot_fields:
-            dumped[name] = _blank_auto_ids(value)
-        else:
-            _drop_nested_auto_ids(getattr(component, name, None), value)
-
-
-def _drop_nested_auto_ids(value: Any, dumped: Any) -> None:
-    if isinstance(value, BaseComponent) and isinstance(dumped, dict):
-        # Minted ids count up per instance, so two renders of the same state
-        # would never hash the same. One the caller passed is in model_fields_set.
-        if "id" not in value.model_fields_set:
-            dumped.pop("id", None)
-        _drop_auto_ids(value, dumped)
-    elif isinstance(value, list | tuple) and isinstance(dumped, list):
-        for item, item_dump in zip(value, dumped, strict=False):
-            _drop_nested_auto_ids(item, item_dump)
-    elif isinstance(value, dict) and isinstance(dumped, dict):
-        for key, item in value.items():
-            _drop_nested_auto_ids(item, dumped.get(str(key)))
 
 
 class ReactiveComponent(BaseComponent):
@@ -176,7 +89,6 @@ class ReactiveComponent(BaseComponent):
         """
         exclude = getattr(type(self), "state_hash_exclude", frozenset({"id"}))
         payload = self.model_dump(mode="json", exclude=set(exclude))
-        _drop_auto_ids(self, payload)
         # JSON-mode dump plus sorted, separator-pinned encoding so that dict
         # ordering and non-JSON-native types can't perturb an unchanged state.
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))

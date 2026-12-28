@@ -13,14 +13,6 @@
   and roster panels can be used there by mouse and keyboard; a tooltip tip still ignores
   the pointer. Escape that closes a popover panel in a dialog no longer also closes that
   dialog.
-- `ReactiveComponent.state_hash()` ignores the auto ids (`pjx-<n>`) of nested components,
-  and those in the id attributes (`id`, `for`, `aria-controls`, `hx-target`, …) of start
-  tags in rendered markup in slots, so most unchanged regions are no longer swapped on
-  every fan-out. A few auto ids still count (inside plain pydantic models, or a
-  `PJXRosterPicker` without an `id`, for example) and cost an extra swap. Slot markup
-  that differs only by `pjx-<n>` in those attributes hashes the same, also for a tag
-  written out inside a `<script>`, `<style>`, `<textarea>`, `<title>` or an HTML
-  comment.
 - `PJXLazyLoad` swaps only itself: an ancestor's `hx-target` no longer makes it replace
   the whole container.
 - `PJXSelect`'s search box has an accessible name.
@@ -56,9 +48,6 @@
 - A `PJXLazyLoad` that relied on an inherited `hx-target` passes it in `extra_attrs`.
 - An open `PJXSelect(portal=True)` leaves the layout, as in 1.21.0: the content around it
   closes up while it is open, and a centred modal holding it can shift slightly.
-- The `state_hash()` of a component with nested auto ids changes once, so such a region is
-  sent once after the upgrade. A `pjx-<n>` id written by hand in slot markup no longer
-  counts in the hash either.
 
 ## 1.21.0 — Named tooltip triggers (2026-12-20)
 
