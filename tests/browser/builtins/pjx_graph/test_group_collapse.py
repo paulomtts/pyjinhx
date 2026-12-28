@@ -686,3 +686,122 @@ def test_the_call_collapses_a_group_without_a_button(page, page_errors, session)
     assert len(_events(page, "group:collapse")) == 1
     assert _record(page)["collapsed"] == ["grp"]
     assert page_errors == []
+
+
+# Membership changes while a group is collapsed: no reconcile follows them.
+
+
+def _set_member(page: Page, node: str, group: str | None) -> None:
+    page.evaluate(
+        "([node, group]) => pjx.graph.groups.setMember("
+        "document.getElementById('g'), node, group)",
+        [node, group],
+    )
+
+
+def _drag_onto(page: Page, element_id: str, target_id: str) -> None:
+    """Drag a card by its title so its centre lands on target's centre."""
+    card = page.locator(f"#{element_id}").bounding_box()
+    target = page.locator(f"#{target_id}").bounding_box()
+    assert card is not None and target is not None
+    grab = page.locator(f"#{element_id} .pjx-graph__node-title").bounding_box()
+    assert grab is not None
+    x, y = grab["x"] + grab["width"] / 2, grab["y"] + grab["height"] / 2
+    dx = target["x"] + target["width"] / 2 - (card["x"] + card["width"] / 2)
+    dy = target["y"] + target["height"] / 2 - (card["y"] + card["height"] / 2)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + dx, y + dy, steps=8)
+    page.mouse.up()
+
+
+def test_set_member_out_of_a_collapsed_group_shows_the_node(page, page_errors, session):
+    """Fails if setMember leaves the collapse as it was: m1 would stay hidden
+    and its edge e1 drawn on the box until something reconciles."""
+    _serve(page, _stage(session))
+    _click(page)
+    _set_member(page, "m1", None)
+    assert not _hidden(page, "g-m1")
+    assert _hidden(page, "g-m2")
+    paths = _paths(page)
+    assert not paths["e1"]["anchored"]
+    assert paths["e3"]["anchored"]
+    assert page_errors == []
+
+
+def test_set_member_into_a_collapsed_group_hides_the_node(page, page_errors, session):
+    """Fails if setMember leaves the collapse as it was: out would stay shown
+    and its edges drawn to it, though both ends now lie in the box."""
+    _serve(page, _stage(session))
+    _click(page)
+    _set_member(page, "out", "grp")
+    assert _hidden(page, "g-out")
+    assert _paths(page) == {}
+    assert page_errors == []
+
+
+def test_set_member_into_an_expanded_group_keeps_the_node_shown(
+    page, page_errors, session
+):
+    """Fails if the re-sync hides a member of a group that is not collapsed."""
+    _serve(page, _stage(session))
+    _set_member(page, "out", "grp")
+    assert not _hidden(page, "g-out")
+    assert not any(path["anchored"] for path in _paths(page).values())
+    assert page_errors == []
+
+
+def test_a_drop_into_a_collapsed_group_hides_the_node(page, page_errors, session):
+    """Fails if a drop that joins a collapsed group leaves the node shown on
+    top of the box."""
+    _serve(page, _stage(session))
+    _click(page)
+    _drag_onto(page, "g-below", "g-grp")
+    assert page.get_attribute("#g-below", "data-pjx-graph-group-member") == "grp"
+    assert _hidden(page, "g-below")
+    assert page_errors == []
+
+
+def test_a_drop_from_another_group_into_a_collapsed_one_hides_the_node(
+    page, page_errors, session
+):
+    """Fails if a drop that leaves one group for a collapsed one leaves the
+    node shown, or its edges drawn to it instead of the box."""
+    other = PJXGraphGroup(
+        id="g-side", group_id="side", x=480, y=200, width=300, height=160, title="Side"
+    )
+    nodes = [*_nodes()[:3], _node("below", 500, 240, group="side")]
+    edges = [*EDGES, {"id": "e4", "from": "below", "to": "out"}]
+    groups = render(_group(), session) + render(other, session)
+    layer = PJXGraphNodes(
+        id="g-nodes",
+        nodes_html=PJXGraphNodes.join(render(node, session) for node in nodes),
+    )
+    body = render(
+        PJXGraph(
+            id="g",
+            groups=groups,
+            nodes=layer,
+            edges=PJXGraphEdges(id="g-edges", edges=edges),
+            storage_key="flow",
+        ),
+        session,
+    )
+    _serve(page, body)
+    _click(page)
+    _drag_onto(page, "g-below", "g-grp")
+    assert page.get_attribute("#g-below", "data-pjx-graph-group-member") == "grp"
+    assert _hidden(page, "g-below")
+    assert _paths(page)["e4"]["anchored"]
+    assert page_errors == []
+
+
+def test_a_drop_out_of_an_expanded_group_keeps_the_node_shown(
+    page, page_errors, session
+):
+    """Fails if the re-sync after a drop hides a node that left a group."""
+    _serve(page, _stage(session))
+    _drag_onto(page, "g-m1", "g-below")
+    assert page.get_attribute("#g-m1", "data-pjx-graph-group-member") is None
+    assert not _hidden(page, "g-m1")
+    assert page_errors == []

@@ -1069,8 +1069,12 @@
       if (enter !== null) reportGroup('enter', detail(enter), false);
       if (enter !== null) node.setAttribute('data-pjx-graph-group-member', enter);
       else node.removeAttribute('data-pjx-graph-group-member');
-      // Now, not at the next reconcile, which the app may never cause.
+      // Now, not at the next reconcile, which the app may never cause: a
+      // node that joins a collapsed group hides, one that leaves it shows,
+      // and their edges move with them.
       describeMembers();
+      syncCollapsed();
+      redraw();
       return true;
     }
 
