@@ -124,3 +124,16 @@ def test_the_pointer_can_move_onto_the_tip(page: Page, portal: bool):
     page.mouse.move(700, 500, steps=4)
     _settle(page)
     assert not _tip_is_shown(page)
+
+
+def test_a_tip_dismissed_while_focused_shows_again_after_focus_leaves(page: Page):
+    """Fails when a dismissal outlives the focus it was made under: tabbing
+    away and then hovering the trigger shows nothing."""
+    _load(page, _tooltip() + '<button id="away">away</button>')
+    page.focus(".pjx-tooltip__trigger")
+    page.wait_for_selector(VISIBLE)
+    page.keyboard.press("Escape")
+    page.focus("#away")
+    _settle(page)
+    page.hover(".pjx-tooltip__trigger")
+    page.wait_for_selector(VISIBLE)

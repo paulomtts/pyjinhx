@@ -252,7 +252,10 @@
         const root = e.target.closest('.pjx-tooltip');
         if (!root) return;
         setTimeout(() => {
-            if (!root.contains(document.activeElement)) hide(root);
+            if (root.contains(document.activeElement)) return;
+            // A dismissal lasts only while the focus it was made under does.
+            if (dismissedRoot === root) dismissedRoot = null;
+            hide(root);
         }, 0);
     });
 
