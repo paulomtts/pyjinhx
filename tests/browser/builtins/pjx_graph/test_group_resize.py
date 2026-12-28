@@ -654,6 +654,50 @@ def test_a_hidden_member_does_not_grow_its_group(page, page_errors, session):
     assert page_errors == []
 
 
+@pytest.mark.parametrize("view", [True, False], ids=["stored-view", "fresh"])
+def test_a_stage_that_mounted_hidden_grows_its_groups_when_shown(
+    page, page_errors, session, view
+):
+    """Fails if growth runs only at mount and on a reconcile: a stage mounted
+    hidden has no member boxes then, so m2 would hang out of the box once the
+    stage shows. Both with a stored view (no fit on show) and without one."""
+    nodes = [_node("m1", 80, 120, group="grp"), _node("m2", 300, 300, group="grp")]
+    stage = _stage(session, nodes=nodes)
+    _serve(
+        page,
+        f'<div id="wrap" style="display:none">{stage}</div>',
+        record={"view": IDENTITY_VIEW} if view else {},
+    )
+    assert _box(page, "g-grp") == [40, 80, 400, 240]
+    page.evaluate("() => { document.getElementById('wrap').style.display = 'block'; }")
+    page.wait_for_function(
+        "() => document.getElementById('g-grp').style"
+        ".getPropertyValue('--pjx-graph-group-port-y') !== ''"
+    )
+    grown = _union([40, 80, 400, 240], page.evaluate(MEMBERS, ["g-m1", "g-m2"]))
+    assert grown[3] > 240
+    assert _box(page, "g-grp") == grown
+    assert _events(page, "group:resize", "move") == []
+    assert page_errors == []
+
+
+def test_a_stage_mounted_shown_is_not_grown_again_when_resized(
+    page, page_errors, session
+):
+    """Fails if the first-show growth runs on every resize of a stage that
+    mounted shown: a member moved out of the box with no reconcile must not
+    grow it."""
+    _serve(page, _stage(session))
+    page.evaluate(
+        "() => document.getElementById('g-m2')"
+        ".style.setProperty('--pjx-graph-node-y', '400px')"
+    )
+    page.evaluate("() => { document.getElementById('g').style.width = '600px'; }")
+    rh._frames(page, 3)
+    assert _box(page, "g-grp") == [40, 80, 400, 240]
+    assert page_errors == []
+
+
 # Each of grp's own ports: its centre's distance below the group's top.
 PORT_DROPS = """() => {
     const group = document.getElementById('g-grp');

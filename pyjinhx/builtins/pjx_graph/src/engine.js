@@ -561,6 +561,8 @@
     growGroups();
     describeMembers();
     syncCollapsed();
+    // Whether the groups have grown around members that had a box.
+    let grown = canvas.clientWidth > 0 && canvas.clientHeight > 0;
 
     // A node that grows or hides, or a canvas that is first shown, moves the
     // anchors without a swap, so edges would stay where they were. The first
@@ -582,6 +584,12 @@
       if (gestures > 0) {
         dirty = true;
         return;
+      }
+      // A stage that mounted hidden had no member boxes to grow its groups
+      // around, so they grow when it first shows, before any fit.
+      if (!grown && canvas.clientWidth > 0 && canvas.clientHeight > 0) {
+        grown = true;
+        growGroups();
       }
       // A stage that mounted hidden is framed when it first shows.
       if (!state.framed && canvas.clientWidth > 0 && canvas.clientHeight > 0) {
