@@ -8,6 +8,7 @@ at registration, never per render.
 import hashlib
 import inspect
 import json
+import secrets
 from collections.abc import Callable, Iterable
 from enum import Enum
 from typing import (
@@ -23,6 +24,7 @@ from typing import (
 
 from pydantic import TypeAdapter, ValidationError
 from pydantic.fields import FieldInfo
+from pydantic_core import PydanticSerializationError
 
 from pyjinhx.app_context import resolve_load_context_param
 from pyjinhx.components.base import BaseComponent
@@ -85,10 +87,23 @@ class ReactiveComponent(BaseComponent):
         """Return a SHA-256 hex digest of this instance's output-relevant field values.
 
         Reads nothing but the instance's own fields: no cache lookup and no
-        ``load()`` call, so it is safe to call at any point in a render.
+        ``load()`` call, so it is safe to call at any point in a render. A held
+        component is hashed by its real class, at any depth. When a field value
+        cannot be serialised to JSON the digest is random, so it never matches
+        another one.
         """
         exclude = getattr(type(self), "state_hash_exclude", frozenset({"id"}))
-        payload = self.model_dump(mode="json", exclude=set(exclude))
+        try:
+            # serialize_as_any dumps a held component by its real class. Dumped
+            # by its declared type (Slot, BaseComponent) it is only its id, so a
+            # change inside it would never reach the digest.
+            payload = self.model_dump(
+                mode="json", exclude=set(exclude), serialize_as_any=True
+            )
+        except PydanticSerializationError:
+            # No stable digest exists for this state. A random one makes the
+            # region count as changed, so it is sent again rather than kept stale.
+            return hashlib.sha256(secrets.token_bytes(16)).hexdigest()
         # JSON-mode dump plus sorted, separator-pinned encoding so that dict
         # ordering and non-JSON-native types can't perturb an unchanged state.
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))

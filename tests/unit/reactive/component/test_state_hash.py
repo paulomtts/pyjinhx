@@ -1,9 +1,11 @@
+import hashlib
+import json
 import re
 from datetime import date
 from enum import Enum
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from pyjinhx.components.base import BaseComponent, Slot
 from pyjinhx.reactive.component import ReactiveComponent
@@ -267,3 +269,132 @@ def test_a_change_inside_a_held_component_changes_the_hash(region):
     """Fails when a held component's minted id is left out of the hash while the
     rest of it is not dumped: the changed region is then never sent again."""
     assert region("Aberto").state_hash() != region("Pago").state_hash()
+
+
+class Maybe(ReactiveComponent):
+    opt: BaseComponent | None = None
+
+
+class ByName(ReactiveComponent):
+    by_name: dict[str, BaseComponent] = {}  # noqa: RUF012 — pydantic copies the default
+
+
+class ModelTyped(ReactiveComponent):
+    m: BaseModel | None = None
+
+
+class Box(BaseComponent):
+    inner: Slot = ""
+
+
+@pytest.mark.parametrize(
+    "region",
+    [
+        pytest.param(lambda label: Held(status=Badge(id="s", label=label)), id="slot"),
+        pytest.param(
+            lambda label: Held(status=[Badge(id="s", label=label)]), id="list-in-slot"
+        ),
+        pytest.param(
+            lambda label: Maybe(opt=Badge(id="o", label=label)), id="optional"
+        ),
+        pytest.param(
+            lambda label: Listed(badges=[Badge(id="l", label=label)]), id="list-field"
+        ),
+        pytest.param(
+            lambda label: ByName(by_name={"k": Badge(id="d", label=label)}),
+            id="dict-field",
+        ),
+        pytest.param(
+            lambda label: ModelTyped(m=Badge(id="m", label=label)),
+            id="model-typed-field",
+        ),
+        pytest.param(
+            lambda label: Held(status=Box(id="b", inner=Badge(id="s", label=label))),
+            id="nested",
+        ),
+    ],
+)
+def test_a_change_inside_a_held_component_with_an_explicit_id_changes_the_hash(
+    region,
+):
+    """Fails without serialize_as_any=True in state_hash(): a held component is
+    then dumped by its declared type, which is only its id, and an explicit id
+    cannot carry the change."""
+    assert region("Aberto").state_hash() != region("Pago").state_hash()
+
+
+def test_an_unchanged_held_component_with_an_explicit_id_keeps_the_hash():
+    """Fails if the random fallback in state_hash() is applied to values that
+    do serialise: the digest would then vary per instance."""
+    first = Held(status=Badge(id="s", label="Aberto"))
+    second = Held(status=Badge(id="s", label="Aberto"))
+    assert first.state_hash() == second.state_hash()
+
+
+def test_mutating_a_held_component_in_place_changes_the_hash():
+    """Fails without serialize_as_any=True in state_hash(): the mutated label
+    lives inside a Slot-typed value, which is dumped as only its id."""
+    badge = Badge(id="s", label="Aberto")
+    region = Held(status=badge)
+    before = region.state_hash()
+    badge.label = "Pago"
+    assert region.state_hash() != before
+
+
+class Tagged(Inner):
+    tag: str = ""
+
+
+def test_a_subclass_extra_field_on_a_model_typed_field_changes_the_hash():
+    """Fails without serialize_as_any=True in state_hash(): an Inner-typed field
+    holding a subclass drops the subclass's own fields."""
+    assert (
+        Collected(inner=Tagged(tag="x")).state_hash()
+        != Collected(inner=Tagged(tag="y")).state_hash()
+    )
+
+
+class Opaque:
+    """A plain class JSON has no encoding for."""
+
+
+class Raw(BaseComponent):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    thing: Opaque
+
+
+def test_a_held_component_json_cannot_serialise_does_not_raise():
+    """Fails without the except PydanticSerializationError in state_hash():
+    dumping the held component by its real class reaches the Opaque field."""
+    region = Held(status=Raw(id="r", thing=Opaque()))
+    assert re.fullmatch(r"[0-9a-f]{64}", region.state_hash())
+
+
+def test_an_unserialisable_value_inside_a_list_in_a_slot_does_not_raise():
+    """Fails without the except PydanticSerializationError in state_hash():
+    the Opaque field is reached at any depth."""
+    region = Held(status=[Badge(id="s"), Raw(id="r", thing=Opaque())])
+    assert re.fullmatch(r"[0-9a-f]{64}", region.state_hash())
+
+
+def test_a_held_component_json_cannot_serialise_never_compares_equal():
+    """Fails if the fallback in state_hash() is deterministic: the region must
+    count as changed on every call, so it is always sent again."""
+    region = Held(status=Raw(id="r", thing=Opaque()))
+    assert region.state_hash() != region.state_hash()
+
+
+def test_an_instance_without_held_components_hashes_exactly_as_before():
+    """Fails if state_hash() changes its canonical encoding or its top-level
+    exclude for an instance that holds no component."""
+    collected = Collected(
+        id="c", tags=["a", "b"], meta={"x": 1}, inner=Inner(label="z"), note="n"
+    )
+    canonical = json.dumps(
+        collected.model_dump(mode="json", exclude={"id"}),
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    expected = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    assert collected.state_hash() == expected
