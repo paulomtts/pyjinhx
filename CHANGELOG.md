@@ -15,10 +15,14 @@
   or Shift plus the arrow keys; move a focused group with the arrow keys. A group grows to
   hold its members. A wire released on a group's tab lands on its in-port. `fit()` frames
   groups as well as nodes.
+- `PJXGraphGroup(collapsible=True)`: a button on the tab hides the members and shrinks the
+  group to a node's size; edges to its members end on the group. With a `storage_key` a
+  collapsed group stays collapsed after a reload.
 - Events: `pjx:graph:group:before-enter`, `pjx:graph:group:enter`,
-  `pjx:graph:group:before-leave`, `pjx:graph:group:leave` and `pjx:graph:group:resize`.
+  `pjx:graph:group:before-leave`, `pjx:graph:group:leave`, `pjx:graph:group:resize` and
+  `pjx:graph:group:collapse`.
   `pjx:graph:move` gains `detail.moves`, every element the move carried.
-- `window.pjx.graph.groups`: `setMember`, `members`, `bounds` and `fit`.
+- `window.pjx.graph.groups`: `setMember`, `members`, `bounds`, `fit` and `collapse`.
 - `--pjx-graph-zoom` on the stage root: the current zoom factor, for CSS that scales with it.
 
 A stage without groups renders and behaves as before. See

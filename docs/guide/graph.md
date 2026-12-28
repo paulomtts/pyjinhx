@@ -155,7 +155,7 @@ pixels. It goes in the stage's `groups` slot, and its members name it with `grou
 | `body` | `Slot` | `""` | Raw HTML inside the box, before the drop hint. |
 | `drop_hint` | `str` | `""` | Text shown in the box while a held node would enter the group on release. |
 | `resizable` | `bool` | `True` | Renders the resize handle at the bottom-right corner. `False` also stops Shift plus the arrow keys from resizing. |
-| `collapsible` | `bool` | `False` | Declared; changes nothing yet. |
+| `collapsible` | `bool` | `False` | Renders the collapse button on the tab. See [Collapsing a group](#collapsing-a-group). |
 | `state` | `str` | `""` | Written to `data-state`, for the app's CSS. Omitted when empty. |
 | `aria_label` | `str` | `""` | The root's `aria-label`. `""` uses `title`. The root has `role="group"` and `tabindex="0"`. |
 
@@ -932,6 +932,7 @@ These classes, attributes, events and states are versioned API.
 | `.pjx-graph__group` | Group root (`<section>`) |
 | `.pjx-graph__group-tab` | The group's title tab (`<header>`), its only drag handle |
 | `.pjx-graph__group-icon`, `.pjx-graph__group-eyebrow`, `.pjx-graph__group-title`, `.pjx-graph__group-summary` | Tab parts |
+| `.pjx-graph__group-collapse` | The collapse button (`<button>`) on the tab, present when `collapsible` |
 | `.pjx-graph__group-body` | The box under the tab: `body` and the drop hint |
 | `.pjx-graph__group-hint` | The drop hint `<p>` |
 | `.pjx-graph__group-port-label` | A group port's label, inside its handle |
