@@ -421,3 +421,20 @@ def test_a_card_over_a_group_port_stays_on_top(page, page_errors, session):
     point = _center(page, "#g-grp > [data-port='go']")
     assert page.evaluate(HIT_NODE, list(point)) == "m3"
     assert page_errors == []
+
+
+NODE_LAYER_Z = """() => getComputedStyle(
+    document.querySelector('.pjx-graph__nodes')).zIndex"""
+
+
+@pytest.mark.parametrize(
+    ("group", "expected"), [(False, "auto"), (True, "2")], ids=["without", "with"]
+)
+def test_the_node_layer_is_lifted_only_in_a_stage_with_a_group(
+    page, session, group, expected
+):
+    """Fails if the node layer is stacked on every stage, which changes how an
+    app's own positioned elements stack against nodes without any group, or if
+    it is not stacked over a group's lifted ports."""
+    _serve(page, _stage(session, group=_group() if group else ""))
+    assert page.evaluate(NODE_LAYER_Z) == expected

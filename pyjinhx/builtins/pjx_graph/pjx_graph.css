@@ -95,9 +95,13 @@
   pointer-events: none;
 }
 
-/* Above a group's ports, which are lifted over the edge plane. */
 .pjx-graph__nodes {
   position: absolute;
   inset: 0 auto auto 0;
+}
+
+/* Above a group's ports, which are lifted over the edge plane. Only where there
+   is a group: a stage without one stacks as it always did. */
+.pjx-graph__viewport:has([data-pjx-graph-group]) > .pjx-graph__nodes {
   z-index: 2;
 }

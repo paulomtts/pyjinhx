@@ -25,9 +25,8 @@
 - `window.pjx.graph.groups`: `setMember`, `members`, `bounds`, `fit` and `collapse`.
 - `--pjx-graph-zoom` on the stage root: the current zoom factor, for CSS that scales with it.
 
-### Changed
-- The node layer (`.pjx-graph__nodes`) has `z-index: 2`, so a group's ports can paint
-  above the edges and still under the nodes.
+In a stage that has a group, the node layer (`.pjx-graph__nodes`) has `z-index: 2`, so the
+group's ports paint above the edges and still under the nodes.
 
 A stage without groups renders and behaves as before. See
 [Groups](docs/guide/graph.md#groups) in the Graph guide.
