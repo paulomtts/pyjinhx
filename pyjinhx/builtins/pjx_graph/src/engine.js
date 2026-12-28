@@ -933,6 +933,8 @@
       if (signal.aborted) return;
       if (gestures > 0) {
         dirty = true;
+        // Only a style on the groups, so it need not wait for the gesture.
+        zoomGroups(root, viewport, d3.zoomTransform(canvas).k);
         return;
       }
       placeChanged();

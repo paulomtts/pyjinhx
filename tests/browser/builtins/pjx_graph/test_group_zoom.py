@@ -235,6 +235,30 @@ def test_a_group_that_arrives_later_has_the_zoom_at_once(page, page_errors, sess
     assert page_errors == []
 
 
+def test_a_group_that_arrives_during_a_drag_has_the_zoom_at_once(
+    page, page_errors, session
+):
+    """Fails if the zoom waits for the held reconcile: a live update that lands
+    mid-drag would leave the new group's tab unscaled until the button is up."""
+    _serve(page, _plain(session), record={"view": {"x": 0, "y": 0, "k": 0.5}})
+    title = page.locator(".pjx-graph__node-title").first.bounding_box()
+    assert title is not None
+    page.mouse.move(title["x"] + 3, title["y"] + 3)
+    page.mouse.down()
+    page.mouse.move(title["x"] + 40, title["y"] + 30, steps=4)
+    page.evaluate(
+        "([sel, html]) => document.querySelector(sel).insertAdjacentHTML('afterbegin', html)",
+        [
+            "#g > .pjx-graph__canvas > .pjx-graph__viewport",
+            rh._html(session, _group(x=40, y=300, width=200, height=120)),
+        ],
+    )
+    rh._frames(page)
+    assert _zoom(page, "g-grp") == 0.5
+    page.mouse.up()
+    assert page_errors == []
+
+
 def test_the_last_group_leaving_leaves_nothing_behind(page, page_errors, session):
     """Fails if the zoom lingers on the stage or the nodes once no group is
     left, or if a group swapped in again does not get it back."""
