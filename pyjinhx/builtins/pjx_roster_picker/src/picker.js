@@ -12,11 +12,12 @@
     // outlive that call.
     let quietInput = null;
 
-    // A portal picker's open list lives on body, outside the picker, so the
-    // two find each other here instead of through the tree. Keyed by both
-    // the picker and its mount, each to one { picker, mount, parent, next,
-    // gap }: parent is the search box the mount came from, next its old
-    // next sibling, gap how far under the box it hung there.
+    // A portal picker's open list lives on body, or on the modal dialog that
+    // holds the picker, outside the picker, so the two find each other here
+    // instead of through the tree. Keyed by both the picker and its mount,
+    // each to one { picker, mount, parent, next, gap }: parent is the search
+    // box the mount came from, next its old next sibling, gap how far under
+    // the box it hung there.
     const portalled = new WeakMap();
 
     // The entry of the portaled list el is in, if it is in one.
@@ -31,7 +32,7 @@
     }
 
     // The search box el belongs to, whether el is inside the box or inside
-    // its list portaled to body.
+    // its list portaled away.
     function searchOf(el) {
         const entry = entryOf(el);
         return entry ? entry.parent : el.closest('.pjx-roster-picker__search');
@@ -118,8 +119,8 @@
         }
     }
 
-    // The gap is measured while the mount still hangs at home: on body the
-    // CSS offset no longer places it, so a theme's offset is kept from here.
+    // The gap is measured while the mount still hangs at home: away from home
+    // the CSS offset no longer places it, so a theme's offset is kept from here.
     function portal(picker, mount) {
         if (!picker.hasAttribute('data-pjx-roster-picker-portal') || portalled.has(mount)) {
             return;
@@ -134,7 +135,9 @@
         };
         portalled.set(picker, entry);
         portalled.set(mount, entry);
-        document.body.appendChild(mount);
+        // A modal dialog sits in the top layer, above all of body: a list on
+        // body would paint behind it, out of reach.
+        (picker.closest('dialog:modal') || document.body).appendChild(mount);
     }
 
     // Forgotten before the move: a focused row can lose focus in it, and a
@@ -147,14 +150,30 @@
         entry.parent.insertBefore(mount, entry.next);
     }
 
-    // Fixed on body, the list no longer follows its box, so it is put where
-    // it would hang at home if nothing clipped it: under the box, as wide.
-    function hangBelow(mount, rect, gap) {
+    // Where a fixed mount's left, top and bottom count from, in viewport px:
+    // its containing block, the viewport or an ancestor that holds fixed
+    // boxes (a transform, translate, filter, contain, will-change and more,
+    // such as an app's own on a dialog). A probe beside the mount shows it.
+    function fixedFrame(mount) {
+        const probe = document.createElement('div');
+        // Important, so no app style on an empty div can move or hide it.
+        probe.style.cssText = 'position: fixed !important; inset: 0 auto 0 0 !important;'
+            + ' margin: 0 !important; display: block !important; width: 0 !important;'
+            + ' transform: none !important; translate: none !important;';
+        mount.after(probe);
+        const rect = probe.getBoundingClientRect();
+        probe.remove();
+        return { left: rect.left, top: rect.top, bottom: rect.bottom };
+    }
+
+    // Fixed away from home, the list no longer follows its box, so it is put
+    // where it would hang at home if nothing clipped it: under the box, as wide.
+    function hangBelow(mount, rect, gap, frame) {
         mount.style.position = 'fixed';
-        mount.style.left = rect.left + 'px';
+        mount.style.left = rect.left - frame.left + 'px';
         mount.style.right = 'auto';
         mount.style.width = rect.width + 'px';
-        mount.style.top = rect.bottom + gap + 'px';
+        mount.style.top = rect.bottom + gap - frame.top + 'px';
         mount.style.bottom = 'auto';
     }
 
@@ -169,11 +188,12 @@
         const search = input.closest('.pjx-roster-picker__search');
         const rect = search.getBoundingClientRect();
         const entry = portalled.get(mount);
-        if (entry) hangBelow(mount, rect, entry.gap);
+        const frame = entry && fixedFrame(mount);
+        if (entry) hangBelow(mount, rect, entry.gap, frame);
         const list = mount.getBoundingClientRect();
         // Measured, not assumed, so a theme that moves the list stays right.
         const gap = list.top - rect.bottom;
-        // On body no ancestor of the box holds the list, so only the
+        // Away from home no ancestor of the box holds the list, so only the
         // viewport clips it.
         const box = entry ? { top: 0, bottom: window.innerHeight } : clippingBox(search);
         const answer = placement(rect, list.height, box, gap);
@@ -181,7 +201,7 @@
         mount.style.setProperty('--pjx-roster-picker-room', answer.room + 'px');
         if (entry && answer.above) {
             mount.style.top = 'auto';
-            mount.style.bottom = window.innerHeight - rect.top + gap + 'px';
+            mount.style.bottom = frame.bottom - rect.top + gap + 'px';
         }
     }
 
@@ -270,7 +290,7 @@
         if (input) input.removeAttribute('aria-invalid');
     }
 
-    // Every event starts at the picker, even from a row on body, so one
+    // Every event starts at the picker, even from a portaled row, so one
     // listener on the picker or the page hears it. False means a listener
     // refused it.
     function fire(picker, name, detail, cancelable) {
@@ -440,7 +460,7 @@
         if (!(event.target instanceof Element)) return;
         const search = searchOf(event.target);
         const to = event.relatedTarget;
-        // Into the box's own list, on body or not, is not leaving.
+        // Into the box's own list, portaled or not, is not leaving.
         if (!search || (to instanceof Element && searchOf(to) === search)) return;
         const picker = pickerOf(search);
         if (!picker) return;
@@ -584,7 +604,7 @@
         place(picker);
     });
 
-    // A swap that takes a picker away would leave its portaled list on body,
+    // A swap that takes a picker away would leave its portaled list behind,
     // still holding the picker's results id. Closed first, the list goes
     // home and leaves with its picker. contains() counts the target itself.
     // A response htmx will not swap (an error) takes nothing away.
@@ -618,6 +638,10 @@
     }
 
     window.addEventListener('resize', placeOpenPickers);
+
+    // A list opened while a modal slides in was placed by a search box that
+    // had not arrived yet, so it is placed again when the slide ends.
+    document.addEventListener('animationend', placeOpenPickers);
 
     // scroll does not bubble, so only a capture listener hears an ancestor's.
     // A list scrolling its own rows moves nothing it is placed against. The

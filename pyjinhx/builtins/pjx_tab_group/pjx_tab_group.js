@@ -57,6 +57,28 @@
     if (group.dataset.pjxTabsInit) return;
     group.dataset.pjxTabsInit = "1";
     if (!group.id) group.id = "pjx-tabs-" + (++uid);
+    selectOnSetup(group, null);
+  }
+
+  // A swap replaced part of a group that stays on the page: link the new tabs
+  // and keep the tab selected before, when it is still there.
+  function refreshGroup(group) {
+    selectOnSetup(group, byId(group.dataset.pjxTabSelected));
+  }
+
+  // Selects `kept` if it is one of the group's tabs, else a tab rendered
+  // selected, else the first.
+  function selectOnSetup(group, kept) {
+    var tabs = linkTabs(group);
+    var selected = tabs.indexOf(kept) >= 0 ? kept
+      : tabs.filter(function (t) { return t.classList.contains("pjx-tab--selected"); })[0] || tabs[0];
+    if (selected) select(group, selected, { reason: "api", trigger: null }, true);
+    initReorder(group);
+  }
+
+  // Ties each tab to its panel, by aria-controls or else in document order,
+  // and returns the group's tabs. Tabs and panels linked before stay as they are.
+  function linkTabs(group) {
     var tabs = tabsOf(group), panels = panelsOf(group);
     var explicit = {};
     tabs.forEach(function (t) { var c = t.getAttribute("aria-controls"); if (c) explicit[c] = true; });
@@ -79,9 +101,7 @@
         tab.removeAttribute("aria-selected");
       }
     });
-    var selected = tabs.filter(function (t) { return t.classList.contains("pjx-tab--selected"); })[0] || tabs[0];
-    if (selected) select(group, selected, { reason: "api", trigger: null }, true);
-    initReorder(group);
+    return tabs;
   }
 
   function reorderableTablists(group) {
@@ -140,13 +160,17 @@
   function select(group, tab, detail, silent) {
     var panel = controlledPanel(tab);
     if (panel && !silent && !fire(panel, "pjx:before-reveal", detail, true)) return false;
+    // A panel still shown when a swap elsewhere in the group re-applies the
+    // selection is not revealed a second time.
+    var shown = panel && !panel.hidden && panel.hasAttribute("data-pjx-revealed");
+    group.dataset.pjxTabSelected = tab.id;
     tabsOf(group).forEach(function (t) { setActiveState(t, t === tab); });
     panelsOf(group).forEach(function (p) {
       var on = p === panel;
       p.hidden = !on;
       if (!on) p.removeAttribute("data-pjx-revealed");
     });
-    if (panel) { panel.setAttribute("data-pjx-revealed", ""); fire(panel, "pjx:reveal", detail); }
+    if (panel && !shown) { panel.setAttribute("data-pjx-revealed", ""); fire(panel, "pjx:reveal", detail); }
     return true;
   }
 
@@ -219,5 +243,11 @@
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", function () { initAll(document); });
   } else { initAll(document); }
-  document.addEventListener("htmx:afterSettle", function (e) { initAll((e.detail && e.detail.elt) || document); });
+  document.addEventListener("htmx:afterSettle", function (e) {
+    var elt = (e.detail && e.detail.elt) || document;
+    initAll(elt);
+    // Tabs swapped into a group already on the page are not wired by initAll.
+    var group = elt.closest && elt.closest("[data-pjx-tab-group]");
+    if (group && group.dataset.pjxTabsInit) refreshGroup(group);
+  });
 }());

@@ -27,7 +27,7 @@
         the contract, and test_filter_threshold_matches_the_template guards
         the two staying in step. Sits outside .pjx-select__options on purpose
         — it must never scroll away with the list it filters. -#}
-    {% if options | length > 8 %}<input type="search" class="pjx-select__filter" data-pjx-select-filter placeholder="Search…" autocomplete="off"{% if disabled %} disabled{% endif %}>
+    {% if options | length > 8 %}<input type="search" class="pjx-select__filter" data-pjx-select-filter placeholder="{{ filter_placeholder }}" aria-label="{{ filter_placeholder }}" autocomplete="off"{% if disabled %} disabled{% endif %}>
     {% endif %}
     <div class="pjx-select__options" role="listbox">
       {% for option in options %}<button type="button" class="pjx-select__option" data-pjx-select-option data-value="{{ option.value }}" aria-selected="{{ 'true' if option.value in selected_values else 'false' }}" role="option">{% if multiple %}<input type="checkbox"{% if disabled %} disabled{% endif %}{% if option.value in selected_values %} checked{% endif %} class="pjx-select__checkbox" tabindex="-1" aria-hidden="true">{% endif %}{{ option.label }}</button>

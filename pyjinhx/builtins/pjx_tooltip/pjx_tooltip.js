@@ -6,6 +6,9 @@
     let activeRoot = null;
     let activeBackdrop = null;
     let hideTimer = null;
+    // The root whose tip Escape dismissed: it stays hidden until the pointer
+    // leaves the tooltip or the trigger gets focus again.
+    let dismissedRoot = null;
     // Keyed by root, not tip: once portalled the tip is no longer a
     // descendant of root, so root.querySelector('.pjx-tooltip__tip') can no
     // longer find it — every lookup goes through tipFor()/portalled instead.
@@ -24,14 +27,16 @@
     }
 
     /**
-     * Reparent the tip to document.body so it escapes a clipping (or
-     * fixed-positioning-containing) ancestor entirely, instead of being
-     * clamped into that ancestor's bounds.
+     * Reparent the tip to document.body, or to the open modal dialog that
+     * holds it, so it escapes a clipping (or fixed-positioning-containing)
+     * ancestor entirely, instead of being clamped into that ancestor's bounds.
      */
     function portalTip(tip, root) {
         if (!isPortalled(root) || portalled.has(root)) return;
         portalled.set(root, { tip, parent: tip.parentElement, next: tip.nextSibling });
-        document.body.appendChild(tip);
+        // A modal dialog sits in the top layer, above all of body: a tip on
+        // body would paint behind it.
+        (root.closest('dialog:modal') || document.body).appendChild(tip);
     }
 
     function unportalTip(root) {
@@ -85,24 +90,21 @@
     }
 
     /**
-     * Offset from viewport coordinates to the tip's own containing block.
-     * A position: fixed element resolves left/top against the viewport only
-     * while no ancestor establishes a containing block for it; a transform,
-     * filter or perspective anywhere above it (a drawer box left transformed
-     * by its slide-in animation's forwards fill, say) silently re-bases those
-     * coordinates onto that ancestor's border box.
+     * Offset from viewport coordinates to a fixed element's containing block:
+     * the viewport, or an ancestor that holds fixed boxes (a transform,
+     * translate, filter, contain, will-change and more, such as an app's own
+     * on a dialog). A probe beside the element shows where that block starts.
      */
-    function containingBlockOffset(tip) {
-        let node = tip.parentElement;
-        while (node && node !== document.documentElement) {
-            const cs = getComputedStyle(node);
-            if (cs.transform !== 'none' || cs.filter !== 'none' || cs.perspective !== 'none') {
-                const rect = node.getBoundingClientRect();
-                return { x: rect.left, y: rect.top };
-            }
-            node = node.parentElement;
-        }
-        return { x: 0, y: 0 };
+    function containingBlockOffset(el) {
+        const probe = document.createElement('div');
+        // Important, so no app style on an empty div can move or hide it.
+        probe.style.cssText = 'position: fixed !important; inset: 0 auto auto 0 !important;'
+            + ' margin: 0 !important; display: block !important; transform: none !important;'
+            + ' translate: none !important;';
+        el.after(probe);
+        const rect = probe.getBoundingClientRect();
+        probe.remove();
+        return { x: rect.left, y: rect.top };
     }
 
     function place(tip, root) {
@@ -206,7 +208,7 @@
         });
     }
 
-    function hide(root) {
+    function hide(root, delay = 80) {
         const tip = tipFor(root);
         if (!tip) return;
         const backdrop = root.querySelector('.pjx-tooltip__backdrop');
@@ -224,13 +226,14 @@
                 activeRoot = null;
             }
             if (activeBackdrop === backdrop) activeBackdrop = null;
-        }, 80);
+        }, delay);
     }
 
     document.addEventListener('focusin', (e) => {
         const root = e.target.closest('.pjx-tooltip');
         if (!root || !root.contains(e.target)) return;
         if (!e.target.closest('.pjx-tooltip__trigger')) return;
+        dismissedRoot = null;
         show(root);
     });
 
@@ -238,21 +241,40 @@
         const root = e.target.closest('.pjx-tooltip');
         if (!root) return;
         setTimeout(() => {
-            if (!root.contains(document.activeElement)) hide(root);
+            if (root.contains(document.activeElement)) return;
+            // A dismissal lasts only while the focus it was made under does.
+            if (dismissedRoot === root) dismissedRoot = null;
+            hide(root);
         }, 0);
     });
 
     document.addEventListener('mouseover', (e) => {
         const root = e.target.closest('.pjx-tooltip');
-        if (!root) return;
-        if (!root.contains(e.target)) return;
+        if (!root || root === dismissedRoot) return;
         show(root);
     });
 
     document.addEventListener('mouseout', (e) => {
         const root = e.target.closest('.pjx-tooltip');
-        if (!root) return;
-        if (!root.contains(e.relatedTarget)) hide(root);
+        if (!root || root.contains(e.relatedTarget)) return;
+        if (dismissedRoot === root) dismissedRoot = null;
+        hide(root);
+    });
+
+    // Escape dismisses the open tip where it is. The press is
+    // spent on the tip: a dialog around it would otherwise close on it too.
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !activeTip || !activeTip.classList.contains('pjx-tooltip__tip--visible')) return;
+        e.preventDefault();
+        dismissedRoot = activeRoot;
+        hide(activeRoot, 0);
+    });
+
+    // showModal() focuses the first control, often a tooltip trigger, while
+    // a drawer box is still sliding in: the tip was placed by a trigger that
+    // had not arrived yet, so it is placed again when the slide ends.
+    document.addEventListener('animationend', (e) => {
+        if (activeTip && activeRoot && e.target.contains(activeRoot)) place(activeTip, activeRoot);
     });
 
     window.addEventListener(

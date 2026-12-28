@@ -889,9 +889,10 @@ on one stage, as described in [Builtin conventions](builtin-conventions.md#themi
 | Area | Tokens |
 |---|---|
 | Stage | `--pjx-graph-bg`, `--pjx-graph-border`, `--pjx-graph-radius`, `--pjx-graph-grid-color`, `--pjx-graph-grid-size`, `--pjx-graph-min-height` |
-| Edges | `--pjx-graph-edge-stroke`, `--pjx-graph-edge-width`, `--pjx-graph-edge-dash`, `--pjx-graph-edge-hit-width`, `--pjx-graph-edge-label-color`, `--pjx-graph-edge-label-size`, `--pjx-graph-wire-stroke`, `--pjx-graph-wire-dash` |
+| Edges | `--pjx-graph-edge-stroke`, `--pjx-graph-edge-width`, `--pjx-graph-edge-dash`, `--pjx-graph-edge-anchored-dash`, `--pjx-graph-edge-hit-width`, `--pjx-graph-edge-label-color`, `--pjx-graph-edge-label-size`, `--pjx-graph-wire-stroke`, `--pjx-graph-wire-dash` |
 | Selection | `--pjx-graph-selected` |
 | Nodes | `--pjx-graph-node-bg`, `--pjx-graph-node-border`, `--pjx-graph-node-radius`, `--pjx-graph-node-width`, `--pjx-graph-node-muted`, `--pjx-graph-port-size`, `--pjx-graph-port-bg` |
+| Groups | `--pjx-graph-group-bg`, `--pjx-graph-group-border`, `--pjx-graph-group-radius`, `--pjx-graph-group-muted`, `--pjx-graph-group-tab-bg`, `--pjx-graph-group-resize-size`, `--pjx-graph-group-collapsed-w` (a node's width by default), `--pjx-graph-group-collapsed-h` |
 | Controls | `--pjx-graph-controls-bg`, `--pjx-graph-controls-border`, `--pjx-graph-controls-radius`, `--pjx-graph-controls-color`, `--pjx-graph-controls-inset`, `--pjx-graph-controls-gap` |
 | Panel | `--pjx-graph-panel-bg`, `--pjx-graph-panel-border`, `--pjx-graph-panel-radius`, `--pjx-graph-panel-color`, `--pjx-graph-panel-muted`, `--pjx-graph-panel-accent`, `--pjx-graph-panel-inset`, `--pjx-graph-panel-width`, `--pjx-graph-panel-gap`, `--pjx-graph-panel-padding`, `--pjx-graph-panel-marker-size`, `--pjx-graph-panel-title-size`, `--pjx-graph-panel-control-size`, `--pjx-graph-panel-duration` |
 
@@ -995,6 +996,8 @@ All `pjx:graph:*` events and their `detail` are listed in [Event list](#event-li
 | `[hidden]` on the panel's back button | Present while there is no history to go back to. |
 | `[data-pjx-graph-ready]` on the root | The stage is mounted and drawn. |
 | `[data-pjx-graph-group-drop]` on a group | Present while a held node's centre is where a release would enter the group. |
+| `[data-pjx-graph-group-collapsed]` on a group | Present while the group is collapsed. |
+| `[data-pjx-graph-anchored]` on an edge's path | Present while the edge is drawn to a collapsed group in place of a hidden member. |
 | `[data-state]` on a group | The group's `state`, for the app's CSS. |
 | `[hidden]` on `.pjx-graph__group-hint` | Present except while the group carries `data-pjx-graph-group-drop`. |
 

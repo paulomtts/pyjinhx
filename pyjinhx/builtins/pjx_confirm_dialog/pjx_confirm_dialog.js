@@ -40,18 +40,97 @@
         });
     }
 
+    // Attributes htmx takes from the nearest element that has one, and those
+    // it merges from every element up the tree, that change what is sent or
+    // where the answer goes.
+    const NEAREST = [
+        'hx-target', 'hx-swap', 'hx-select', 'hx-params', 'hx-encoding', 'hx-request',
+        'hx-confirm', 'hx-prompt', 'hx-boost', 'hx-push-url', 'hx-replace-url',
+    ];
+    const MERGED = ['hx-vals', 'hx-vars', 'hx-headers', 'hx-ext'];
+
+    // What `elt` would send for `verb`: its id, URL, form values (hx-include
+    // too), the attributes above and every hx-on handler up the tree, as one
+    // string.
+    function requestOf(elt, verb) {
+        const attr = (el, name) => el.getAttribute(name) ?? el.getAttribute('data-' + name);
+        const nearest = (name) => {
+            const holder = elt.closest('[' + name + '],[data-' + name + ']');
+            return holder && attr(holder, name);
+        };
+        const merged = [];
+        for (let el = elt; el; el = el.parentElement) {
+            // hx-on handlers can change the request too (htmx:config-request).
+            const handlers = Array.from(el.attributes, (a) => [a.name, a.value])
+                .filter(([name]) => /^(data-)?hx-on/.test(name));
+            merged.push(MERGED.map((name) => attr(el, name)), handlers);
+        }
+        const values = Array.from(htmx.values(elt, verb), ([name, value]) => [name, value instanceof File ? value.name : value]);
+        return JSON.stringify([
+            elt.id, elt.tagName, verb,
+            attr(elt, 'hx-' + verb) ?? elt.getAttribute('href') ?? elt.getAttribute('action'),
+            values, merged, NEAREST.map(nearest),
+        ]);
+    }
+
+    // Options an htmx.ajax() call gave the request (values, target, swap,
+    // headers, select, handler...) are not on the element, so a replacement
+    // cannot send them again. A click on the element carries none.
+    function hasOwnOptions(etc) {
+        return Object.keys(etc || {}).some((name) => name !== 'returnPromise' && etc[name] != null);
+    }
+
+    // A disabled element, or one under hx-disable, sends nothing itself.
+    function maySend(elt) {
+        return !elt.matches(':disabled') && !elt.closest('[hx-disable],[data-hx-disable]');
+    }
+
+    // The replacement element a confirmed request is being sent from: its own
+    // hx-confirm must not ask a second time.
+    let resending = null;
+
     // Every plain hx-confirm="..." routes through the styled dialog.
     document.addEventListener('htmx:confirm', (evt) => {
         if (!evt.detail.question) return;
+        const elt = evt.detail.elt;
+        if (elt === resending) {
+            evt.preventDefault();
+            evt.detail.issueRequest(true);
+            return;
+        }
         if (!dialogEl()) return; // no singleton mounted: htmx falls back to window.confirm
         evt.preventDefault();
-        const elt = evt.detail.elt;
+        const { verb, path } = evt.detail;
+        const request = requestOf(elt, verb);
         confirm(evt.detail.question, {
             danger: Boolean(elt && elt.hasAttribute('data-pjx-confirm-danger')),
             okLabel: elt ? elt.getAttribute('data-pjx-confirm-ok') : null,
             cancelLabel: elt ? elt.getAttribute('data-pjx-confirm-cancel') : null,
         }).then((confirmed) => {
-            if (confirmed) evt.detail.issueRequest(true);
+            if (!confirmed) return;
+            if (elt.isConnected) {
+                evt.detail.issueRequest(true);
+                return;
+            }
+            // A swap replaced the element while the dialog was open, and htmx
+            // drops a request whose element left the page. The element that
+            // took its id sends it instead, but only if it would send exactly
+            // what the user agreed to.
+            const replacement = elt.id ? document.getElementById(elt.id) : null;
+            const same = replacement && maySend(replacement) && !hasOwnOptions(evt.detail.etc)
+                && requestOf(replacement, verb) === request;
+            if (same) {
+                resending = replacement;
+                try {
+                    htmx.ajax(verb, path, { source: replacement });
+                } finally {
+                    resending = null;
+                }
+                return;
+            }
+            (replacement || document).dispatchEvent(new CustomEvent('pjx:confirm:stale', {
+                bubbles: true, detail: { elt, replacement, verb, path },
+            }));
         });
     });
 

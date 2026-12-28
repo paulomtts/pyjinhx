@@ -218,6 +218,11 @@ SEEN_THREADS: set[int] = set()
 """The thread each SpyWidget.load() ran on, to prove more than one was used."""
 
 
+LOAD_GATE: list[threading.Barrier] = []
+"""A barrier every SpyWidget.load() waits at, when a test puts one here: the loads
+then only finish if that many of them are running at once."""
+
+
 STAT_CALLS: list[str] = []
 """Template paths the loader's freshness closure actually stat()'ed this walk.
 
@@ -239,6 +244,8 @@ class SpyWidget(ReactiveComponent, react=("todos",)):
         SEEN_SESSIONS.append(current_session())
         SEEN_LOAD_CONTEXTS.append(get_load_context())
         SEEN_THREADS.add(threading.get_ident())
+        for gate in LOAD_GATE:
+            gate.wait()
         if pjx_key == "boom":
             raise ValueError("loader exploded")
         return cls(pjx_key=pjx_key, data=f"data:{pjx_key}")

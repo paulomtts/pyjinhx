@@ -138,8 +138,10 @@
         return idOrEl;
     }
 
+    // PJXDropdown runs on this controller with its own class name.
     function alignOf(root) {
-        return root.classList.contains('pjx-popover--align-end') ? 'end' : 'start';
+        const end = root.matches('.pjx-popover--align-end, .pjx-dropdown--align-end');
+        return end ? 'end' : 'start';
     }
 
     function isPortalled(root) {
@@ -147,15 +149,18 @@
     }
 
     /**
-     * Reparent the panel to document.body so it escapes a clipping ancestor
-     * entirely, instead of being clamped into that ancestor's bounds.
+     * Reparent the panel to document.body, or to the open modal dialog that
+     * holds it, so it escapes a clipping ancestor entirely, instead of being
+     * clamped into that ancestor's bounds.
      */
     function portalPanel(panel, root) {
         if (!isPortalled(root) || portalled.has(root)) return;
         portalled.set(root, { panel, parent: panel.parentElement, next: panel.nextSibling });
         panelRoot.set(panel, root);
         portalledRoots.add(root);
-        document.body.appendChild(panel);
+        // A modal dialog sits in the top layer, above all of body: a panel on
+        // body would paint behind it, out of reach.
+        (root.closest('dialog:modal') || document.body).appendChild(panel);
     }
 
     function unportalPanel(root) {
@@ -173,7 +178,35 @@
         }
     }
 
+    /**
+     * Offset from viewport coordinates to a fixed element's containing block:
+     * the viewport, or an ancestor that holds fixed boxes (a transform,
+     * translate, filter, contain, will-change and more, such as an app's own
+     * on a dialog). A probe beside the element shows where that block starts.
+     */
+    function containingBlockOffset(el) {
+        const probe = document.createElement('div');
+        // Important, so no app style on an empty div can move or hide it.
+        probe.style.cssText = 'position: fixed !important; inset: 0 auto auto 0 !important;'
+            + ' margin: 0 !important; display: block !important; transform: none !important;'
+            + ' translate: none !important;';
+        el.after(probe);
+        const rect = probe.getBoundingClientRect();
+        probe.remove();
+        return { x: rect.left, y: rect.top };
+    }
+
     function position(panel, root, trigger) {
+        // A prior open may have left inline left/top/right on this panel (it
+        // was adjusted then). Drop the whole style attribute so a since-fixed
+        // layout falls back to the CSS default instead of keeping stale
+        // coordinates around.
+        panel.removeAttribute('style');
+        // Away from its trigger the CSS offsets no longer place the panel, so
+        // it is fixed at the trigger's viewport position instead. Set before
+        // measuring: a fixed box can size differently from an absolute one.
+        const moved = portalled.has(root);
+        if (moved) panel.style.position = 'fixed';
         const t = trigger.getBoundingClientRect();
         const p = panel.getBoundingClientRect();
         const result = pjx.popoverPosition({
@@ -182,11 +215,12 @@
             viewport: { width: window.innerWidth, height: window.innerHeight },
             align: alignOf(root),
         });
-        // A prior open may have left inline left/top/right on this panel (it
-        // was adjusted then). Drop the whole style attribute so a since-fixed
-        // layout falls back to the CSS default instead of keeping stale
-        // coordinates around.
-        panel.removeAttribute('style');
+        if (moved) {
+            const origin = containingBlockOffset(panel);
+            panel.style.left = t.left + result.left - origin.x + 'px';
+            panel.style.top = t.top + result.top - origin.y + 'px';
+            return;
+        }
         // Nothing further to write when the primitive lands on the static CSS
         // default — an untouched panel keeps the stylesheet in charge, and its
         // rendered markup stays byte-identical to a popover that never needed
@@ -287,9 +321,23 @@
             }
         }
         if (e.key !== 'Escape') return;
-        document.querySelectorAll('[data-pjx-popover-panel]:not([hidden])').forEach((panel) => {
-            close(panel, 'escape', null);
+        const panels = document.querySelectorAll('[data-pjx-popover-panel]:not([hidden])');
+        if (!panels.length) return;
+        const dialog = e.target.closest ? e.target.closest('dialog') : null;
+        let spent = false;
+        panels.forEach((panel) => {
+            // Focus in a panel that hides would be lost, so it goes back to
+            // the trigger.
+            const hadFocus = panel.contains(document.activeElement);
+            const t = triggerFor(panel);
+            if (!close(panel, 'escape', null)) return;
+            if (hadFocus && t) t.focus();
+            if (rootOf(panel).closest('dialog') === dialog) spent = true;
         });
+        // A press that closed a panel in the dialog it came from is spent on
+        // it: that dialog would otherwise close on it too. A panel left open
+        // behind a dialog does not keep that dialog open.
+        if (spent) e.preventDefault();
     });
 
     window.addEventListener(
@@ -308,6 +356,16 @@
         },
         true
     );
+
+    // A panel opened while a modal slides in was placed by a trigger that
+    // had not arrived yet, so it is placed again when the slide ends.
+    document.addEventListener('animationend', (e) => {
+        portalledRoots.forEach((root) => {
+            const entry = portalled.get(root);
+            const trigger = root.querySelector('[data-pjx-toggle]');
+            if (entry && trigger && e.target.contains(root)) position(entry.panel, root, trigger);
+        });
+    });
 
     pjx.popover = { open: open, close: close, toggle: toggle };
 }());

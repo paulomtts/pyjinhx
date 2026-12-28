@@ -91,6 +91,45 @@ TRANSFORMED = (
 """
 )
 
+# portal=True in a dialog with a border and an app's own transform, which
+# makes it the containing block of the fixed tip. The tip under the trigger
+# reaches past the dialog's bottom edge; overflow is visible, since a dialog
+# that holds the tip would also clip it.
+PORTALLED = (
+    STYLE
+    + """
+<dialog id="host" style="inset: 40px auto auto 40px; width: 200px; height: 100px;
+        border: 5px solid; transform: translate(10px, 10px); overflow: visible;">
+  <div id="root" class="pjx-tooltip" data-pjx-tooltip-portal
+       data-pjx-tooltip-placement="bottom" style="left: 60px; top: 60px;">
+    <button class="pjx-tooltip__trigger">t</button>
+    <div id="tip" class="pjx-tooltip__tip" hidden>tip</div>
+  </div>
+</dialog>
+"""
+)
+
+# A drawer sliding in: the box's animation moves the trigger for 300ms after
+# the tip is first placed, and leaves no transform behind.
+SLIDING = (
+    STYLE
+    + """
+<style>
+  @keyframes slide-in { from { transform: translateX(300px); } to { transform: none; } }
+</style>
+<dialog id="host" style="transform: none;">
+  <div id="box" style="position: absolute; left: 200px; top: 100px;
+       width: 200px; height: 200px; animation: slide-in 300ms;">
+    <div id="root" class="pjx-tooltip" data-pjx-tooltip-portal
+         data-pjx-tooltip-placement="bottom" style="left: 40px; top: 60px;">
+      <button class="pjx-tooltip__trigger">t</button>
+      <div id="tip" class="pjx-tooltip__tip" hidden>tip</div>
+    </div>
+  </div>
+</dialog>
+"""
+)
+
 WITH_BACKDROP = (
     STYLE
     + """
@@ -294,3 +333,52 @@ def test_the_backdrop_opens_and_closes_with_the_tip_inside_the_dialog(page: Page
     page.mouse.move(380, 20)
     page.wait_for_selector(".pjx-tooltip__tip--visible", state="detached")
     assert page.evaluate(BACKDROP) == {"shown": False, "hidden": True}
+
+
+def test_a_portalled_tip_inside_a_modal_dialog_shows_on_top_by_its_trigger(
+    page: Page,
+):
+    """Fails when the tip is portalled to document.body, or the dialog's border is ignored.
+
+    Body sits under the dialog's top layer, so the tip would paint behind
+    it. In the dialog, the tip's left/top count from the dialog's padding
+    box, inside its 5px border.
+    """
+    _open_modal(page, PORTALLED)
+    page.hover(".pjx-tooltip__trigger")
+    page.wait_for_selector(".pjx-tooltip__tip--visible")
+    trigger = page.evaluate(
+        "document.querySelector('.pjx-tooltip__trigger').getBoundingClientRect().toJSON()"
+    )
+    box = page.evaluate(RECT)
+    assert box["left"] == trigger["left"] + 20 - 60  # centred: trigger 40px, tip 120px
+    assert box["top"] == trigger["bottom"] + 6
+    # Dialog bottom: 40 + 10 + 100 + 2 * 5 = 160.
+    assert box["bottom"] > 160
+    assert page.evaluate(
+        "document.getElementById('tip').contains(document.elementFromPoint(100, 175))"
+    )
+
+
+def test_a_tip_shown_while_a_drawer_slides_in_ends_up_by_its_trigger(page: Page):
+    """Fails when the tip is not placed again once the slide's animation ends.
+
+    showModal() focuses the first control, often a tooltip trigger, while the
+    drawer box is still sliding in, so the first placement measures a trigger
+    that has not arrived yet; a portalled tip does not move with the box.
+    """
+    page.set_viewport_size({"width": 800, "height": 600})
+    page.set_content(SLIDING)
+    page.add_script_tag(content=CONTROLLER.read_text())
+    page.evaluate("document.getElementById('host').showModal()")
+    page.wait_for_selector(".pjx-tooltip__tip--visible")
+    page.evaluate(
+        "Promise.all(document.getElementById('box').getAnimations().map(a => a.finished))"
+    )
+    page.evaluate(
+        "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+    )
+    # Trigger at 240..280 x 160..190; the 120px tip centres under it.
+    box = page.evaluate(RECT)
+    assert box["left"] == 200
+    assert box["top"] == 196
