@@ -324,3 +324,52 @@ def test_a_zoomed_stage_rounds_the_shift_once_not_each_position(
     assert _events(page, "move") == [_move([("grp", 71, 101), ("m1", 111.5, 141.5)])]
     assert _position(page, "g-m1") == ["111.5px", "141.5px"]
     assert page_errors == []
+
+
+# The empty area of the box pans
+
+
+def _empty_point(page: Page) -> tuple[int, int]:
+    """Bottom left of grp's box: no member, tab, port or resize handle is there."""
+    box = page.locator("#g-grp").bounding_box()
+    assert box is not None
+    return round(box["x"] + 20), round(box["y"] + box["height"] - 20)
+
+
+def _transform(page: Page) -> str:
+    return page.evaluate(
+        "() => document.querySelector("
+        "'#g > .pjx-graph__canvas > .pjx-graph__viewport').style.transform"
+    )
+
+
+def test_dragging_the_empty_area_pans_and_moves_nothing(page, page_errors, session):
+    """Fails if the group body takes pointer events again, or if the pan
+    filter does not accept a press on the group's own box."""
+    _serve(page, _stage(session))
+    _drag(page, _empty_point(page))
+    assert _transform(page) == "translate(60px, 40px) scale(1)"
+    # Saved on release, and no node override is stored.
+    assert _record(page) == {"view": {"x": 60, "y": 40, "k": 1}}
+    assert _position(page, "g-grp") == ["40px", "80px"]
+    assert _position(page, "g-m1") == ["80px", "120px"]
+    assert _position(page, "g-m2") == ["240px", "200px"]
+    assert _events(page, "move") == []
+    assert _events(page, "before-select", "select", "deselect") == []
+    assert page_errors == []
+
+
+def test_a_click_on_the_empty_area_selects_the_group(page, page_errors, session):
+    """Fails if a click on the group's box stops selecting it as a node, or if
+    the background judgement is widened to the group (the click would deselect)."""
+    _serve(page, _stage(session))
+    page.mouse.click(*_empty_point(page))
+    events = _events(page, "before-select", "select", "deselect")
+    assert [(e["type"], e["detail"]) for e in events] == [
+        ("before-select", {"id": "grp"}),
+        ("select", {"id": "grp"}),
+    ]
+    classes = page.locator("#g-grp").get_attribute("class") or ""
+    assert "pjx-graph__node--selected" in classes.split()
+    assert _transform(page) == "translate(0px, 0px) scale(1)"
+    assert page_errors == []

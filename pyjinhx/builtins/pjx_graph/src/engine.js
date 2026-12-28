@@ -73,6 +73,15 @@
     return !plane || plane === target;
   }
 
+  // A group's body takes no pointer events, so a press on its empty area
+  // lands on the group element itself, and that press pans. Matched on the
+  // target itself, not closest, so the tab, ports and cards keep their own
+  // presses; a group of a nested stage is left to that stage.
+  function isOwnGroupBox(target, root) {
+    return target.matches('[data-pjx-graph-group]')
+      && target.closest('[data-pjx-graph]') === root;
+  }
+
   // Delegated, so controls swapped in later work without rebinding. A
   // control in a nested stage belongs to that stage's own listener, and the
   // values are matched one by one so a name like "constructor" is no step.
@@ -192,9 +201,12 @@
     const key = storageKey ? 'pjx-graph:' + storageKey : null;
     const zoom = d3.zoom()
       .scaleExtent(extent)
-      // Wheel zooms from anywhere over the canvas; only presses need background.
+      // Wheel zooms from anywhere over the canvas; a press pans from the
+      // background or from the empty area of one of this stage's groups.
       .filter((event) => event.type === 'wheel'
-        || (!event.ctrlKey && !event.button && isBackground(event.target, canvas, viewport)))
+        || (!event.ctrlKey && !event.button
+          && (isBackground(event.target, canvas, viewport)
+            || isOwnGroupBox(event.target, root))))
       .on('zoom', (event) => paint(viewport, event.transform));
     // Double-click stays free for selection; zoom is the wheel and the controls.
     d3.select(canvas).call(zoom).on('dblclick.zoom', null);

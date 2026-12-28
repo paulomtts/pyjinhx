@@ -74,10 +74,14 @@
   white-space: nowrap;
 }
 
+/* The body is a frame, not a surface: a press on the empty area falls
+   through to the group box, which pans the canvas. Whatever is placed in
+   the body slot, and the drop hint, are inert too. */
 .pjx-graph__group-body {
   position: absolute;
   inset: 0;
   border-radius: inherit;
+  pointer-events: none;
 }
 
 .pjx-graph__group-hint {
