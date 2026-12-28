@@ -80,10 +80,16 @@ def _serve(page: Page, session: RenderSession, initial: str = "") -> list[str]:
 
 
 def _confirm_after_swap(
-    page: Page, button: str, note: str = "a", ask: str = "#del", ajax: str = ""
+    page: Page,
+    button: str,
+    note: str = "a",
+    ask: str = "#del",
+    ajax: str = "",
+    typed: str = "",
 ) -> None:
     """Click ``ask`` (or run the script ``ajax`` instead), replace the slot (and
-    the included form) while the dialog is open, press OK."""
+    the included form) while the dialog is open, type ``typed`` into the box
+    if given, press OK."""
     if ajax:
         page.evaluate(ajax)
     else:
@@ -95,6 +101,8 @@ def _confirm_after_swap(
         " htmx.process(slot); }",
         [FORM.format(note=note), button],
     )
+    if typed:
+        page.fill(".pjx-confirm-dialog__type-input", typed)
     page.click(".pjx-confirm-dialog__ok")
     # Proving nothing (or nothing more) was sent needs a beat.
     page.wait_for_timeout(300)
@@ -222,3 +230,18 @@ def test_ok_sends_once_when_htmx_ajax_asked_with_only_a_source(
         page, _button(), ajax="htmx.ajax('POST', '/delete', {source: '#del'})"
     )
     assert posts == ["delete?note=a&n=1"]
+
+
+def test_ok_sends_once_from_a_replacement_asking_the_same_text(
+    page: Page, session: RenderSession
+):
+    """Fails when the htmx:confirm handler does not pass
+    data-pjx-confirm-type on (there is no box to type into), or when a
+    replacement asking for the same text opens the dialog again or counts as
+    stale."""
+    asks = _with('data-pjx-confirm-type="delete"')
+    posts = _serve(page, session, asks)
+    _confirm_after_swap(page, asks, typed="delete")
+    assert posts == ["delete?note=a&n=1"]
+    assert not page.evaluate("document.getElementById('cd').open")
+    assert page.evaluate("stale") == []

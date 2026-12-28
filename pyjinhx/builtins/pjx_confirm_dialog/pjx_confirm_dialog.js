@@ -159,6 +159,7 @@
             danger: Boolean(elt && elt.hasAttribute('data-pjx-confirm-danger')),
             okLabel: elt ? elt.getAttribute('data-pjx-confirm-ok') : null,
             cancelLabel: elt ? elt.getAttribute('data-pjx-confirm-cancel') : null,
+            type: elt ? elt.getAttribute('data-pjx-confirm-type') : null,
         }).then((confirmed) => {
             if (!confirmed) return;
             if (elt.isConnected) {
@@ -197,6 +198,7 @@
             danger: evt.target.hasAttribute('data-pjx-confirm-danger'),
             okLabel: evt.target.getAttribute('data-pjx-confirm-ok'),
             cancelLabel: evt.target.getAttribute('data-pjx-confirm-cancel'),
+            type: evt.target.getAttribute('data-pjx-confirm-type'),
         }).then((confirmed) => {
             if (confirmed) evt.target.submit();
         });

@@ -329,3 +329,75 @@ def test_a_dialog_without_an_id_still_labels_its_input(
     _ask(page, type="go")
     expect(page.get_by_label("Type go to confirm")).to_have_id("pjx-confirm-type")
     expect(page.get_by_label("Type go to confirm")).to_be_focused()
+
+
+def test_typed_hx_confirm_sends_only_after_the_text_is_typed(
+    page: Page, session: RenderSession
+):
+    """Fails when the htmx:confirm handler does not pass data-pjx-confirm-type
+    on, or when the input is not labelled or not focused on open."""
+    posts = _mount(
+        page,
+        session,
+        body=(
+            '<button id="del" hx-post="/delete" hx-swap="none" hx-confirm="Sure?"'
+            ' data-pjx-confirm-danger data-pjx-confirm-type="delete">Delete</button>'
+        ),
+    )
+    page.click("#del")
+    assert _is_open(page)
+    expect(page.get_by_label("Type delete to confirm")).to_be_focused()
+    expect(page.locator(OK)).to_be_disabled()
+    page.get_by_label("Type delete to confirm").fill("delete")
+    expect(page.locator(OK)).to_be_enabled()
+    with page.expect_response("**/delete"):
+        page.click(OK)
+    # Proving nothing more was sent needs a beat.
+    page.wait_for_timeout(300)
+    assert len(posts) == 1
+
+
+def test_empty_type_asks_for_nothing(page: Page, session: RenderSession):
+    """Fails at the typed button when the htmx:confirm handler does not pass
+    data-pjx-confirm-type on; fails at the empty one when an empty string
+    counts as text to type."""
+    _mount(
+        page,
+        session,
+        body=(
+            '<button id="typed" hx-post="/a" hx-swap="none" hx-confirm="Sure?"'
+            ' data-pjx-confirm-type="go">A</button>'
+            '<button id="plain" hx-post="/b" hx-swap="none" hx-confirm="Sure?"'
+            ' data-pjx-confirm-type="">B</button>'
+        ),
+    )
+    page.click("#typed")
+    expect(page.locator(BOX)).to_be_visible()
+    page.click(CANCEL)
+    page.click("#plain")
+    assert _is_open(page)
+    expect(page.locator(BOX)).to_be_hidden()
+    expect(page.locator(OK)).to_be_enabled()
+
+
+def test_typed_data_confirm_form_submits_only_after_typing(
+    page: Page, session: RenderSession
+):
+    """Fails when the data-confirm submit handler does not pass
+    data-pjx-confirm-type on."""
+    posts = _mount(
+        page,
+        session,
+        body=(
+            '<form data-confirm="Sure?" data-pjx-confirm-type="go" method="post"'
+            ' action="/save"><input name="n" value="1">'
+            '<button id="save">Save</button></form>'
+        ),
+    )
+    page.click("#save")
+    expect(page.locator(BOX)).to_be_visible()
+    expect(page.locator(OK)).to_be_disabled()
+    page.fill(INPUT, "go")
+    with page.expect_navigation():
+        page.click(OK)
+    assert posts == ["save?n=1"]
