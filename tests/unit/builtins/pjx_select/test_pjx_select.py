@@ -168,6 +168,15 @@ class TestRender:
         with pytest.raises(ValidationError):
             PJXSelect(id="s", name="fruit", options=OPTIONS, portal="yes please")  # type: ignore[arg-type]
 
+    def test_trigger_gets_an_id_from_the_root(self, session):
+        """Fails when the trigger has no ``id="{{ id }}-trigger"``: htmx then
+        cannot give focus back to it after a swap, and no label can name it."""
+        html = _html(session)
+        assert (
+            '<button type="button" class="pjx-select__trigger" id="s-trigger"' in html
+        )
+        assert html.count('id="s-trigger"') == 1
+
 
 class TestUnmatchedValueNativeState:
     """#1066: a native <select> with no <option selected> silently reports
