@@ -37,9 +37,24 @@ from pyjinhx.reactive.cache import cache_get, cache_has, cache_put
 from pyjinhx.reactive.keys import coerce_load_key_str, coerce_reactive_key
 from pyjinhx.rendering.session import get_load_context
 
-# An attribute value that is, or starts with, a minted id: id="pjx-3",
-# aria-controls="pjx-3-menu", hx-target="#pjx-3-results".
-_AUTO_ID_ATTRIBUTE = re.compile(r"""(=\s*["']#?)pjx-\d+(?=[-"'])""")
+# An attribute that names an id or refers to ids, by id list or selector.
+_ID_ATTRIBUTE = re.compile(
+    r"""(\s(?:id|for|list|form|headers"""
+    r"""|aria-(?:controls|labelledby|describedby|owns|activedescendant)"""
+    r"""|(?:data-)?hx-(?:target|include|indicator|disabled-elt))\s*=\s*)(["'])(.*?)\2""",
+    re.IGNORECASE | re.DOTALL,
+)
+
+# A minted id, or one derived from it, as a token or a #selector in such an
+# attribute: pjx-3, pjx-3-menu, #pjx-3-results, "#pjx-3 .row".
+_AUTO_ID = re.compile(r"(^|[\s#])pjx-\d+(?!\w)")
+
+
+def _blank_auto_ids(markup: str) -> str:
+    """Blank minted ids in the id attributes of ``markup`` to ``pjx-``."""
+    return _ID_ATTRIBUTE.sub(
+        lambda m: m[1] + m[2] + _AUTO_ID.sub(r"\1pjx-", m[3]) + m[2], markup
+    )
 
 
 def _drop_auto_ids(component: BaseComponent, dumped: dict[str, Any]) -> None:
@@ -47,13 +62,14 @@ def _drop_auto_ids(component: BaseComponent, dumped: dict[str, Any]) -> None:
 
     ``dumped`` is the JSON dump of ``component``. Walks the nested components
     beside their dumps: one whose id was minted loses its ``id`` key, and a
-    slot holding rendered markup has minted ids in its attribute values
-    blanked to ``pjx-``. An id set by the caller, and any other text, stay.
+    slot holding rendered markup has ``pjx-<n>`` ids blanked in the
+    attributes that name or refer to ids. An id set by the caller on a
+    component, and any other text, stay.
     """
     slot_fields = type(component).__pjx_descriptor__.slot_fields
     for name, value in dumped.items():
         if isinstance(value, str) and name in slot_fields:
-            dumped[name] = _AUTO_ID_ATTRIBUTE.sub(r"\1pjx-", value)
+            dumped[name] = _blank_auto_ids(value)
         else:
             _drop_nested_auto_ids(getattr(component, name, None), value)
 

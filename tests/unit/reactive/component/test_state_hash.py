@@ -2,6 +2,7 @@ import re
 from datetime import date
 from enum import Enum
 
+import pytest
 from pydantic import BaseModel
 
 from pyjinhx.components.base import BaseComponent, Slot
@@ -311,4 +312,42 @@ def test_auto_id_lookalikes_outside_slot_attributes_still_count():
     # A plain string field is text, escaped on render, never markup.
     assert (
         Boxed(label='id="pjx-1"').state_hash() != Boxed(label='id="pjx-2"').state_hash()
+    )
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        '<input value="pjx-{n}">',
+        '<a href="pjx-{n}">x</a>',
+        "<i data-row='pjx-{n}'></i>",
+        '<i title="pjx-{n}"></i>',
+    ],
+)
+def test_auto_id_lookalikes_in_attributes_that_name_no_id_still_count(markup: str):
+    """Fails when any attribute value starting with ``pjx-<n>`` is blanked:
+    a real change such as ``value="pjx-12"`` to ``"pjx-13"`` is then missed."""
+    assert (
+        Boxed(content=markup.format(n=12)).state_hash()
+        != Boxed(content=markup.format(n=13)).state_hash()
+    )
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        '<i aria-describedby="hint pjx-{n}"></i>',
+        '<i aria-labelledby="pjx-{n}-label pjx-{n}-help"></i>',
+        '<input list="pjx-{n}-options" form="pjx-{n}">',
+        '<td headers="a pjx-{n}"></td>',
+        '<button hx-target="#pjx-{n} .row" hx-include="#pjx-{n}-form"></button>',
+        "<button data-hx-indicator='closest #pjx-{n}'></button>",
+    ],
+)
+def test_auto_ids_anywhere_in_id_reference_lists_leave_the_hash_alone(markup: str):
+    """Fails when only a minted id at the start of an attribute value is
+    blanked: one later in a space-separated list or a selector still counts."""
+    assert (
+        Boxed(content=markup.format(n=1)).state_hash()
+        == Boxed(content=markup.format(n=2)).state_hash()
     )
