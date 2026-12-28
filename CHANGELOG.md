@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.22.0 — Graph groups (2026-12-28)
+
+### Added
+- `PJXGraphGroup`: a node of a `PJXGraph` that contains nodes — a sized box under a title
+  tab. It takes outer `out_ports`, `inner_ports` drawn inside the box on the left, `in_port`,
+  `port_labels`, `drop_hint`, `resizable`, `min_width`/`min_height`, `color` and `state`.
+  Stylesheet `pjx_graph_group.css`.
+- `PJXGraph(groups=...)`: a slot rendered first in the viewport, under the edges and the nodes.
+- `PJXGraphNode(group=...)`: names the `group_id` of the group the node belongs to. The
+  engine shows it as `data-pjx-graph-group-member` and sets the node's `aria-describedby` to
+  the group's title.
+- Interaction: drag a group by its tab to move it with its members; resize it by the handle
+  or Shift plus the arrow keys; move a focused group with the arrow keys. A group grows to
+  hold its members. A wire released on a group's tab lands on its in-port. `fit()` frames
+  groups as well as nodes.
+- Events: `pjx:graph:group:before-enter`, `pjx:graph:group:enter`,
+  `pjx:graph:group:before-leave`, `pjx:graph:group:leave` and `pjx:graph:group:resize`.
+  `pjx:graph:move` gains `detail.moves`, every element the move carried.
+- `window.pjx.graph.groups`: `setMember`, `members`, `bounds` and `fit`.
+- `--pjx-graph-zoom` on the stage root: the current zoom factor, for CSS that scales with it.
+
+A stage without groups renders and behaves as before. See
+[Groups](docs/guide/graph.md#groups) in the Graph guide.
+
 ## 1.21.0 — Named tooltip triggers (2026-12-20)
 
 ### Added
