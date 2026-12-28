@@ -869,3 +869,55 @@ def test_a_call_keeps_a_group_without_a_button_collapsed_over_a_reconcile(
     assert not _collapsed(page)
     assert not _hidden(page, "g-m1")
     assert page_errors == []
+
+
+# The button only collapses
+
+
+SELECTS = """() => { window.__selects = [];
+    ['before-select', 'select'].forEach((name) => document.addEventListener(
+        'pjx:graph:' + name, (event) => window.__selects.push([name, event.detail.id])));
+}"""
+
+
+def _selects(page: Page) -> list:
+    return page.evaluate("() => window.__selects")
+
+
+def _group_selected(page: Page) -> bool:
+    classes = page.locator("#g-grp").get_attribute("class") or ""
+    return "pjx-graph__node--selected" in classes.split()
+
+
+@pytest.mark.parametrize("key", ["Enter", " "], ids=["enter", "space"])
+def test_the_button_keys_collapse_without_selecting(page, page_errors, session, key):
+    """Fails if the click a key makes on the button also selects the group,
+    one way or the other."""
+    _serve(page, _stage(session))
+    page.evaluate(SELECTS)
+    page.locator(BUTTON).focus()
+    page.keyboard.press(key)
+    assert _collapsed(page)
+    page.keyboard.press(key)
+    assert not _collapsed(page)
+    assert len(_events(page, "group:collapse")) == 2
+    assert _selects(page) == []
+    assert not _group_selected(page)
+    assert page_errors == []
+
+
+def test_a_click_on_the_button_collapses_without_selecting(page, page_errors, session):
+    """Fails if a press on the button also selects the group, collapsing or
+    expanding; or if the rest of the tab stops selecting it."""
+    _serve(page, _stage(session))
+    page.evaluate(SELECTS)
+    _click(page)
+    assert _collapsed(page)
+    _click(page)
+    assert not _collapsed(page)
+    assert _selects(page) == []
+    assert not _group_selected(page)
+    page.locator("#g-grp .pjx-graph__group-title").click()
+    assert _selects(page) == [["before-select", "grp"], ["select", "grp"]]
+    assert _group_selected(page)
+    assert page_errors == []

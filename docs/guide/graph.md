@@ -298,7 +298,7 @@ Opening the panel is the app's job; see [Events and JavaScript API](#events-and-
 
 `PJXGraphGroup(collapsible=True)` (default `False`) puts a button on the group's tab. The button
 carries `aria-expanded`: `"true"` while the group is expanded, `"false"` while it is collapsed.
-Pressing it toggles the group.
+Pressing it, by pointer or by Enter or Space, toggles the group and does not select it.
 
 A collapsed group:
 

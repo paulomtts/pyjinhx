@@ -124,7 +124,9 @@
       const target = event.target;
       const node = target.closest('[data-node-id]');
       if (node && viewport.contains(node)) {
-        if (node.closest('[data-pjx-graph]') === root) {
+        // A group's collapse button only collapses it.
+        const button = target.closest('[data-pjx-graph-group-collapse]');
+        if (node.closest('[data-pjx-graph]') === root && !(button && node.contains(button))) {
           choose('node', node.getAttribute('data-node-id'));
         }
         return;
@@ -1620,8 +1622,8 @@
 
     // Delegated, so a button swapped in later needs no rebinding. ownNode
     // leaves a nested stage's button to that stage, and a button that is not
-    // inside one of this stage's groups does nothing. The click still
-    // selects the group, by the normal rule.
+    // inside one of this stage's groups does nothing. The click does not
+    // select the group.
     function listenForCollapse() {
       canvas.addEventListener('click', (event) => {
         const button = event.target.closest('[data-pjx-graph-group-collapse]');
