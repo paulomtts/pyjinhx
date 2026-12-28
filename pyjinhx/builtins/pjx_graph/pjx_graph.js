@@ -241,6 +241,14 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     writeRecord(key, record);
   }
 
+  // A resized group's stored size, or null.
+  function storedSize(key, id) {
+    const nodes = overridesOf(readRecord(key));
+    const o = nodes && own(nodes, id) ? nodes[id] : null;
+    return o !== null && typeof o === 'object' && Number.isFinite(o.w) && Number.isFinite(o.h)
+      ? { w: o.w, h: o.h } : null;
+  }
+
   function clampScale(k, extent) {
     return Math.min(extent[1], Math.max(extent[0], k));
   }
@@ -305,11 +313,17 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
   }
 
   // data-x/y are the server's truth; an inline style can be stale, e.g. after
-  // a partial swap kept an old node.
+  // a partial swap kept an old node. A group's data-w/h are written too, before
+  // any stored size, so a discarded one never leaves a stale size on screen.
   function place(node) {
     ['x', 'y'].forEach((axis) => {
       const value = coordinate(node, axis);
       if (value !== null) node.style.setProperty('--pjx-graph-node-' + axis, value + 'px');
+    });
+    if (!node.hasAttribute('data-pjx-graph-group')) return;
+    ['w', 'h'].forEach((axis) => {
+      const value = coordinate(node, axis);
+      if (value !== null) node.style.setProperty('--pjx-graph-group-' + axis, value + 'px');
     });
   }
 
@@ -343,6 +357,8 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       if (usableOverride(o) && o.base.x === coordinate(node, 'x')
           && o.base.y === coordinate(node, 'y')) {
         moveTo(node, o.x, o.y);
+        // A record from before sizes were stored, or a bad size, is still a drop.
+        if (Number.isFinite(o.w) && Number.isFinite(o.h)) sizeTo(node, o.w, o.h);
       } else {
         delete overrides[id];
         discarded = true;
@@ -989,7 +1005,12 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
           const baseX = coordinate(item.node, 'x');
           const baseY = coordinate(item.node, 'y');
           if (view.key && baseX !== null && baseY !== null) {
-            saveOverride(view.key, id, { x: x, y: y, base: { x: baseX, y: baseY } });
+            // A resized group keeps its size where it is moved to; a plain
+            // node stores exactly what it always did.
+            const size = item.node.hasAttribute('data-pjx-graph-group')
+              ? storedSize(view.key, id) : null;
+            saveOverride(view.key, id,
+              Object.assign({ x: x, y: y }, size, { base: { x: baseX, y: baseY } }));
           }
           return { id: id, x: x, y: y };
         });

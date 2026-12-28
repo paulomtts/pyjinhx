@@ -312,3 +312,87 @@ def test_a_member_swapped_mid_resize_waits_for_the_release(page, page_errors, se
     count = page.evaluate("() => document.querySelectorAll('#g-m2').length")
     assert count == 1
     assert page_errors == []
+
+
+# The stored size
+
+
+@pytest.mark.parametrize(
+    ("stored", "box", "kept"),
+    [
+        (
+            {"x": 40, "y": 80, "w": 500, "h": 300, "base": {"x": 40, "y": 80}},
+            [40, 80, 500, 300],
+            True,
+        ),
+        (
+            {"x": 40, "y": 80, "w": 500, "h": 300, "base": {"x": 0, "y": 0}},
+            [40, 80, 400, 240],
+            False,
+        ),
+        (
+            {"x": 60, "y": 100, "w": "x", "h": 300, "base": {"x": 40, "y": 80}},
+            [60, 100, 400, 240],
+            True,
+        ),
+        (
+            {"x": 60, "y": 100, "base": {"x": 40, "y": 80}},
+            [60, 100, 400, 240],
+            True,
+        ),
+    ],
+    ids=["applied", "stale-base", "non-finite-width", "older-record"],
+)
+def test_a_stored_size_is_applied_on_load_and_dropped_with_a_stale_base(
+    page, page_errors, session, stored, box, kept
+):
+    """Fails if applying an override ignores its w and h, keeps a size whose
+    base is stale, or fails on a bad or missing size instead of moving."""
+    _serve(
+        page, _stage(session), record={"view": IDENTITY_VIEW, "nodes": {"grp": stored}}
+    )
+    assert _box(page, "g-grp") == box
+    assert ("grp" in _record(page)["nodes"]) is kept
+    assert page_errors == []
+
+
+def test_a_swapped_in_group_takes_its_stored_size(page, page_errors, session):
+    """Fails if only the mount applies a stored size: a group element the app
+    swaps in would show its server size."""
+    _serve(page, _stage(session))
+    _drag(page, _center(page, HANDLE))
+    rh._mutate(page, rh._replace("#g-grp", rh._html(session, _group())), reconcile="g")
+    rh._frames(page)
+    assert _box(page, "g-grp") == [40, 80, 460, 280]
+    assert page_errors == []
+
+
+def test_a_server_move_drops_the_resized_size(page, page_errors, session):
+    """Fails if placing a group leaves its painted size alone: a discarded
+    override would leave the stale resized size on screen."""
+    _serve(page, _stage(session))
+    _drag(page, _center(page, HANDLE))
+    rh._mutate(page, rh._set("#g-grp", "data-x", "50"), reconcile="g")
+    rh._frames(page)
+    assert _box(page, "g-grp") == [50, 80, 400, 240]
+    assert "grp" not in _record(page)["nodes"]
+    assert page_errors == []
+
+
+def test_moving_a_resized_group_keeps_its_size(page, page_errors, session):
+    """Fails if a tab drag overwrites the group's stored entry with only
+    x, y and base, so a reload loses the resized size."""
+    _serve(page, _stage(session))
+    _drag(page, _center(page, HANDLE))
+    _drag(page, _center(page, TAB))
+    assert _record(page)["nodes"]["grp"] == {
+        "x": 100,
+        "y": 120,
+        "w": 460,
+        "h": 280,
+        "base": {"x": 40, "y": 80},
+    }
+    page.reload()
+    _ready(page)
+    assert _box(page, "g-grp") == [100, 120, 460, 280]
+    assert page_errors == []
