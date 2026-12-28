@@ -2489,6 +2489,8 @@ Thin shell that wraps a composed tab layout. Compose with [`PJXTabList`](#pjxtab
 
     Root `div.pjx-tab-group[data-pjx-tab-group]`. The interior is authored by the caller via `content`. `pjx_tab_group.js` delegates events on `.pjx-tab-group[data-pjx-tab-group]`.
 
+    When an htmx swap replaces tabs or panels inside a group that stays on the page, the group links the new tabs on `htmx:afterSettle` and selects again: the tab that was selected before if its id is still there, else a tab rendered `selected`, else the first. That fires `pjx:reveal` with `reason: "api"` on the shown panel, unless the same panel element was already shown.
+
     **Classes:** `pjx-tab-group`.
 
 ??? note "Python"
