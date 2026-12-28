@@ -360,3 +360,79 @@ def test_a_group_that_is_not_resizable_ignores_shift_arrows(page, page_errors, s
     assert _keys(page) == [{"key": "ArrowRight", "prevented": False}]
     assert _record(page) == {"view": IDENTITY_VIEW}
     assert page_errors == []
+
+
+# Members are described by their group's title
+
+
+def _described(page: Page, element_id: str) -> str | None:
+    return page.locator(f"#{element_id}").get_attribute("aria-describedby")
+
+
+def test_members_are_described_by_the_group_title(page, page_errors, session):
+    """Fails if the title has no id, the pass does not run on mount or on a
+    reconcile, changeGroup does not update it, a node naming a group this
+    stage does not show is described, or writing it schedules a reconcile."""
+    nodes = _members() + [
+        _node("n1", 600, 100),
+        _node("n2", 600, 300, group="ghost"),
+    ]
+    _serve(page, _stage(session, nodes=nodes))
+    assert _described(page, "g-m1") == "g-grp-title"
+    assert _described(page, "g-m2") == "g-grp-title"
+    title = page.evaluate("() => document.getElementById('g-grp-title').textContent")
+    assert title == "Group"
+    assert _described(page, "g-n1") is None
+    assert _described(page, "g-n2") is None
+    assert _described(page, "g-grp") is None
+    rendered = len(_events(page, "rendered"))
+    rh._frames(page, 4)
+    assert len(_events(page, "rendered")) == rendered
+
+    assert _groups(page, "setMember", "m1", None) is True
+    assert _described(page, "g-m1") is None
+    assert _groups(page, "setMember", "n1", "grp") is True
+    assert _described(page, "g-n1") == "g-grp-title"
+
+    swapped = rh._html(session, _node("n2", 600, 300, group="grp"))
+    rh._mutate(page, rh._replace("#g-n2", swapped), reconcile="g")
+    assert _described(page, "g-n2") == "g-grp-title"
+    assert page_errors == []
+
+
+def test_an_apps_own_aria_describedby_is_kept(page, page_errors, session):
+    """Fails if the engine writes over or removes a value it did not write,
+    whether the app rendered it or set it after the engine wrote its own."""
+    m1 = _node("m1", 80, 120, group="grp", extra_attrs={"aria-describedby": "own"})
+    _serve(page, _stage(session, nodes=[m1, _members()[1]]))
+    assert _described(page, "g-m1") == "own"
+    assert _described(page, "g-m2") == "g-grp-title"
+    assert _groups(page, "setMember", "m1", None) is True
+    assert _described(page, "g-m1") == "own"
+
+    page.evaluate(
+        "() => document.getElementById('g-m2').setAttribute('aria-describedby', 'mine')"
+    )
+    assert _groups(page, "setMember", "m2", None) is True
+    assert _described(page, "g-m2") == "mine"
+    assert page_errors == []
+
+
+def test_a_stage_without_groups_takes_no_key_and_writes_no_description(
+    page, page_errors, session
+):
+    """Fails if a stage with no groups takes an arrow key or describes a node
+    that names a group it does not show."""
+    nodes = [
+        _node("n1", 80, 120, extra_attrs={"tabindex": "0"}),
+        _node("n2", 400, 120, group="ghost"),
+    ]
+    _serve(page, _stage(session, nodes=nodes, with_group=False))
+    assert _described(page, "g-n1") is None
+    assert _described(page, "g-n2") is None
+    _focus(page, "#g-n1")
+    page.keyboard.press("ArrowRight")
+    assert _keys(page) == [{"key": "ArrowRight", "prevented": False}]
+    assert _events(page, "move") == []
+    assert _box(page, "g-n1")[:2] == [80, 120]
+    assert page_errors == []

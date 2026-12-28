@@ -432,10 +432,52 @@
       changed.forEach((node) => placedWith.set(node, serverPosition(node)));
     }
 
+    // The aria-describedby the engine last wrote on each node. Only a value
+    // it wrote, and that nobody has changed since, is ever replaced or
+    // removed, so an app's own always wins.
+    const described = new WeakMap();
+
+    function describe(node, titleId) {
+      const current = node.getAttribute('aria-describedby');
+      if (current !== null && described.get(node) !== current) {
+        described.delete(node);
+        return;
+      }
+      if (current === titleId) return;
+      if (titleId === null) {
+        node.removeAttribute('aria-describedby');
+        described.delete(node);
+      } else {
+        node.setAttribute('aria-describedby', titleId);
+        described.set(node, titleId);
+      }
+    }
+
+    // Points each member at its group's title, so a screen reader says which
+    // group a node is in. A group whose markup has no title with an id, or
+    // one this stage does not show, describes nobody. The attribute is not
+    // watched, so writing it never schedules a reconcile.
+    function describeMembers() {
+      const nodes = nodesOf(root, viewport);
+      const titles = new Map();
+      nodes.filter((el) => el.hasAttribute('data-pjx-graph-group')).forEach((group) => {
+        const id = group.getAttribute('data-node-id');
+        // A nested stage's group in the body has its own title.
+        const title = Array.from(group.querySelectorAll('.pjx-graph__group-title[id]'))
+          .find((el) => el.id !== '' && el.closest('[data-node-id]') === group);
+        if (title && !titles.has(id)) titles.set(id, title.id);
+      });
+      nodes.filter((el) => !el.hasAttribute('data-pjx-graph-group')).forEach((node) => {
+        const named = node.getAttribute('data-pjx-graph-group-member');
+        describe(node, named !== null && titles.has(named) ? titles.get(named) : null);
+      });
+    }
+
     // Before the edges and any fit, so both see where the nodes show and
     // the groups grown to hold them.
     placeChanged();
     growGroups();
+    describeMembers();
 
     // A node that grows or hides, or a canvas that is first shown, moves the
     // anchors without a swap, so edges would stay where they were. The first
@@ -727,6 +769,7 @@
       }
       placeChanged();
       growGroups();
+      describeMembers();
       watchNodes();
       drawEdges();
     }
@@ -889,6 +932,8 @@
       if (enter !== null) reportGroup('enter', detail(enter), false);
       if (enter !== null) node.setAttribute('data-pjx-graph-group-member', enter);
       else node.removeAttribute('data-pjx-graph-group-member');
+      // Now, not at the next reconcile, which the app may never cause.
+      describeMembers();
       return true;
     }
 
