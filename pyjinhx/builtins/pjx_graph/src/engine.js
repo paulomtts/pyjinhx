@@ -31,6 +31,13 @@
   const DRAG_SLOP = 4;
   // Room left on a side groups.fit is not told about.
   const GROUP_PAD = 24;
+  // One arrow-key press moves or resizes a focused group this far, in world
+  // pixels, so a press means the same at any zoom; with Alt it is 1.
+  const KEY_STEP = 10;
+  const ARROWS = {
+    ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
+    ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
+  };
   // Pressing these inside a node uses them; it never drags the node.
   const INTERACTIVE = 'input, textarea, select, button, a[href], [contenteditable]';
   // The direction a port's edges leave or enter it, by its data-side.
@@ -885,6 +892,33 @@
       return true;
     }
 
+    // Shared by a drop and an arrow-key move. Read from the moved elements,
+    // even if the app has since replaced them, so each keeps the base the
+    // user moved it from. One event reports them all; its top level is the
+    // first element's, so a listener reading only id, x and y sees the move
+    // it saw before.
+    function storeMoves(done) {
+      const moves = done.items.map((item) => {
+        const id = item.node.getAttribute('data-node-id');
+        const x = item.startX + done.shiftX;
+        const y = item.startY + done.shiftY;
+        const baseX = coordinate(item.node, 'x');
+        const baseY = coordinate(item.node, 'y');
+        if (view.key && baseX !== null && baseY !== null) {
+          // A resized group keeps its size where it is moved to; a plain
+          // node stores exactly what it always did.
+          const size = item.node.hasAttribute('data-pjx-graph-group')
+            ? storedSize(view.key, id) : null;
+          saveOverride(view.key, id,
+            Object.assign({ x: x, y: y }, size, { base: { x: baseX, y: baseY } }));
+        }
+        return { id: id, x: x, y: y };
+      });
+      const first = moves[0];
+      root.dispatchEvent(new CustomEvent('pjx:graph:move',
+        { bubbles: true, detail: { id: first.id, x: first.x, y: first.y, moves: moves } }));
+    }
+
     function listenForDrag() {
       let press = null;
 
@@ -994,32 +1028,6 @@
       function revert(done) {
         done.items.forEach((item) => moveTo(item.node, item.startX, item.startY));
         redraw();
-      }
-
-      // Read from the pressed elements, even if the app has since replaced
-      // them, so each drop keeps the base the user dragged from. One event
-      // reports them all; its top level is the pressed element's, so a
-      // listener reading only id, x and y sees the drag it saw before.
-      function storeMoves(done) {
-        const moves = done.items.map((item) => {
-          const id = item.node.getAttribute('data-node-id');
-          const x = item.startX + done.shiftX;
-          const y = item.startY + done.shiftY;
-          const baseX = coordinate(item.node, 'x');
-          const baseY = coordinate(item.node, 'y');
-          if (view.key && baseX !== null && baseY !== null) {
-            // A resized group keeps its size where it is moved to; a plain
-            // node stores exactly what it always did.
-            const size = item.node.hasAttribute('data-pjx-graph-group')
-              ? storedSize(view.key, id) : null;
-            saveOverride(view.key, id,
-              Object.assign({ x: x, y: y }, size, { base: { x: baseX, y: baseY } }));
-          }
-          return { id: id, x: x, y: y };
-        });
-        const first = moves[0];
-        root.dispatchEvent(new CustomEvent('pjx:graph:move',
-          { bubbles: true, detail: { id: first.id, x: first.x, y: first.y, moves: moves } }));
       }
 
       // A veto of either ask puts every carried element back, with nothing
@@ -1326,6 +1334,39 @@
       }, { signal: signal });
     }
 
+    // Stored and reported as a tab drop by the same distance would be. A
+    // group is never a member, so no membership is judged, and nothing
+    // selects. A group with no server position has no base to store from.
+    function moveByKey(group, dx, dy) {
+      if (!positioned(group)) return false;
+      const done = {
+        items: carried(group).map((entry) => ({
+          node: entry, startX: painted(entry, 'node-x'), startY: painted(entry, 'node-y'),
+        })),
+        shiftX: dx, shiftY: dy,
+      };
+      done.items.forEach((moved) => moveTo(moved.node, moved.startX + dx, moved.startY + dy));
+      redraw();
+      storeMoves(done);
+      return true;
+    }
+
+    // Matched on the target itself, not closest, so a key pressed in a
+    // member's control, on the handle, on a port or on a nested stage's group
+    // is left to whoever owns it. Ctrl and Meta belong to the browser and the
+    // system. A held gesture's release would undo or double the key's change,
+    // so keys wait for it. A key that is not taken is not prevented either.
+    function listenForKeys() {
+      canvas.addEventListener('keydown', (event) => {
+        if (event.defaultPrevented || event.ctrlKey || event.metaKey || gestures > 0) return;
+        if (!own(ARROWS, event.key) || !isOwnGroupBox(event.target, root)) return;
+        if (event.shiftKey) return;
+        const arrow = ARROWS[event.key];
+        const step = event.altKey ? 1 : KEY_STEP;
+        if (moveByKey(event.target, arrow.x * step, arrow.y * step)) event.preventDefault();
+      }, { signal: signal });
+    }
+
     // Capturing, so it runs before the selection listener on the canvas.
     canvas.addEventListener('click', (event) => {
       if (!swallow) return;
@@ -1347,6 +1388,7 @@
     listenForDrag();
     listenForWire();
     listenForResize();
+    listenForKeys();
     groupChanges.set(root, changeGroup);
     groupFits.set(root, fitAround);
     return {
