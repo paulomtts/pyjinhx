@@ -80,8 +80,12 @@
             };
             okBtn.addEventListener('click', () => done(true), { signal: ac.signal });
             cancelBtn.addEventListener('click', () => done(false), { signal: ac.signal });
-            // Esc / programmatic close resolves false.
-            dialog.addEventListener('close', () => done(false), { signal: ac.signal });
+            // Esc / programmatic close resolves false. The close event comes a
+            // task after close(), so the previous confirm's may arrive once the
+            // dialog is open again for this one; that one is not ours.
+            dialog.addEventListener('close', () => {
+                if (!dialog.open) done(false);
+            }, { signal: ac.signal });
             if (input) {
                 input.addEventListener('input', () => {
                     okBtn.disabled = input.value !== text;

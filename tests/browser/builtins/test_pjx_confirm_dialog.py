@@ -461,3 +461,21 @@ def test_enter_during_composition_does_not_confirm(page: Page, session: RenderSe
     page.wait_for_timeout(100)
     assert _is_open(page)
     assert page.evaluate("window.result") == "pending"
+
+
+def test_a_confirm_asked_as_the_last_one_resolves_stays_open(
+    page: Page, session: RenderSession
+):
+    """Fails when the close event of the confirm that just resolved, which
+    the browser fires a task later, also resolves the next one."""
+    _mount(page, session)
+    page.evaluate(
+        "() => { window.result = 'pending';"
+        " pjx.confirm('First?').then(() => pjx.confirm('Second?', {type: 'go'}))"
+        ".then((r) => { window.result = r; }); }"
+    )
+    page.click(CANCEL)
+    page.wait_for_timeout(100)
+    assert _is_open(page)
+    expect(page.locator(BOX)).to_be_visible()
+    assert page.evaluate("window.result") == "pending"
