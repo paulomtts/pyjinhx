@@ -107,6 +107,24 @@ def test_a_colour_with_a_semicolon_is_refused():
         _group(color="red;x")
 
 
+def test_an_empty_group_id_is_refused():
+    """Fails if ``group_id`` drops its ``min_length=1`` constraint."""
+    with pytest.raises(ValidationError, match="group_id"):
+        _group(group_id="")
+
+
+def test_a_port_without_a_label_is_empty_and_a_stray_label_is_dropped(
+    session, parse_html
+):
+    """Fails if an unlabelled port renders a label element, or if a label whose
+    key is not a declared out-port renders anywhere."""
+    html = _html(session, out_ports=("out",), port_labels={"other": "Stray"})
+    root = _root(parse_html, html)
+    (port,) = _ports(root, "out")
+    assert port.children == []
+    assert "Stray" not in html
+
+
 def test_port_keys_must_be_unique_across_outer_and_inner_ports():
     """Fails if the port-key check looks at each tuple on its own."""
     with pytest.raises(ValidationError, match="port keys must be unique"):
