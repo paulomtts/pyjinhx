@@ -27,6 +27,7 @@ from tests.browser.builtins.pjx_graph._reconcile_helpers import (
     _html,
     _layer,
     _mutate,
+    _raw,
     _record,
     _rendered,
     _replace,
@@ -231,6 +232,20 @@ def _paths(page: Page) -> dict[str, dict]:
 
 def _call(page: Page, method: str, *args):
     return page.evaluate(CALL, ["g", method, list(args)])
+
+
+def _collapse(page: Page, args: str, root: str = "document.getElementById('g')"):
+    """Call pjx.graph.groups.collapse(root, args) with JavaScript argument
+    source; {"value": ...} or {"error": message, "plain": is a plain Error}."""
+    return page.evaluate(
+        f"""() => {{
+            try {{
+                return {{value: pjx.graph.groups.collapse({root}, {args})}};
+            }} catch (error) {{
+                return {{error: error.message, plain: error.constructor === Error}};
+            }}
+        }}"""
+    )
 
 
 def _transform(page: Page) -> str:
@@ -587,4 +602,83 @@ def test_a_storage_that_throws_still_collapses(page, page_errors, session):
     assert [e["detail"] for e in _events(page, "group:collapse")] == [
         {"group": "grp", "collapsed": True}
     ]
+    assert page_errors == []
+
+
+def test_the_collapse_call_works_like_the_button(page, page_errors, session):
+    """Fails if groups.collapse is not registered; if it takes another path
+    than the button (no event, no storage write, no edge redraw); returns
+    the wrong value; fires or writes on a no-op; accepts a non-boolean, a
+    plain node or a non-string id; changes anything before it throws; or if
+    a later view write drops the stored collapse."""
+    _serve(page, _stage(session))
+    seeded = _raw(page)
+    stage = "document.getElementById('g')"
+    bad = [
+        ("'gone', true", stage),
+        ("'out', true", stage),
+        ("5, true", stage),
+        ("'grp', 1", stage),
+        ("'grp', 'true'", stage),
+        ("'grp', undefined", stage),
+        ("'grp', true", "document.body"),
+    ]
+    for args, root in bad:
+        result = _collapse(page, args, root)
+        assert result["error"].startswith("pjx.graph.groups.collapse: "), args
+        assert result["plain"], args
+    assert not _collapsed(page)
+    assert not _hidden(page, "g-m1")
+    assert _events(page, "group:collapse") == []
+    assert _raw(page) == seeded
+
+    assert _collapse(page, "'grp', true") == {"value": True}
+    assert _collapsed(page)
+    assert _expanded(page) == "false"
+    assert _hidden(page, "g-m1")
+    assert _hidden(page, "g-m2")
+    paths = _paths(page)
+    assert sorted(paths) == ["e1", "e2"]
+    assert paths["e1"]["anchored"]
+    assert [e["detail"] for e in _events(page, "group:collapse")] == [
+        {"group": "grp", "collapsed": True}
+    ]
+    assert _events(page, "group:collapse")[0]["cancelable"] is False
+    assert _record(page) == {"view": IDENTITY_VIEW, "collapsed": ["grp"]}
+    written = _raw(page)
+
+    assert _collapse(page, "'grp', true") == {"value": False}
+    assert len(_events(page, "group:collapse")) == 1
+    assert _raw(page) == written
+
+    _call(page, "zoomBy", -1)
+    record = _record(page)
+    assert record["view"] != IDENTITY_VIEW
+    assert record["collapsed"] == ["grp"]
+
+    assert _collapse(page, "'grp', false") == {"value": True}
+    assert not _collapsed(page)
+    assert _expanded(page) == "true"
+    assert not _hidden(page, "g-m1")
+    assert sorted(_paths(page)) == ["e1", "e2", "e3"]
+    assert [e["detail"] for e in _events(page, "group:collapse")] == [
+        {"group": "grp", "collapsed": True},
+        {"group": "grp", "collapsed": False},
+    ]
+    assert _record(page)["collapsed"] == []
+    assert page_errors == []
+
+
+def test_the_call_collapses_a_group_without_a_button(page, page_errors, session):
+    """Fails if groups.collapse needs the collapse button: a group rendered
+    without collapsible has none, and its box, members and edges must
+    collapse all the same."""
+    _serve(page, _stage(session, group=_group(collapsible=False)))
+    assert page.locator(BUTTON).count() == 0
+    assert _collapse(page, "'grp', true") == {"value": True}
+    assert _collapsed(page)
+    assert _hidden(page, "g-m1")
+    assert sorted(_paths(page)) == ["e1", "e2"]
+    assert len(_events(page, "group:collapse")) == 1
+    assert _record(page)["collapsed"] == ["grp"]
     assert page_errors == []

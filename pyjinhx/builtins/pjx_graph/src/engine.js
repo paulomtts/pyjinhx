@@ -25,6 +25,8 @@
   const groupChanges = new WeakMap();
   // Each stage's one path for fitting a group, kept off the instance too.
   const groupFits = new WeakMap();
+  // Each stage's one path for collapsing a group, the one its buttons take.
+  const groupCollapses = new WeakMap();
   // Room left around the nodes when a fit frames them.
   const FIT_PAD = 48;
   // A press that moves no further than this, in screen pixels, is a click.
@@ -1620,6 +1622,7 @@
     listenForCollapse();
     groupChanges.set(root, changeGroup);
     groupFits.set(root, fitAround);
+    groupCollapses.set(root, setCollapsed);
     return {
       root: root, box: box, inAnchor: inAnchor, outAnchor: outAnchor, fit: fit, zoomBy: zoomBy,
       drawEdges: drawEdges, select: select, deselect: deselect, reconcile: reconcile,
@@ -1855,6 +1858,17 @@
     return boxOfGroup(group);
   }
 
+  // Every argument is checked before anything changes, so a bad call leaves
+  // the stage, its events and its record as they were. A group without a
+  // button collapses too: the button is only one way in.
+  function collapseGroup(root, groupId, collapsed) {
+    const group = stageGroup(root, groupId, 'collapse');
+    if (typeof collapsed !== 'boolean') {
+      throw new Error('pjx.graph.groups.collapse: collapsed must be true or false');
+    }
+    return groupCollapses.get(root)(group, collapsed);
+  }
+
   function mount(root) {
     if (!(root instanceof Element) || !root.hasAttribute('data-pjx-graph')) {
       throw new Error('pjx.graph.mount: expected a [data-pjx-graph] element');
@@ -1973,5 +1987,6 @@
   graph.panel = { open: openPanel, close: closePanel, back: backPanel };
   graph.groups = {
     setMember: setMember, members: members, bounds: groupBounds, fit: fitGroup,
+    collapse: collapseGroup,
   };
 })();
