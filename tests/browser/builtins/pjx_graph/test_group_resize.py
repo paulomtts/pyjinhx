@@ -17,8 +17,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from markupsafe import Markup
 
 from pyjinhx.builtins.pjx_graph import PJXGraph
+from pyjinhx.builtins.pjx_graph_edges import PJXGraphEdges
 from pyjinhx.builtins.pjx_graph_group import PJXGraphGroup
 from pyjinhx.builtins.pjx_graph_node import PJXGraphNode
 from pyjinhx.builtins.pjx_graph_nodes import PJXGraphNodes
@@ -649,4 +651,63 @@ def test_a_hidden_member_does_not_grow_its_group(page, page_errors, session):
     hide = "<style>#g-m9 { display: none; }</style>"
     _serve(page, hide + _stage(session, nodes=nodes))
     assert _box(page, "g-grp") == [40, 80, 400, 240]
+    assert page_errors == []
+
+
+# Each of grp's own ports: its centre's distance below the group's top.
+PORT_DROPS = """() => {
+    const group = document.getElementById('g-grp');
+    const top = group.getBoundingClientRect().top;
+    return Array.from(group.querySelectorAll(':scope > [data-pjx-graph-port]')).map((port) => {
+        const r = port.getBoundingClientRect();
+        return r.top + r.height / 2 - top;
+    });
+}"""
+
+# Moves m1 up and m2 down and reconciles, then reads e1's end and the in-port's
+# centre in world pixels in the same task, before any observer can redraw.
+GROW_AND_READ = """() => {
+    document.getElementById('g-m1').setAttribute('data-y', '20');
+    document.getElementById('g-m2').setAttribute('data-y', '360');
+    pjx.graph.get(document.getElementById('g')).reconcile();
+    const origin = document.querySelector(
+        '#g > .pjx-graph__canvas > .pjx-graph__viewport').getBoundingClientRect();
+    const port = document.querySelector(
+        '#g-grp > [data-pjx-graph-port="in"]').getBoundingClientRect();
+    const d = document.querySelector('#g > .pjx-graph__canvas > .pjx-graph__viewport'
+        + ' > svg.pjx-graph__edge-plane > path.pjx-graph__edge[data-edge-id="e1"]')
+        .getAttribute('d');
+    const numbers = d.match(/-?\\d+(?:\\.\\d+)?(?:e[-+]?\\d+)?/g).map(Number);
+    return {
+        end: numbers.slice(-2),
+        port: [port.left + port.width / 2 - origin.left,
+               port.top + port.height / 2 - origin.top],
+    };
+}"""
+
+
+def test_a_grown_group_keeps_its_ports_where_they_were(page, page_errors, session):
+    """Fails if the port pin is removed (each port would move to the new half
+    height), if an unkeyed edge into the group still ends on the box's left
+    middle, or if edges are drawn before the growth in the same pass."""
+    group = _group(in_port=True, out_ports=("done",), inner_ports=("each",))
+    nodes = [*_members(), _node("src", 600, 400, out_ports=("out",))]
+    edges = Markup(
+        render(
+            PJXGraphEdges(
+                id="g-edges",
+                edges=[{"id": "e1", "from": "src", "to": "grp", "port": "out"}],
+            ),
+            session,
+        )
+    )
+    _serve(page, _stage(session, nodes=nodes, group=group, edges=edges))
+    assert page.evaluate(PORT_DROPS) == pytest.approx([120, 120, 120], abs=0.5)
+    read = page.evaluate(GROW_AND_READ)
+    grown = _union([40, 80, 400, 240], page.evaluate(MEMBERS, ["g-m1", "g-m2"]))
+    assert grown[1] == 20
+    assert grown[1] + grown[3] > 320
+    assert _box(page, "g-grp") == grown
+    assert page.evaluate(PORT_DROPS) == pytest.approx([120, 120, 120], abs=0.5)
+    assert read["end"] == pytest.approx(read["port"], abs=0.5)
     assert page_errors == []

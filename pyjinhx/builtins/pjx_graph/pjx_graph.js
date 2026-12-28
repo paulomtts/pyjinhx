@@ -578,11 +578,13 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
 
     // Where an edge meets node id, and the side it crosses there. A port key
     // with no handle falls back to the middle of the direction's own side, so
-    // an unkeyed in-end is the left middle, as it always was.
+    // an unkeyed in-end is the left middle, as it always was. A group's is its
+    // in-port, since a growth may have pinned that away from the middle.
     function edgeEnd(id, direction, port) {
       const node = findNode(id);
       if (!node) return null;
-      const handle = port === '' && direction === 'in' ? null
+      const handle = port === '' && direction === 'in'
+        ? (node.hasAttribute('data-pjx-graph-group') && handlesOf(node, 'in')[0]) || null
         : handlesOf(node, direction).find((el) => el.getAttribute('data-port') === port);
       const fallback = direction === 'in' ? 'left' : 'right';
       if (!handle) {

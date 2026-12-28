@@ -115,10 +115,12 @@
 }
 
 /* The port look repeats here because a group can render on a stage with no
-   node cards, and so without pjx_graph_node.css. */
+   node cards, and so without pjx_graph_node.css. The engine writes
+   --pjx-graph-group-port-y when the group first grows to hold its members,
+   so its ports, and the connections on them, stay where they were. */
 .pjx-graph__group > .pjx-graph__port {
   position: absolute;
-  top: 50%;
+  top: var(--pjx-graph-group-port-y, 50%);
   box-sizing: border-box;
   width: var(--pjx-graph-port-size, 10px);
   height: var(--pjx-graph-port-size, 10px);
