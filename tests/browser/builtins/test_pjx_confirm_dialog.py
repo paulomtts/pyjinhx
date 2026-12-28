@@ -1,14 +1,21 @@
-"""The confirm dialog's colours and spacing resolve from the theme, or from its light fallbacks without one."""
+"""The confirm dialog in a real browser: its colours and spacing resolve from the theme, or from its light fallbacks without one, and a confirm can ask the user to type a text before OK works."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from pyjinhx.client import read_pjx_theme_css
+import pytest
+from playwright.sync_api import expect
+
+from pyjinhx.builtins.pjx_confirm_dialog import PJXConfirmDialog
+from pyjinhx.client import read_pjx_theme_css, read_vendored_htmx
+from pyjinhx.rendering.pipeline import render
 
 if TYPE_CHECKING:
-    from playwright.sync_api import Page
+    from playwright.sync_api import Page, Route
+
+    from pyjinhx.rendering.session import RenderSession
 
 CONFIRM_CSS = (
     Path(__file__).resolve().parents[3]
@@ -91,3 +98,234 @@ def test_confirm_dialog_component_token_override_wins(page: Page):
     override = "<style>:root { --pjx-confirm-dialog-bg: rgb(1, 2, 3); }</style>"
     _open(page, head=_theme(), after=override)
     assert _style(page, "d", "backgroundColor") == "rgb(1, 2, 3)"
+
+
+# ── Typed confirmation ──
+
+URL = "http://pjx.test/"
+
+CONFIRM_JS = CONFIRM_CSS.with_suffix(".js")
+
+ASK = (
+    "(opts) => { window.result = 'pending';"
+    " pjx.confirm('Remove it?', opts).then((r) => { window.result = r; }); }"
+)
+
+OK = ".pjx-confirm-dialog__ok"
+CANCEL = ".pjx-confirm-dialog__cancel"
+BOX = ".pjx-confirm-dialog__type"
+INPUT = ".pjx-confirm-dialog__type-input"
+
+HANDWRITTEN = (
+    '<dialog class="pjx-confirm-dialog" data-pjx-dialog="confirm">'
+    '<p class="pjx-confirm-dialog__message"></p>'
+    '<button type="button" class="pjx-confirm-dialog__cancel">Cancel</button>'
+    '<button type="button" class="pjx-confirm-dialog__ok">OK</button>'
+    "</dialog>"
+)
+
+
+def _mount(
+    page: Page, session: RenderSession, body: str = "", dialog: str = "", **kw: str
+) -> list[str]:
+    """Serve htmx, the confirm script and stylesheet, ``body`` and ``dialog``
+    (a rendered PJXConfirmDialog(id="cd", **kw) by default), and return the
+    list every POST lands in."""
+    posts: list[str] = []
+    dialog = dialog or render(PJXConfirmDialog(id="cd", **kw), session)
+    html = (
+        f"<html><head><style>{CONFIRM_CSS.read_text()}</style>"
+        f"<script>{read_vendored_htmx()}</script>"
+        f"<script>{CONFIRM_JS.read_text()}</script></head>"
+        f"<body>{body}{dialog}</body></html>"
+    )
+
+    def fulfill(route: Route) -> None:
+        if route.request.method == "POST":
+            posts.append(
+                f"{route.request.url.removeprefix(URL)}?{route.request.post_data}"
+            )
+            route.fulfill(body="", content_type="text/html")
+        else:
+            route.fulfill(body=html, content_type="text/html")
+
+    page.route(URL + "**", fulfill)
+    page.goto(URL)
+    # A box that never appears should fail in seconds, not after 30.
+    page.set_default_timeout(5000)
+    return posts
+
+
+def _ask(page: Page, **opts: str) -> None:
+    """Call pjx.confirm('Remove it?', opts); window.result stays 'pending'
+    until it resolves."""
+    page.evaluate(ASK, opts)
+
+
+def _result(page: Page) -> bool:
+    """Wait for the pending pjx.confirm() and return what it resolved to."""
+    page.wait_for_function("window.result !== 'pending'")
+    return page.evaluate("window.result")
+
+
+def _is_open(page: Page) -> bool:
+    return page.evaluate("document.querySelector('dialog').open")
+
+
+@pytest.mark.parametrize("typed", ["Delete", "delete ", "delet", "deletee"])
+def test_ok_stays_disabled_until_the_text_matches_exactly(
+    page: Page, session: RenderSession, typed: str
+):
+    """Fails when OK is not gated on ``input.value === text``: a comparison
+    that trims, ignores case or accepts a prefix enables OK here."""
+    _mount(page, session)
+    _ask(page, type="delete")
+    page.fill(INPUT, typed)
+    expect(page.locator(OK)).to_be_disabled()
+    page.fill(INPUT, "delete")
+    expect(page.locator(OK)).to_be_enabled()
+
+
+def test_enter_confirms_only_when_the_text_matches(page: Page, session: RenderSession):
+    """Fails when the input has no Enter handler, or one that does not check
+    the match."""
+    _mount(page, session)
+    _ask(page, type="go")
+    page.fill(INPUT, "g")
+    page.press(INPUT, "Enter")
+    page.wait_for_timeout(100)
+    assert _is_open(page)
+    assert page.evaluate("window.result") == "pending"
+    page.fill(INPUT, "go")
+    page.press(INPUT, "Enter")
+    assert _result(page) is True
+    assert not _is_open(page)
+
+
+def test_the_box_is_cleared_on_every_open(page: Page, session: RenderSession):
+    """Fails when confirm() does not empty the input before it opens the
+    dialog: a value left in the box while it was closed then shows up."""
+    _mount(page, session)
+    _ask(page, type="go")
+    page.fill(INPUT, "go")
+    page.click(CANCEL)
+    assert _result(page) is False
+    page.evaluate(f"document.querySelector('{INPUT}').value = 'go'")
+    _ask(page, type="go")
+    expect(page.locator(INPUT)).to_have_value("")
+    expect(page.locator(OK)).to_be_disabled()
+
+
+@pytest.mark.parametrize("how", ["escape", "cancel"])
+def test_escape_and_cancel_resolve_false_while_typing(
+    page: Page, session: RenderSession, how: str
+):
+    """Fails when focus in the input keeps Escape from closing the dialog, or
+    when Cancel resolves like OK."""
+    _mount(page, session)
+    _ask(page, type="go")
+    page.fill(INPUT, "go")
+    if how == "escape":
+        page.press(INPUT, "Escape")
+    else:
+        page.click(CANCEL)
+    assert _result(page) is False
+    assert not _is_open(page)
+
+
+def test_a_confirm_without_type_shows_no_box(page: Page, session: RenderSession):
+    """Fails when the box shows on a plain confirm, when CSS overrides its
+    [hidden], or when done() leaves the box shown, filled, or OK disabled for
+    the next confirm."""
+    _mount(page, session)
+    _ask(page)
+    expect(page.locator(BOX)).to_be_hidden()
+    expect(page.locator(OK)).to_be_enabled()
+    page.click(CANCEL)
+    assert _result(page) is False
+    _ask(page, type="go")
+    expect(page.locator(BOX)).to_be_visible()
+    page.fill(INPUT, "go")
+    page.click(OK)
+    assert _result(page) is True
+    _ask(page)
+    expect(page.locator(BOX)).to_be_hidden()
+    expect(page.locator(INPUT)).to_have_value("")
+    expect(page.get_by_role("textbox")).to_have_count(0)
+    expect(page.locator(OK)).to_be_enabled()
+
+
+def test_type_label_prop_sets_the_label(page: Page, session: RenderSession):
+    """Fails when the script ignores the dialog's data-pjx-type-label."""
+    _mount(page, session, type_label="Write {text} here")
+    _ask(page, type="go")
+    expect(page.get_by_label("Write go here")).to_be_visible()
+
+
+def test_the_text_is_shown_literally_in_the_label(page: Page, session: RenderSession):
+    """Fails when the label is built with innerHTML (a <b> element appears),
+    or with String.replace given a replacement string (`$&` turns into the
+    matched `{text}`)."""
+    _mount(page, session)
+    _ask(page, type="$&<b>x</b>")
+    label = page.text_content(".pjx-confirm-dialog__type-label")
+    assert label == "Type $&<b>x</b> to confirm"
+    expect(page.locator("#cd b")).to_have_count(0)
+    page.fill(INPUT, "$&<b>x</b>")
+    expect(page.locator(OK)).to_be_enabled()
+
+
+def test_the_keyboard_never_reaches_a_disabled_ok(page: Page, session: RenderSession):
+    """Fails when OK is held back by anything but the disabled attribute: Tab
+    then stops on it. Also fails when focus on open does not go to the
+    input."""
+    _mount(page, session)
+    _ask(page, type="go")
+    page.keyboard.press("Tab")
+    expect(page.locator(CANCEL)).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.locator(OK)).not_to_be_focused()
+    page.fill(INPUT, "go")
+    page.focus(OK)
+    page.keyboard.press("Enter")
+    assert _result(page) is True
+
+
+def test_a_second_typed_confirm_uses_its_own_text(page: Page, session: RenderSession):
+    """Fails when the first confirm's listeners outlive it: Enter on the first
+    text then closes the second dialog."""
+    _mount(page, session)
+    _ask(page, type="one")
+    page.click(CANCEL)
+    assert _result(page) is False
+    _ask(page, type="two")
+    expect(page.get_by_label("Type two to confirm")).to_be_focused()
+    page.fill(INPUT, "one")
+    expect(page.locator(OK)).to_be_disabled()
+    page.press(INPUT, "Enter")
+    page.wait_for_timeout(100)
+    assert _is_open(page)
+    assert page.evaluate("window.result") == "pending"
+    page.fill(INPUT, "two")
+    page.press(INPUT, "Enter")
+    assert _result(page) is True
+
+
+def test_the_dialog_stays_named_by_its_message(page: Page, session: RenderSession):
+    """Fails when the input has no accessible name from its label, or when
+    the box takes over the dialog's name."""
+    _mount(page, session)
+    _ask(page, type="go")
+    expect(page.get_by_role("dialog", name="Remove it?")).to_be_visible()
+    expect(page.get_by_role("textbox", name="Type go to confirm")).to_be_focused()
+
+
+def test_a_dialog_without_an_id_still_labels_its_input(
+    page: Page, session: RenderSession
+):
+    """Fails when a dialog without an id does not give its input the id
+    pjx-confirm-type, or leaves it unlabelled."""
+    _mount(page, session, dialog=HANDWRITTEN)
+    _ask(page, type="go")
+    expect(page.get_by_label("Type go to confirm")).to_have_id("pjx-confirm-type")
+    expect(page.get_by_label("Type go to confirm")).to_be_focused()

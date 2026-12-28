@@ -2,8 +2,34 @@
     window.pjx = window.pjx || {};
     if (pjx.confirm) return;
 
+    // Matches the PJXConfirmDialog.type_label default; the template leaves the
+    // attribute out while the prop has that value.
+    const TYPE_LABEL = 'Type {text} to confirm';
+
     function dialogEl() {
         return document.querySelector('dialog[data-pjx-dialog="confirm"]');
+    }
+
+    // Built the first time a confirm asks for typing and reused after that, so
+    // a dialog that never asks renders exactly as before.
+    function typeBox(dialog) {
+        const found = dialog.querySelector('.pjx-confirm-dialog__type');
+        if (found) return found;
+        const box = document.createElement('div');
+        box.className = 'pjx-confirm-dialog__type';
+        box.hidden = true;
+        const label = document.createElement('label');
+        label.className = 'pjx-confirm-dialog__type-label';
+        const input = document.createElement('input');
+        input.className = 'pjx-confirm-dialog__type-input';
+        input.type = 'text';
+        input.id = (dialog.id || 'pjx-confirm') + '-type';
+        input.setAttribute('autocomplete', 'off');
+        input.setAttribute('spellcheck', 'false');
+        label.htmlFor = input.id;
+        box.append(label, input);
+        dialog.querySelector('.pjx-confirm-dialog__message').after(box);
+        return box;
     }
 
     function confirm(message, options) {
@@ -22,13 +48,32 @@
         if (opts.okLabel) okBtn.textContent = opts.okLabel;
         if (opts.cancelLabel) cancelBtn.textContent = opts.cancelLabel;
 
+        const text = opts.type == null ? '' : String(opts.type);
+        let input = null;
+        if (text) {
+            const box = typeBox(dialog);
+            const template = dialog.getAttribute('data-pjx-type-label') ?? TYPE_LABEL;
+            // A function, so `$&` and the like in the text stay literal.
+            box.querySelector('label').textContent = template.replaceAll('{text}', () => text);
+            input = box.querySelector('input');
+            input.value = '';
+            box.hidden = false;
+            okBtn.disabled = true;
+        }
+
         dialog.showModal();
+        if (input) input.focus();
 
         return new Promise((resolve) => {
             const ac = new AbortController();
             const done = (result) => {
                 okBtn.textContent = prevOk;
                 cancelBtn.textContent = prevCancel;
+                if (input) {
+                    input.value = '';
+                    input.parentElement.hidden = true;
+                    okBtn.disabled = false;
+                }
                 ac.abort();
                 if (dialog.open) dialog.close();
                 resolve(result);
@@ -37,6 +82,14 @@
             cancelBtn.addEventListener('click', () => done(false), { signal: ac.signal });
             // Esc / programmatic close resolves false.
             dialog.addEventListener('close', () => done(false), { signal: ac.signal });
+            if (input) {
+                input.addEventListener('input', () => {
+                    okBtn.disabled = input.value !== text;
+                }, { signal: ac.signal });
+                input.addEventListener('keydown', (evt) => {
+                    if (evt.key === 'Enter' && !evt.isComposing && input.value === text) done(true);
+                }, { signal: ac.signal });
+            }
         });
     }
 
