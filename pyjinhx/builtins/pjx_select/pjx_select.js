@@ -125,6 +125,24 @@
         return root.dataset.pjxSelectPortal !== undefined;
     }
 
+    /**
+     * Offset from viewport coordinates to a fixed element's containing block.
+     *
+     * Zero unless an ancestor has a transform, filter or perspective (an
+     * app's own transform on a dialog, say): that ancestor then holds the
+     * fixed element, and left/top count from its padding box instead.
+     */
+    function containingBlockOffset(el) {
+        for (let node = el.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+            const cs = getComputedStyle(node);
+            if (cs.transform !== 'none' || cs.filter !== 'none' || cs.perspective !== 'none') {
+                const rect = node.getBoundingClientRect();
+                return { x: rect.left + node.clientLeft, y: rect.top + node.clientTop };
+            }
+        }
+        return { x: 0, y: 0 };
+    }
+
     function portalRoot(root) {
         if (!isPortalled(root) || portalled.has(root)) return;
         const rect = root.getBoundingClientRect();
@@ -133,10 +151,14 @@
         // place even though it's no longer a descendant of its original,
         // possibly clipping, ancestor.
         root.style.position = 'fixed';
-        root.style.left = rect.left + 'px';
-        root.style.top = rect.top + 'px';
         root.style.width = rect.width + 'px';
-        document.body.appendChild(root);
+        // A modal dialog sits in the top layer, above all of body: a root on
+        // body would paint behind it, out of reach.
+        (root.closest('dialog:modal') || document.body).appendChild(root);
+        // Measured after the move: the new parent decides the containing block.
+        const origin = containingBlockOffset(root);
+        root.style.left = rect.left - origin.x + 'px';
+        root.style.top = rect.top - origin.y + 'px';
     }
 
     function unportalRoot(root) {

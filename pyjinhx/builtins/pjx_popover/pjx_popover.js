@@ -149,15 +149,18 @@
     }
 
     /**
-     * Reparent the panel to document.body so it escapes a clipping ancestor
-     * entirely, instead of being clamped into that ancestor's bounds.
+     * Reparent the panel to document.body, or to the open modal dialog that
+     * holds it, so it escapes a clipping ancestor entirely, instead of being
+     * clamped into that ancestor's bounds.
      */
     function portalPanel(panel, root) {
         if (!isPortalled(root) || portalled.has(root)) return;
         portalled.set(root, { panel, parent: panel.parentElement, next: panel.nextSibling });
         panelRoot.set(panel, root);
         portalledRoots.add(root);
-        document.body.appendChild(panel);
+        // A modal dialog sits in the top layer, above all of body: a panel on
+        // body would paint behind it, out of reach.
+        (root.closest('dialog:modal') || document.body).appendChild(panel);
     }
 
     function unportalPanel(root) {
@@ -173,6 +176,24 @@
             // attached to document.body forever with no way back.
             entry.panel.remove();
         }
+    }
+
+    /**
+     * Offset from viewport coordinates to a fixed element's containing block.
+     *
+     * Zero unless an ancestor has a transform, filter or perspective (an
+     * app's own transform on a dialog, say): that ancestor then holds the
+     * fixed element, and left/top count from its padding box instead.
+     */
+    function containingBlockOffset(el) {
+        for (let node = el.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+            const cs = getComputedStyle(node);
+            if (cs.transform !== 'none' || cs.filter !== 'none' || cs.perspective !== 'none') {
+                const rect = node.getBoundingClientRect();
+                return { x: rect.left + node.clientLeft, y: rect.top + node.clientTop };
+            }
+        }
+        return { x: 0, y: 0 };
     }
 
     function position(panel, root, trigger) {
@@ -195,8 +216,9 @@
             align: alignOf(root),
         });
         if (moved) {
-            panel.style.left = t.left + result.left + 'px';
-            panel.style.top = t.top + result.top + 'px';
+            const origin = containingBlockOffset(panel);
+            panel.style.left = t.left + result.left - origin.x + 'px';
+            panel.style.top = t.top + result.top - origin.y + 'px';
             return;
         }
         // Nothing further to write when the primitive lands on the static CSS
@@ -299,8 +321,17 @@
             }
         }
         if (e.key !== 'Escape') return;
-        document.querySelectorAll('[data-pjx-popover-panel]:not([hidden])').forEach((panel) => {
-            close(panel, 'escape', null);
+        const panels = document.querySelectorAll('[data-pjx-popover-panel]:not([hidden])');
+        if (!panels.length) return;
+        // The press is spent on the popovers: a dialog around them would
+        // otherwise close on it too.
+        e.preventDefault();
+        panels.forEach((panel) => {
+            // Focus in a panel that hides would be lost, so it goes back to
+            // the trigger.
+            const hadFocus = panel.contains(document.activeElement);
+            const t = triggerFor(panel);
+            if (close(panel, 'escape', null) && hadFocus && t) t.focus();
         });
     });
 

@@ -24,14 +24,16 @@
     }
 
     /**
-     * Reparent the tip to document.body so it escapes a clipping (or
-     * fixed-positioning-containing) ancestor entirely, instead of being
-     * clamped into that ancestor's bounds.
+     * Reparent the tip to document.body, or to the open modal dialog that
+     * holds it, so it escapes a clipping (or fixed-positioning-containing)
+     * ancestor entirely, instead of being clamped into that ancestor's bounds.
      */
     function portalTip(tip, root) {
         if (!isPortalled(root) || portalled.has(root)) return;
         portalled.set(root, { tip, parent: tip.parentElement, next: tip.nextSibling });
-        document.body.appendChild(tip);
+        // A modal dialog sits in the top layer, above all of body: a tip on
+        // body would paint behind it.
+        (root.closest('dialog:modal') || document.body).appendChild(tip);
     }
 
     function unportalTip(root) {
@@ -90,7 +92,7 @@
      * while no ancestor establishes a containing block for it; a transform,
      * filter or perspective anywhere above it (a drawer box left transformed
      * by its slide-in animation's forwards fill, say) silently re-bases those
-     * coordinates onto that ancestor's border box.
+     * coordinates onto that ancestor's padding box.
      */
     function containingBlockOffset(tip) {
         let node = tip.parentElement;
@@ -98,7 +100,7 @@
             const cs = getComputedStyle(node);
             if (cs.transform !== 'none' || cs.filter !== 'none' || cs.perspective !== 'none') {
                 const rect = node.getBoundingClientRect();
-                return { x: rect.left, y: rect.top };
+                return { x: rect.left + node.clientLeft, y: rect.top + node.clientTop };
             }
             node = node.parentElement;
         }
@@ -253,6 +255,13 @@
         const root = e.target.closest('.pjx-tooltip');
         if (!root) return;
         if (!root.contains(e.relatedTarget)) hide(root);
+    });
+
+    // showModal() focuses the first control, often a tooltip trigger, while
+    // a drawer box is still sliding in: the tip was placed by a trigger that
+    // had not arrived yet, so it is placed again when the slide ends.
+    document.addEventListener('animationend', (e) => {
+        if (activeTip && activeRoot && e.target.contains(activeRoot)) place(activeTip, activeRoot);
     });
 
     window.addEventListener(

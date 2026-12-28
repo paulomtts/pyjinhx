@@ -38,9 +38,10 @@ class PJXSelect(BaseComponent):
     search input above the list; shorter lists render without one. The input is
     UI-only — it hides option buttons in the browser and never posts.
 
-    ``portal=True`` reparents the whole root to ``document.body`` while open,
-    the same escape hatch ``PJXTooltip`` offers, so the panel isn't clipped by
-    an ``overflow: hidden``/``auto`` ancestor.
+    ``portal=True`` reparents the whole root to ``document.body``, or to the
+    open modal dialog that holds it, while open, the same escape hatch
+    ``PJXTooltip`` offers, so the panel isn't clipped by an
+    ``overflow: hidden``/``auto`` ancestor.
     """
 
     # Below this many options a filter adds more chrome than it saves, so the

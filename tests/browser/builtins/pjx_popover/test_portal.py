@@ -29,15 +29,18 @@ CONTROLLER = (
 # Bare data-pjx-toggle (no explicit panel id), the shape PJXPopoverTrigger
 # renders: panelForToggle() must resolve it via root -> panel, which is the
 # lookup portal breaks if the panel is simply moved without bookkeeping.
-PAGE = """
+STYLE = """
 <style>
   body { margin: 0; }
   .pjx-popover { position: relative; display: inline-block; }
   .pjx-popover__panel { position: absolute; top: calc(100% + 4px); left: 0;
                         width: 200px; height: 150px; }
   .pjx-popover__panel[hidden] { display: none !important; }
+  dialog { margin: 0; inset: 40px auto auto 40px; padding: 0; }
 </style>
-<div id="host">
+"""
+
+ROOT = """
   <div id="root" class="pjx-popover" data-pjx-popover data-pjx-popover-portal
        style="position: absolute; left: 10px; top: 10px;">
     <button data-pjx-toggle style="width: 100px; height: 30px;">t</button>
@@ -47,16 +50,50 @@ PAGE = """
       </div>
     </div>
   </div>
-</div>
+"""
+
+PAGE = f"""
+{STYLE}
+<div id="host">{ROOT}</div>
 <!-- Taller than the viewport, so the page itself can scroll. -->
 <div style="height: 1000px;"></div>
 """
 
+# A stand-in for PJXDrawer: a clipping box kept transformed by its slide-in
+# animation, inside a modal dialog that clips too. The 150px panel under the
+# trigger reaches past both.
+IN_DRAWER = f"""
+{STYLE}
+<dialog id="dialog" style="border: 0; width: 300px; height: 200px; overflow: hidden;">
+  <div id="box" style="position: absolute; left: 50px; top: 20px; width: 200px;
+       height: 100px; overflow: hidden; transform: translateX(0);">{ROOT}</div>
+</dialog>
+"""
 
-def _load(page: Page) -> None:
+# Buttons around the popover, and one inside its panel, for the keyboard.
+KEYBOARD_DIALOG = f"""
+{STYLE}
+<dialog id="dialog" style="width: 300px; height: 200px;">
+  <button id="before">before</button>
+  {ROOT.replace('<div style="height: 1000px;">p</div>', '<button id="inside">inside</button>')}
+</dialog>
+"""
+
+# An app's own transform on the dialog makes it the containing block of
+# every fixed box inside it.
+TRANSFORMED_DIALOG = f"""
+{STYLE}
+<dialog id="dialog" style="border: 5px solid; width: 300px; height: 300px;
+        transform: translate(10px, 10px);">{ROOT}</dialog>
+"""
+
+
+def _load(page: Page, markup: str = PAGE) -> None:
     page.set_viewport_size({"width": 400, "height": 400})
-    page.set_content(PAGE)
+    page.set_content(markup)
     page.add_script_tag(content=CONTROLLER.read_text())
+    if markup != PAGE:
+        page.evaluate("document.getElementById('dialog').showModal()")
 
 
 def _panel_parent_id(page: Page) -> str | None:
@@ -78,6 +115,12 @@ def _panel_rect(page: Page) -> dict[str, float]:
     return page.evaluate(
         "() => { const r = document.getElementById('panel').getBoundingClientRect();"
         " return {left: r.left, top: r.top, right: r.right}; }"
+    )
+
+
+def _trigger_rect(page: Page) -> dict[str, float]:
+    return page.evaluate(
+        "document.querySelector('[data-pjx-toggle]').getBoundingClientRect().toJSON()"
     )
 
 
@@ -218,3 +261,70 @@ def test_no_portal_leaves_the_panel_in_place(page: Page):
     )
     page.click("[data-pjx-toggle]")
     assert _panel_parent_id(page) == "root"
+
+
+def test_inside_a_modal_dialog_the_portalled_panel_opens_on_top_of_it(page: Page):
+    """Fails when the panel is portalled to document.body.
+
+    Body sits under the dialog's top layer, so the panel would paint behind
+    the dialog and its backdrop, where no click can reach it.
+    """
+    _load(page, IN_DRAWER)
+    page.click("[data-pjx-toggle]")
+    trigger = _trigger_rect(page)
+    assert _panel_rect(page) == {
+        "left": trigger["left"],
+        "top": trigger["bottom"] + 4,
+        "right": trigger["left"] + 200,
+    }
+    # Below the box (bottom 160) and the dialog (bottom 240), inside the panel.
+    assert page.evaluate(
+        "document.getElementById('panel').contains(document.elementFromPoint(150, 245))"
+    )
+    page.click("#panel-inner", position={"x": 50, "y": 140})
+    _wait_two_frames(page)
+    assert page.evaluate("document.getElementById('panel').hidden") is False
+
+
+def test_inside_a_transformed_dialog_the_portalled_panel_stays_under_its_trigger(
+    page: Page,
+):
+    """Fails when position() ignores the dialog's transform, or the panel goes to body.
+
+    A transformed dialog re-bases the fixed panel's left/top onto its own
+    padding box, so uncorrected viewport coordinates land the panel off to
+    the side by the dialog's offset.
+    """
+    _load(page, TRANSFORMED_DIALOG)
+    page.click("[data-pjx-toggle]")
+    trigger = _trigger_rect(page)
+    assert _panel_rect(page) == {
+        "left": trigger["left"],
+        "top": trigger["bottom"] + 4,
+        "right": trigger["left"] + 200,
+    }
+    assert page.evaluate(
+        "document.getElementById('panel').contains(document.elementFromPoint(150, 200))"
+    )
+
+
+def test_escape_inside_a_portalled_panel_closes_only_the_popover(page: Page):
+    """Fails when Escape is left to reach the dialog, or focus is not handed back.
+
+    The dialog closes on an Escape nobody claimed, so the press that closes
+    the popover must stop there; and focus inside the panel would be lost
+    when the panel hides, so it goes back to the trigger.
+    """
+    _load(page, KEYBOARD_DIALOG)
+    page.focus("[data-pjx-toggle]")
+    page.keyboard.press("Enter")
+    page.focus("#inside")
+    page.keyboard.press("Escape")
+    assert page.evaluate("document.getElementById('panel').hidden") is True
+    assert page.evaluate("document.getElementById('dialog').open") is True
+    assert page.evaluate(
+        "document.activeElement === document.querySelector('[data-pjx-toggle]')"
+    )
+    # With nothing left to close, Escape is the dialog's again.
+    page.keyboard.press("Escape")
+    assert page.evaluate("document.getElementById('dialog').open") is False
