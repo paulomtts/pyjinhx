@@ -1144,8 +1144,6 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     function storeMoves(done) {
       const moves = done.items.map((item) => {
         const id = item.node.getAttribute('data-node-id');
-        const x = item.startX + done.shiftX;
-        const y = item.startY + done.shiftY;
         const baseX = coordinate(item.node, 'x');
         const baseY = coordinate(item.node, 'y');
         if (view.key && baseX !== null && baseY !== null) {
@@ -1154,9 +1152,9 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
           const size = item.node.hasAttribute('data-pjx-graph-group')
             ? storedSize(view.key, id) : null;
           saveOverride(view.key, id,
-            Object.assign({ x: x, y: y }, size, { base: { x: baseX, y: baseY } }));
+            Object.assign({ x: item.x, y: item.y }, size, { base: { x: baseX, y: baseY } }));
         }
-        return { id: id, x: x, y: y };
+        return { id: id, x: item.x, y: item.y };
       });
       const first = moves[0];
       root.dispatchEvent(new CustomEvent('pjx:graph:move',
@@ -1178,12 +1176,20 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         if (!press.dragging && Math.hypot(dx, dy) <= DRAG_SLOP) return;
         press.dragging = true;
         const k = d3.zoomTransform(canvas).k;
-        // Rounded once, so every carried element moves by the same whole
-        // pixels and the live position is the one the drop reports.
-        press.shiftX = Math.round(dx / k);
-        press.shiftY = Math.round(dy / k);
-        press.items.forEach((item) => moveTo(item.node,
-          item.startX + press.shiftX, item.startY + press.shiftY));
+        // The pressed element lands on whole pixels, as a node always did,
+        // and the others it carries move by the same distance, so members
+        // keep their place in the group. The live position is the one the
+        // drop reports.
+        const lead = press.items[0];
+        const x = Math.round(lead.startX + dx / k);
+        const y = Math.round(lead.startY + dy / k);
+        press.items.forEach((item) => {
+          // The lead takes x and y as they are: adding the distance back to
+          // its start can miss them by a rounding error.
+          item.x = item === lead ? x : item.startX + (x - lead.startX);
+          item.y = item === lead ? y : item.startY + (y - lead.startY);
+          moveTo(item.node, item.x, item.y);
+        });
         // Silent: rendered follows a reconcile, not every pointer move.
         redraw();
         // The judgement a release makes, so the hint and the drop never
@@ -1303,7 +1309,7 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
             startY: parseFloat(el.style.getPropertyValue('--pjx-graph-node-y')),
           })),
           pointerId: event.pointerId, dragging: false,
-          clientX: event.clientX, clientY: event.clientY, shiftX: 0, shiftY: 0,
+          clientX: event.clientX, clientY: event.clientY,
         };
         // On window, so the drag goes on outside the canvas, and in the
         // capture phase, so an app's stopPropagation() inside a node cannot
@@ -1599,11 +1605,10 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       if (!positioned(group)) return false;
       const done = {
         items: carried(group).map((entry) => ({
-          node: entry, startX: painted(entry, 'node-x'), startY: painted(entry, 'node-y'),
+          node: entry, x: painted(entry, 'node-x') + dx, y: painted(entry, 'node-y') + dy,
         })),
-        shiftX: dx, shiftY: dy,
       };
-      done.items.forEach((moved) => moveTo(moved.node, moved.startX + dx, moved.startY + dy));
+      done.items.forEach((moved) => moveTo(moved.node, moved.x, moved.y));
       redraw();
       storeMoves(done);
       return true;

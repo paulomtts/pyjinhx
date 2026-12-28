@@ -15,6 +15,8 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pytest
+
 from pyjinhx.builtins.pjx_graph import PJXGraph
 from pyjinhx.builtins.pjx_graph_group import PJXGraphGroup
 from pyjinhx.builtins.pjx_graph_node import PJXGraphNode
@@ -323,6 +325,29 @@ def test_a_zoomed_stage_rounds_the_shift_once_not_each_position(
     # The shift is round(61 / 2), round(41 / 2) = (31, 21) for every element.
     assert _events(page, "move") == [_move([("grp", 71, 101), ("m1", 111.5, 141.5)])]
     assert _position(page, "g-m1") == ["111.5px", "141.5px"]
+    assert page_errors == []
+
+
+def test_a_group_at_a_fractional_position_drops_on_whole_pixels(
+    page, page_errors, session
+):
+    """Fails if the group keeps the fraction of its data-x/y after a drop, or
+    if its members stop moving by the same distance as the group."""
+    group = PJXGraphGroup(
+        id="g-grp", group_id="grp", x=40.4, y=80.6, width=400, height=240, title="G"
+    )
+    _serve(page, _stage(session, group=group))
+    _drag(page, _center(page, TAB), dx=38, dy=23)
+    # The group lands on round(78.4), round(103.6); the members move by that
+    # same (37.6, 23.4).
+    (event,) = _events(page, "move")
+    moves = event["detail"]["moves"]
+    assert [(m["id"], m["x"], m["y"]) for m in moves] == [
+        ("grp", 78, 104),
+        ("m1", pytest.approx(117.6), pytest.approx(143.4)),
+        ("m2", pytest.approx(237.6), pytest.approx(223.4)),
+    ]
+    assert _position(page, "g-grp") == ["78px", "104px"]
     assert page_errors == []
 
 
