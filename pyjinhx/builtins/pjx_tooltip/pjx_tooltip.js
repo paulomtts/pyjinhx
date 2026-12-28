@@ -105,7 +105,10 @@
      */
     function containingBlockOffset(el) {
         const probe = document.createElement('div');
-        probe.style.cssText = 'position: fixed; left: 0; top: 0; width: 0; height: 0;';
+        // Important, so no app style on an empty div can move or hide it.
+        probe.style.cssText = 'position: fixed !important; inset: 0 auto auto 0 !important;'
+            + ' margin: 0 !important; display: block !important; transform: none !important;'
+            + ' translate: none !important;';
         el.after(probe);
         const rect = probe.getBoundingClientRect();
         probe.remove();

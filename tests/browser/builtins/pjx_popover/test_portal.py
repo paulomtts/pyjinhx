@@ -328,6 +328,32 @@ def test_inside_a_dialog_moved_by_translate_the_panel_stays_under_its_trigger(
     }
 
 
+@pytest.mark.parametrize(
+    "app_css",
+    [
+        "dialog div:empty { margin-top: 30px; }",
+        "dialog div:empty { display: none; }",
+    ],
+)
+def test_app_css_on_empty_divs_does_not_move_the_panel(page: Page, app_css: str):
+    """Fails when the empty probe that finds the containing block takes the
+    app's styles: a margin moves it, display: none gives it no box."""
+    _load(
+        page,
+        f"<style>{app_css}</style>"
+        + TRANSFORMED_DIALOG.replace(
+            "transform: translate(10px, 10px)", "translate: 10px 10px"
+        ),
+    )
+    page.click("[data-pjx-toggle]")
+    trigger = _trigger_rect(page)
+    assert _panel_rect(page) == {
+        "left": trigger["left"],
+        "top": trigger["bottom"] + 4,
+        "right": trigger["left"] + 200,
+    }
+
+
 def test_escape_inside_a_portalled_panel_closes_only_the_popover(page: Page):
     """Fails when Escape is left to reach the dialog, or focus is not handed back.
 

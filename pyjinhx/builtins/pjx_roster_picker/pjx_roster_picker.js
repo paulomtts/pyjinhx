@@ -250,7 +250,10 @@
     // such as an app's own on a dialog). A probe beside the mount shows it.
     function fixedFrame(mount) {
         const probe = document.createElement('div');
-        probe.style.cssText = 'position: fixed; left: 0; top: 0; bottom: 0; width: 0;';
+        // Important, so no app style on an empty div can move or hide it.
+        probe.style.cssText = 'position: fixed !important; inset: 0 auto 0 0 !important;'
+            + ' margin: 0 !important; display: block !important; width: 0 !important;'
+            + ' transform: none !important; translate: none !important;';
         mount.after(probe);
         const rect = probe.getBoundingClientRect();
         probe.remove();
