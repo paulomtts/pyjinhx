@@ -223,3 +223,13 @@ def test_rendering_registers_the_stylesheet(session):
     session.on_rendered.append(accumulate_assets)
     _html(session)
     assert css in session.css_assets
+
+
+def test_the_group_renders_its_minimum_size(session, parse_html):
+    """Fails if data-min-w or data-min-h is missing, or if a whole number
+    prints with a trailing ``.0``."""
+    root = _root(parse_html, _html(session))
+    assert root.attrs["data-min-w"] == "160"
+    assert root.attrs["data-min-h"] == "96"
+    root = _root(parse_html, _html(session, min_width=200.5, width=300))
+    assert root.attrs["data-min-w"] == "200.5"
