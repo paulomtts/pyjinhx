@@ -13,6 +13,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pytest
+
 if TYPE_CHECKING:
     from playwright.sync_api import Page
 
@@ -46,6 +48,8 @@ PAGE = """
     </div>
   </div>
 </div>
+<!-- Taller than the viewport, so the page itself can scroll. -->
+<div style="height: 1000px;"></div>
 """
 
 
@@ -59,6 +63,21 @@ def _panel_parent_id(page: Page) -> str | None:
     return page.evaluate(
         "document.getElementById('panel').parentElement"
         " && document.getElementById('panel').parentElement.id"
+    )
+
+
+def _wait_two_frames(page: Page) -> None:
+    # A scroll event fires on the frame after the scroll, so two frames are
+    # enough for any scroll-close to have run.
+    page.evaluate(
+        "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+    )
+
+
+def _panel_rect(page: Page) -> dict[str, float]:
+    return page.evaluate(
+        "() => { const r = document.getElementById('panel').getBoundingClientRect();"
+        " return {left: r.left, top: r.top, right: r.right}; }"
     )
 
 
@@ -100,13 +119,53 @@ def test_outside_click_closes_and_restores_a_portalled_popover(page: Page):
 
 
 def test_click_inside_the_portalled_panel_does_not_close_it(page: Page):
+    """Fails when the outside-click check misses the panel, or the panel is off screen.
+
+    Off screen, the click scrolls the panel into view first, and that scroll
+    closes it a frame later.
+    """
     # Once portalled the panel is no longer a DOM descendant of root, so the
     # naive `rootOf(panel).contains(click target)` outside-check would see
     # this click as outside and close the popover on itself.
     _load(page)
     page.click("[data-pjx-toggle]")
     page.click("#panel-inner")
+    _wait_two_frames(page)
     assert page.evaluate("document.getElementById('panel').hidden") is False
+
+
+def test_the_portalled_panel_opens_right_under_its_trigger(page: Page):
+    """Fails when position() leaves a portalled panel on its CSS offsets.
+
+    On body, `top: calc(100% + 4px); left: 0` resolves against the page, not
+    the trigger, so the panel lands at the page's bottom-left corner.
+    """
+    _load(page)
+    page.click("[data-pjx-toggle]")
+    # Trigger at 10..110 x 10..40; the panel hangs 4px below its left edge.
+    assert _panel_rect(page) == {"left": 10, "top": 44, "right": 210}
+
+
+@pytest.mark.parametrize(
+    "align_class", ["pjx-popover--align-end", "pjx-dropdown--align-end"]
+)
+def test_a_portalled_end_aligned_panel_lines_up_with_the_trigger_end(
+    page: Page, align_class: str
+):
+    """Fails when alignOf() misses the class, or position() ignores the alignment.
+
+    The `--align-end` CSS rule no longer reaches a panel on body, so the
+    controller has to right-align it itself, for PJXDropdown's class too.
+    """
+    _load(page)
+    page.evaluate(
+        "c => { const root = document.getElementById('root');"
+        " root.classList.add(c); root.style.left = '150px'; }",
+        align_class,
+    )
+    page.click("[data-pjx-toggle]")
+    # Trigger at 150..250; a 200px panel ending there starts at 50.
+    assert _panel_rect(page) == {"left": 50, "top": 44, "right": 250}
 
 
 def test_escape_closes_and_restores_a_portalled_popover(page: Page):

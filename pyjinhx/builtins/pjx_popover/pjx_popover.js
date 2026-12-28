@@ -138,8 +138,10 @@
         return idOrEl;
     }
 
+    // PJXDropdown runs on this controller with its own class name.
     function alignOf(root) {
-        return root.classList.contains('pjx-popover--align-end') ? 'end' : 'start';
+        const end = root.matches('.pjx-popover--align-end, .pjx-dropdown--align-end');
+        return end ? 'end' : 'start';
     }
 
     function isPortalled(root) {
@@ -174,6 +176,16 @@
     }
 
     function position(panel, root, trigger) {
+        // A prior open may have left inline left/top/right on this panel (it
+        // was adjusted then). Drop the whole style attribute so a since-fixed
+        // layout falls back to the CSS default instead of keeping stale
+        // coordinates around.
+        panel.removeAttribute('style');
+        // Away from its trigger the CSS offsets no longer place the panel, so
+        // it is fixed at the trigger's viewport position instead. Set before
+        // measuring: a fixed box can size differently from an absolute one.
+        const moved = portalled.has(root);
+        if (moved) panel.style.position = 'fixed';
         const t = trigger.getBoundingClientRect();
         const p = panel.getBoundingClientRect();
         const result = pjx.popoverPosition({
@@ -182,11 +194,11 @@
             viewport: { width: window.innerWidth, height: window.innerHeight },
             align: alignOf(root),
         });
-        // A prior open may have left inline left/top/right on this panel (it
-        // was adjusted then). Drop the whole style attribute so a since-fixed
-        // layout falls back to the CSS default instead of keeping stale
-        // coordinates around.
-        panel.removeAttribute('style');
+        if (moved) {
+            panel.style.left = t.left + result.left + 'px';
+            panel.style.top = t.top + result.top + 'px';
+            return;
+        }
         // Nothing further to write when the primitive lands on the static CSS
         // default — an untouched panel keeps the stylesheet in charge, and its
         // rendered markup stays byte-identical to a popover that never needed
