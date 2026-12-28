@@ -146,6 +146,17 @@ def test_ok_sends_nothing_when_the_request_changed(
         pytest.param("", _with("hx-request='{\"timeout\": 1}'"), id="hx-request"),
         pytest.param("", _with('hx-ext="json-enc"'), id="hx-ext"),
         pytest.param(
+            "",
+            _with('hx-on:htmx:config-request="event.detail.parameters.x = 1"'),
+            id="hx-on",
+        ),
+        pytest.param(
+            f"<div>{_button()}</div>",
+            '<div data-hx-on--config-request="event.detail.parameters.x = 1">'
+            f"{_button()}</div>",
+            id="data-hx-on-on-an-ancestor",
+        ),
+        pytest.param(
             "", _button().replace("Sure?", "Delete everything?"), id="question"
         ),
         pytest.param("", _with("disabled"), id="disabled"),
@@ -166,9 +177,9 @@ def test_ok_sends_nothing_when_the_replacement_differs_in_how_it_sends(
     page: Page, session: RenderSession, initial: str, button: str
 ):
     """Fails when the comparison only covers id, verb, URL, values, vals,
-    target and swap: a replacement that would send other headers, other
-    parameters or another encoding, asks another question, or may not send
-    at all is then sent from anyway."""
+    target and swap, or leaves out hx-on handlers: a replacement that would
+    send other headers, other parameters or another encoding, asks another
+    question, or may not send at all is then sent from anyway."""
     posts = _serve(page, session, initial)
     _confirm_after_swap(page, button)
     assert posts == []

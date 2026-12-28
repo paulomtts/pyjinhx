@@ -50,7 +50,8 @@
     const MERGED = ['hx-vals', 'hx-vars', 'hx-headers', 'hx-ext'];
 
     // What `elt` would send for `verb`: its id, URL, form values (hx-include
-    // too) and the attributes above, as one string.
+    // too), the attributes above and every hx-on handler up the tree, as one
+    // string.
     function requestOf(elt, verb) {
         const attr = (el, name) => el.getAttribute(name) ?? el.getAttribute('data-' + name);
         const nearest = (name) => {
@@ -58,7 +59,12 @@
             return holder && attr(holder, name);
         };
         const merged = [];
-        for (let el = elt; el; el = el.parentElement) merged.push(MERGED.map((name) => attr(el, name)));
+        for (let el = elt; el; el = el.parentElement) {
+            // hx-on handlers can change the request too (htmx:config-request).
+            const handlers = Array.from(el.attributes, (a) => [a.name, a.value])
+                .filter(([name]) => /^(data-)?hx-on/.test(name));
+            merged.push(MERGED.map((name) => attr(el, name)), handlers);
+        }
         const values = Array.from(htmx.values(elt, verb), ([name, value]) => [name, value instanceof File ? value.name : value]);
         return JSON.stringify([
             elt.id, elt.tagName, verb,
