@@ -179,21 +179,18 @@
     }
 
     /**
-     * Offset from viewport coordinates to a fixed element's containing block.
-     *
-     * Zero unless an ancestor has a transform, filter or perspective (an
-     * app's own transform on a dialog, say): that ancestor then holds the
-     * fixed element, and left/top count from its padding box instead.
+     * Offset from viewport coordinates to a fixed element's containing block:
+     * the viewport, or an ancestor that holds fixed boxes (a transform,
+     * translate, filter, contain, will-change and more, such as an app's own
+     * on a dialog). A probe beside the element shows where that block starts.
      */
     function containingBlockOffset(el) {
-        for (let node = el.parentElement; node && node !== document.documentElement; node = node.parentElement) {
-            const cs = getComputedStyle(node);
-            if (cs.transform !== 'none' || cs.filter !== 'none' || cs.perspective !== 'none') {
-                const rect = node.getBoundingClientRect();
-                return { x: rect.left + node.clientLeft, y: rect.top + node.clientTop };
-            }
-        }
-        return { x: 0, y: 0 };
+        const probe = document.createElement('div');
+        probe.style.cssText = 'position: fixed; left: 0; top: 0; width: 0; height: 0;';
+        el.after(probe);
+        const rect = probe.getBoundingClientRect();
+        probe.remove();
+        return { x: rect.left, y: rect.top };
     }
 
     function position(panel, root, trigger) {

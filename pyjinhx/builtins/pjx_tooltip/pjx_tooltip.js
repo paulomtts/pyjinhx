@@ -98,24 +98,18 @@
     }
 
     /**
-     * Offset from viewport coordinates to the tip's own containing block.
-     * A position: fixed element resolves left/top against the viewport only
-     * while no ancestor establishes a containing block for it; a transform,
-     * filter or perspective anywhere above it (a drawer box left transformed
-     * by its slide-in animation's forwards fill, say) silently re-bases those
-     * coordinates onto that ancestor's padding box.
+     * Offset from viewport coordinates to a fixed element's containing block:
+     * the viewport, or an ancestor that holds fixed boxes (a transform,
+     * translate, filter, contain, will-change and more, such as an app's own
+     * on a dialog). A probe beside the element shows where that block starts.
      */
-    function containingBlockOffset(tip) {
-        let node = tip.parentElement;
-        while (node && node !== document.documentElement) {
-            const cs = getComputedStyle(node);
-            if (cs.transform !== 'none' || cs.filter !== 'none' || cs.perspective !== 'none') {
-                const rect = node.getBoundingClientRect();
-                return { x: rect.left + node.clientLeft, y: rect.top + node.clientTop };
-            }
-            node = node.parentElement;
-        }
-        return { x: 0, y: 0 };
+    function containingBlockOffset(el) {
+        const probe = document.createElement('div');
+        probe.style.cssText = 'position: fixed; left: 0; top: 0; width: 0; height: 0;';
+        el.after(probe);
+        const rect = probe.getBoundingClientRect();
+        probe.remove();
+        return { x: rect.left, y: rect.top };
     }
 
     function place(tip, root) {

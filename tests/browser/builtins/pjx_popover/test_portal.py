@@ -308,6 +308,26 @@ def test_inside_a_transformed_dialog_the_portalled_panel_stays_under_its_trigger
     )
 
 
+def test_inside_a_dialog_moved_by_translate_the_panel_stays_under_its_trigger(
+    page: Page,
+):
+    """Fails when the containing block is found by looking for ``transform``,
+    ``filter`` and ``perspective`` only: ``translate`` holds fixed boxes too."""
+    _load(
+        page,
+        TRANSFORMED_DIALOG.replace(
+            "transform: translate(10px, 10px)", "translate: 10px 10px"
+        ),
+    )
+    page.click("[data-pjx-toggle]")
+    trigger = _trigger_rect(page)
+    assert _panel_rect(page) == {
+        "left": trigger["left"],
+        "top": trigger["bottom"] + 4,
+        "right": trigger["left"] + 200,
+    }
+
+
 def test_escape_inside_a_portalled_panel_closes_only_the_popover(page: Page):
     """Fails when Escape is left to reach the dialog, or focus is not handed back.
 

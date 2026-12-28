@@ -151,19 +151,16 @@
     }
 
     // Where a fixed mount's left, top and bottom count from, in viewport px:
-    // the viewport itself, unless an ancestor with a transform, filter or
-    // perspective (an app's own transform on a dialog, say) holds the mount
-    // instead, and then that ancestor's padding box.
+    // its containing block, the viewport or an ancestor that holds fixed
+    // boxes (a transform, translate, filter, contain, will-change and more,
+    // such as an app's own on a dialog). A probe beside the mount shows it.
     function fixedFrame(mount) {
-        for (let el = mount.parentElement; el && el !== document.documentElement; el = el.parentElement) {
-            const style = getComputedStyle(el);
-            if (style.transform !== 'none' || style.filter !== 'none' || style.perspective !== 'none') {
-                const rect = el.getBoundingClientRect();
-                const top = rect.top + el.clientTop;
-                return { left: rect.left + el.clientLeft, top: top, bottom: top + el.clientHeight };
-            }
-        }
-        return { left: 0, top: 0, bottom: window.innerHeight };
+        const probe = document.createElement('div');
+        probe.style.cssText = 'position: fixed; left: 0; top: 0; bottom: 0; width: 0;';
+        mount.after(probe);
+        const rect = probe.getBoundingClientRect();
+        probe.remove();
+        return { left: rect.left, top: rect.top, bottom: rect.bottom };
     }
 
     // Fixed away from home, the list no longer follows its box, so it is put
