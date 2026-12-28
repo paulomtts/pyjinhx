@@ -8,6 +8,7 @@
   --pjx-graph-edge-stroke: var(--pjx-color-border, #e4e4e7);
   --pjx-graph-edge-width: 1.5px;
   --pjx-graph-edge-dash: none;
+  --pjx-graph-edge-anchored-dash: 6 4;
   --pjx-graph-edge-hit-width: 14px;
   --pjx-graph-edge-label-color: var(--pjx-color-text-muted, #52525b);
   --pjx-graph-edge-label-size: var(--pjx-font-size-xs, 0.75rem);
@@ -60,6 +61,12 @@
 /* After the base rule: equal specificity, so source order lets it win. */
 .pjx-graph__edge--selected {
   stroke: var(--pjx-graph-selected);
+}
+
+/* An edge drawn to a collapsed group's border instead of the member it
+   joins. An attribute, since .pjx-graph__edge--<state> is the app's. */
+.pjx-graph__edge[data-pjx-graph-anchored] {
+  stroke-dasharray: var(--pjx-graph-edge-anchored-dash);
 }
 
 /* Unfilled, or the wide path would paint as a wedge; it takes presses even

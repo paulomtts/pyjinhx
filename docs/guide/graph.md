@@ -257,6 +257,52 @@ Opening the panel is the app's job; see [Events and JavaScript API](#events-and-
 - Zoom always stays within `scale_min..scale_max`. A fresh stage frames its nodes once it is laid
   out, unless it restores a stored view.
 
+### Collapsing a group
+
+`PJXGraphGroup(collapsible=True)` (default `False`) puts a button on the group's tab. The button
+carries `aria-expanded`: `"true"` while the group is expanded, `"false"` while it is collapsed.
+Pressing it toggles the group.
+
+A collapsed group:
+
+- shows at about the size of a node, with stacked edges behind it, where it was; other nodes do
+  not move;
+- carries `data-pjx-graph-group-collapsed`, so CSS can style the state;
+- hides its members (`hidden`);
+- draws each connection that touched a hidden member to the group's border instead, dashed;
+- does not draw the connections between two of its members;
+- ignores the resize keys (Shift plus an arrow); the plain arrows still move it.
+
+Expanding puts everything back. A member the app hid itself stays hidden when the group expands.
+
+Each real change fires `pjx:graph:group:collapse` on the stage root, with
+`detail {group, collapsed}` (the group id and the new state). It is not cancelable. Asking for
+the state the group is already in fires nothing.
+
+From JavaScript:
+
+```js
+pjx.graph.groups.collapse(root, groupId, collapsed)
+```
+
+collapses (`collapsed === true`) or expands (`false`) group `groupId` of stage `root`, the same
+way the button does: same look, same single event, same storage write. It returns `true` when
+the group's state changed and `false` when it already was in that state (then nothing is fired
+or stored). It also works on a group rendered without `collapsible`, which has no button. It
+throws an `Error` whose message starts with `pjx.graph.groups.collapse: ` when `root` is not a
+mounted `[data-pjx-graph]` stage, when `groupId` names none of this stage's groups (a plain
+node's id, a nested stage's group or a non-string included), or when `collapsed` is not a
+boolean (`1`, `"true"` and `undefined` all throw). Every argument is checked first, so a call
+that throws changes, fires and stores nothing.
+
+With a `storage_key`, the ids of the collapsed groups are kept per viewer in the same
+`pjx-graph:<storage_key>` localStorage record as the view, under `collapsed` (a list of group
+ids; expanding removes the id). On load the stage shows those groups collapsed before it draws
+its edges and sets `data-pjx-graph-ready`, and fires no event for them. An id that names no
+group of the stage is kept, and a group with that id that appears later shows collapsed. A
+missing or broken field means nothing is collapsed. With an empty `storage_key`, nothing is
+stored, and the state lasts until the page goes away.
+
 ## Events and JavaScript API
 
 ### Event list

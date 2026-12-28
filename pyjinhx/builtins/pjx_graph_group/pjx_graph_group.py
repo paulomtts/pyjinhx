@@ -10,7 +10,8 @@ class PJXGraphGroup(BaseComponent):
     port handles are the DOM the graph engine reads. ``out_ports`` sit on the
     outer right edge; ``inner_ports`` are drawn inside the box on the left.
     ``summary``, ``icon`` and ``body`` are raw HTML; every other text is
-    escaped. ``collapsible`` is declared but changes nothing yet.
+    escaped. ``collapsible`` adds a button to the tab that collapses the box
+    to the size of a node and hides its members.
     """
 
     group_id: AttrValue = Field(min_length=1)
