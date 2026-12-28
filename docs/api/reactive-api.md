@@ -71,7 +71,7 @@ one, and, inside markup a slot already holds as a string, every `pjx-<n>` (or
 `aria-describedby`, `aria-owns`, `aria-activedescendant`, and `#pjx-<n>` in
 `hx-target`, `hx-include`, `hx-indicator` and `hx-disabled-elt` (also
 `data-hx-*`). In slot markup this cannot tell a minted id from one you wrote as
-`pjx-<n>` by hand, so such an id does not count either. An id you set on a
+`pjx-<n>` by hand, so such an id does not count either, and neither does slot text that merely looks like such an attribute (`<p>set id="pjx-1"</p>`). An id you set on a
 component counts, and so does any other text or attribute: `value="pjx-1"` and
 `value="pjx-2"` hash differently.
 

@@ -14,8 +14,10 @@
 - `ReactiveComponent.state_hash()` ignores the auto ids (`pjx-<n>`) of nested components,
   and those in the id attributes (`id`, `for`, `aria-controls`, `hx-target`, …) of
   rendered markup in slots, so most unchanged regions are no longer swapped on every
-  fan-out. A few auto ids still count (inside plain pydantic models, for example); they
-  cost an extra swap, never a missed one.
+  fan-out. A few auto ids still count (inside plain pydantic models, for example) and
+  cost an extra swap. Slot markup that differs only by `pjx-<n>` in those attributes
+  hashes the same, and so does text in slot markup that only looks like one
+  (`id="pjx-1"`), so a change of that kind is not swapped.
 - `PJXLazyLoad` swaps only itself: an ancestor's `hx-target` no longer makes it replace the
   whole container.
 - `PJXSelect`'s search box has an accessible name.
@@ -25,14 +27,16 @@
   the pointer can move onto the tip without it disappearing (WCAG 1.4.13).
 - `PJXConfirmDialog`: a swap that replaced the button while the dialog was open no longer
   drops the confirmed request without a word. The element with the same id sends it when
-  it would send the same request (verb, URL, values, question, and the `hx-*` attributes
-  that change what is sent or where the answer goes) and is not disabled.
+  it would send the same request (verb, URL, values, question, the `hx-*` attributes and
+  `hx-on*` handlers that change what is sent or where the answer goes) and is not
+  disabled. A request made with `htmx.ajax()` options of its own is not sent again.
 
 ### Added
 - `PJXSelect(filter_placeholder="Search…")`: the search box's placeholder and accessible
   name.
 - `pjx:confirm:stale`: fired when a confirmed request is not sent, because its element is
-  gone and no enabled element with the same id would send the same request.
+  gone and no enabled element with the same id would send the same request, or the
+  request carried `htmx.ajax()` options of its own.
 
 ### Changed
 - Inside an open modal dialog, a portalled panel, select, list or tooltip is moved into
