@@ -307,3 +307,20 @@ def test_an_unkeyed_stage_moves_the_group_and_stores_nothing(
     assert _position(page, "g-m1") == [f"{m1['x']}px", f"{m1['y']}px"]
     assert _record(page) == {"view": IDENTITY_VIEW}
     assert page_errors == []
+
+
+def test_a_zoomed_stage_rounds_the_shift_once_not_each_position(
+    page, page_errors, session
+):
+    """Fails if each element's position is rounded on its own instead of the
+    shift being rounded once: a member at a fractional start would land on a
+    whole pixel and drift from its group."""
+    nodes = [_node("m1", 80.5, 120.5, group="grp")]
+    _serve(
+        page, _stage(session, nodes=nodes), record={"view": {"x": 0, "y": 0, "k": 2}}
+    )
+    _drag(page, _center(page, TAB), dx=61, dy=41)
+    # The shift is round(61 / 2), round(41 / 2) = (31, 21) for every element.
+    assert _events(page, "move") == [_move([("grp", 71, 101), ("m1", 111.5, 141.5)])]
+    assert _position(page, "g-m1") == ["111.5px", "141.5px"]
+    assert page_errors == []
