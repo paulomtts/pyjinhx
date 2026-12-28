@@ -323,16 +323,21 @@
         if (e.key !== 'Escape') return;
         const panels = document.querySelectorAll('[data-pjx-popover-panel]:not([hidden])');
         if (!panels.length) return;
-        // The press is spent on the popovers: a dialog around them would
-        // otherwise close on it too.
-        e.preventDefault();
+        const dialog = e.target.closest ? e.target.closest('dialog') : null;
+        let spent = false;
         panels.forEach((panel) => {
             // Focus in a panel that hides would be lost, so it goes back to
             // the trigger.
             const hadFocus = panel.contains(document.activeElement);
             const t = triggerFor(panel);
-            if (close(panel, 'escape', null) && hadFocus && t) t.focus();
+            if (!close(panel, 'escape', null)) return;
+            if (hadFocus && t) t.focus();
+            if (rootOf(panel).closest('dialog') === dialog) spent = true;
         });
+        // A press that closed a panel in the dialog it came from is spent on
+        // it: that dialog would otherwise close on it too. A panel left open
+        // behind a dialog does not keep that dialog open.
+        if (spent) e.preventDefault();
     });
 
     window.addEventListener(
