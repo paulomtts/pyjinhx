@@ -310,3 +310,53 @@ def test_arrow_keys_do_nothing_while_a_pointer_drag_is_held(page, page_errors, s
     assert _box(page, "g-m2")[:2] == [200, 200]
     assert _keys(page)[-1] == {"key": "ArrowRight", "prevented": False}
     assert page_errors == []
+
+
+# Shift plus the arrow keys resize the group
+
+
+def test_shift_arrows_resize_it(page, page_errors, session):
+    """Fails if Shift+arrow does not resize, moves the top-left, skips the
+    store or the event, ignores the members' bound, fires at the bound, or
+    stops taking a key held against the bound (the page would scroll)."""
+    _serve(page, _stage(session))
+    _focus(page, "#g-grp")
+    page.keyboard.press("Shift+ArrowRight")
+    assert _box(page, "g-grp") == [40, 80, 410, 240]
+    assert _events(page, "group:resize") == [_resize(410, 240)]
+    assert _record(page)["nodes"] == {
+        "grp": {"x": 40, "y": 80, "w": 410, "h": 240, "base": {"x": 40, "y": 80}}
+    }
+    page.keyboard.press("Shift+ArrowDown")
+    assert _box(page, "g-grp") == [40, 80, 410, 250]
+    assert _events(page, "group:resize") == [_resize(410, 240), _resize(410, 250)]
+
+    _, _, right, _ = page.evaluate(MEMBERS, ["g-m1", "g-m2"])
+    bound = max(160, right - 40)
+    assert bound < 400, "the members must bind below the starting width"
+    widths = []
+    width = 410
+    while width > bound:
+        width = max(bound, width - 10)
+        widths.append(width)
+    _clear(page)
+    for _ in range(len(widths) + 1):
+        page.keyboard.press("Shift+ArrowLeft")
+    assert _events(page, "group:resize") == [_resize(w, 250) for w in widths]
+    assert _box(page, "g-grp") == [40, 80, bound, 250]
+    assert [key["prevented"] for key in _keys(page)] == [True] * (len(widths) + 1)
+    assert _record(page)["nodes"]["grp"]["w"] == bound
+    assert _events(page, "move") == []
+    assert page_errors == []
+
+
+def test_a_group_that_is_not_resizable_ignores_shift_arrows(page, page_errors, session):
+    """Fails if the keyboard resize skips the check for the group's handle."""
+    _serve(page, _stage(session, group=_group(resizable=False)))
+    _focus(page, "#g-grp")
+    page.keyboard.press("Shift+ArrowRight")
+    assert _box(page, "g-grp") == [40, 80, 400, 240]
+    assert _events(page, "group:resize", "move") == []
+    assert _keys(page) == [{"key": "ArrowRight", "prevented": False}]
+    assert _record(page) == {"view": IDENTITY_VIEW}
+    assert page_errors == []

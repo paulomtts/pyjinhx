@@ -1248,6 +1248,20 @@
       }, { signal: signal });
     }
 
+    // The smallest box the user may size a group to, by the handle or the
+    // keys: its minimum, and its members' right and bottom edges. Only those
+    // bind, since the top-left never moves, so a member above or left of it
+    // cannot be cut.
+    function smallestBox(group) {
+      const around = membersBox(group);
+      const x = painted(group, 'node-x');
+      const y = painted(group, 'node-y');
+      return {
+        width: Math.max(coordinate(group, 'min-w') || 0, around ? around.right - x : 0),
+        height: Math.max(coordinate(group, 'min-h') || 0, around ? around.bottom - y : 0),
+      };
+    }
+
     // The handle drags the group's bottom-right corner; the top-left stays.
     // It is a button, so the node drag and the pan already leave it alone.
     function listenForResize() {
@@ -1310,18 +1324,14 @@
         const startWidth = painted(group, 'group-w');
         const startHeight = painted(group, 'group-h');
         // Taken at the press, so a member swapped mid-gesture cannot move
-        // the bound. Only the members' right and bottom bind: the top-left
-        // never moves, so a member above or left of it cannot be cut.
-        const around = membersBox(group);
-        const x = painted(group, 'node-x');
-        const y = painted(group, 'node-y');
+        // the bound.
+        const smallest = smallestBox(group);
         press = {
           group: group, pointerId: event.pointerId, resizing: false,
           clientX: event.clientX, clientY: event.clientY,
           startWidth: startWidth, startHeight: startHeight,
           width: startWidth, height: startHeight,
-          minWidth: Math.max(coordinate(group, 'min-w') || 0, around ? around.right - x : 0),
-          minHeight: Math.max(coordinate(group, 'min-h') || 0, around ? around.bottom - y : 0),
+          minWidth: smallest.width, minHeight: smallest.height,
         };
         // On window and capturing, as for a node drag, and tied to the
         // stage's life, so dropping the stage abandons the resize.
@@ -1351,19 +1361,41 @@
       return true;
     }
 
-    // Matched on the target itself, not closest, so a key pressed in a
-    // member's control, on the handle, on a port or on a nested stage's group
-    // is left to whoever owns it. Ctrl and Meta belong to the browser and the
-    // system. A held gesture's release would undo or double the key's change,
-    // so keys wait for it. A key that is not taken is not prevented either.
+    // Only a group the user can resize by its handle resizes by the keys;
+    // the group carries no flag, so the handle itself is the sign. A press
+    // against the bound changes nothing and reports nothing, but is still
+    // taken, so a key held there does not scroll the page.
+    function resizeByKey(group, dw, dh) {
+      const handles = Array.from(group.querySelectorAll('[data-pjx-graph-group-resize]'));
+      if (!handles.some((handle) => ownNode(handle) === group)) return false;
+      const smallest = smallestBox(group);
+      const width = painted(group, 'group-w');
+      const height = painted(group, 'group-h');
+      const nextWidth = Math.max(smallest.width, width + dw);
+      const nextHeight = Math.max(smallest.height, height + dh);
+      if (nextWidth === width && nextHeight === height) return true;
+      sizeTo(group, nextWidth, nextHeight);
+      redraw();
+      commitBox(group);
+      return true;
+    }
+
+    // Arrows move a focused group and Shift plus arrows resize it. Matched
+    // on the target itself, not closest, so a key pressed in a member's
+    // control, on the handle, on a port or on a nested stage's group is left
+    // to whoever owns it. Ctrl and Meta belong to the browser and the system.
+    // A held gesture's release would undo or double the key's change, so
+    // keys wait for it. A key that is not taken is not prevented either.
     function listenForKeys() {
       canvas.addEventListener('keydown', (event) => {
         if (event.defaultPrevented || event.ctrlKey || event.metaKey || gestures > 0) return;
         if (!own(ARROWS, event.key) || !isOwnGroupBox(event.target, root)) return;
-        if (event.shiftKey) return;
         const arrow = ARROWS[event.key];
         const step = event.altKey ? 1 : KEY_STEP;
-        if (moveByKey(event.target, arrow.x * step, arrow.y * step)) event.preventDefault();
+        const taken = event.shiftKey
+          ? resizeByKey(event.target, arrow.x * step, arrow.y * step)
+          : moveByKey(event.target, arrow.x * step, arrow.y * step);
+        if (taken) event.preventDefault();
       }, { signal: signal });
     }
 
