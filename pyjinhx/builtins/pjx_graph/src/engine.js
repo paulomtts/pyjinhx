@@ -170,6 +170,21 @@
     writeRecord(key, record);
   }
 
+  // The ids of the groups the viewer collapsed. A field that is not a list
+  // collapses nothing and an entry that is not a string is skipped, so a
+  // broken record never stops a mount.
+  function storedCollapsed(record) {
+    const ids = record.collapsed;
+    return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [];
+  }
+
+  function saveCollapsed(key, ids) {
+    // Other fields of the record belong to other features and are kept.
+    const record = readRecord(key);
+    record.collapsed = ids;
+    writeRecord(key, record);
+  }
+
   // Ids are the app's strings, so "__proto__" or "constructor" must be read
   // as plain keys, never found on a prototype.
   function own(object, name) {
@@ -473,9 +488,10 @@
       });
     }
 
-    // The ids of the groups the user has collapsed. Kept by id, so a group
-    // the server swaps in again comes back collapsed.
-    const collapsed = new Set();
+    // The ids of the groups the user has collapsed, starting from the stored
+    // ones. Kept by id, so a group the server swaps in again comes back
+    // collapsed, and an id no group shows yet is kept and stored again.
+    const collapsed = new Set(view.key ? storedCollapsed(readRecord(view.key)) : []);
     // The members the engine hid for a collapse. hidden is the app's too, so
     // only these are ever shown again.
     const hiddenByCollapse = new WeakSet();
@@ -529,17 +545,20 @@
       const id = group.getAttribute('data-node-id');
       if (collapsed.has(id) === on) return false;
       if (on) collapsed.add(id); else collapsed.delete(id);
+      if (view.key) saveCollapsed(view.key, Array.from(collapsed));
       syncCollapsed();
       redraw();
       reportGroup('collapse', { group: id, collapsed: on }, false);
       return true;
     }
 
-    // Before the edges and any fit, so both see where the nodes show and
-    // the groups grown to hold them.
+    // Before the edges and any fit, so both see where the nodes show, the
+    // groups grown to hold them and the stored collapse. The restore fires
+    // nothing: nothing changed for the viewer.
     placeChanged();
     growGroups();
     describeMembers();
+    syncCollapsed();
 
     // A node that grows or hides, or a canvas that is first shown, moves the
     // anchors without a swap, so edges would stay where they were. The first

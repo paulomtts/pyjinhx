@@ -9,7 +9,6 @@ identity view, so a pointer pixel is a world pixel.
 
 from __future__ import annotations
 
-import json
 import math
 import re
 from pathlib import Path
@@ -28,8 +27,10 @@ from tests.browser.builtins.pjx_graph._reconcile_helpers import (
     _html,
     _layer,
     _mutate,
+    _record,
     _rendered,
     _replace,
+    _seed,
     _settle,
 )
 
@@ -138,8 +139,9 @@ def _nodes(*extra: PJXGraphNode) -> list[PJXGraphNode]:
     ]
 
 
-def _stage(session, nodes=None, group=None, edges=None) -> str:
-    """Stage g under the flow storage key: grp, _nodes() and EDGES by default."""
+def _stage(session, nodes=None, group=None, edges=None, storage_key="flow") -> str:
+    """Stage g under storage_key (flow; "" stores nothing): grp, _nodes() and
+    EDGES by default."""
     if nodes is None:
         nodes = _nodes()
     if group is None:
@@ -156,16 +158,16 @@ def _stage(session, nodes=None, group=None, edges=None) -> str:
             groups=group,
             nodes=layer,
             edges=PJXGraphEdges(id="g-edges", edges=edges),
-            storage_key="flow",
+            storage_key=storage_key,
         ),
         session,
     )
 
 
-def _serve(page: Page, body: str) -> None:
-    """Seed an identity view, record graph events, load body; wait until ready."""
-    seed = json.dumps(json.dumps({"view": IDENTITY_VIEW}))
-    page.add_init_script(f"localStorage.setItem({json.dumps(RECORD)}, {seed});")
+def _serve(page: Page, body: str, record: dict | None = None) -> None:
+    """Seed record (an identity view by default) on the first load only,
+    record graph events, load body; wait until ready."""
+    _seed(page, {"view": IDENTITY_VIEW} if record is None else record)
     page.add_init_script(EVENTS)
     asset = ASSET.read_text(encoding="utf-8")
     html = (
@@ -174,10 +176,20 @@ def _serve(page: Page, body: str) -> None:
     )
     page.route(URL, lambda route: route.fulfill(body=html, content_type="text/html"))
     page.goto(URL)
+    _ready(page)
+
+
+def _ready(page: Page) -> None:
     page.wait_for_function(
         "() => document.getElementById('g').hasAttribute('data-pjx-graph-ready')",
         timeout=5000,
     )
+
+
+def _reload(page: Page) -> None:
+    """Reload the page; the seed is not written again, the event log starts empty."""
+    page.reload()
+    _ready(page)
 
 
 def _events(page: Page, *kinds: str) -> list[dict]:
@@ -481,4 +493,98 @@ def test_a_member_that_leaves_shows_again(page, page_errors, session):
     paths = _paths(page)
     assert not paths["e1"]["anchored"]
     assert paths["e3"]["anchored"]
+    assert page_errors == []
+
+
+def test_collapse_survives_a_reload(page, page_errors, session):
+    """Fails if a press does not write the collapsed ids into the stage's
+    record; if the mount does not read them; if it applies them after the
+    edges are drawn or after ready (e1/e2 drawn plain at ready, e3 drawn);
+    if the restore fires a group:collapse event; if the write drops the
+    seeded view; or if expanding does not remove the id."""
+    _serve(page, _stage(session))
+    _click(page)
+    record = _record(page)
+    assert record["collapsed"] == ["grp"]
+    assert record["view"] == IDENTITY_VIEW
+    _reload(page)
+    assert _collapsed(page)
+    assert _expanded(page) == "false"
+    assert _hidden(page, "g-m1")
+    assert _hidden(page, "g-m2")
+    paths = _paths(page)
+    assert sorted(paths) == ["e1", "e2"]
+    for edge in ("e1", "e2"):
+        assert paths[edge]["anchored"]
+        assert paths[edge]["dash"] != "none"
+    assert _events(page, "group:collapse") == []
+    _click(page)
+    _reload(page)
+    assert not _collapsed(page)
+    assert _expanded(page) == "true"
+    assert not _hidden(page, "g-m1")
+    assert sorted(_paths(page)) == ["e1", "e2", "e3"]
+    assert _record(page)["collapsed"] == []
+    assert page_errors == []
+
+
+@pytest.mark.parametrize(
+    ("record", "restored", "after_press"),
+    [
+        ({"view": IDENTITY_VIEW, "collapsed": "grp"}, False, ["grp"]),
+        (
+            {"view": IDENTITY_VIEW, "collapsed": [1, None, "gone", "grp"]},
+            True,
+            ["gone"],
+        ),
+        ({"collapsed": ["grp"]}, True, []),
+    ],
+    ids=["not-a-list", "mixed-entries", "no-view"],
+)
+def test_a_broken_collapsed_field_is_ignored(
+    page, page_errors, session, record, restored, after_press
+):
+    """Fails if a collapsed field that is not a list, or a non-string entry,
+    throws or blocks the mount; if a string entry next to them is not used;
+    if an id naming no group breaks the restore or is dropped on the next
+    write; or if a record with no view (the stage frames itself) restores
+    the collapse after the edges are drawn."""
+    _serve(page, _stage(session), record=record)
+    assert _collapsed(page) is restored
+    assert _expanded(page) == ("false" if restored else "true")
+    assert _hidden(page, "g-m1") is restored
+    assert sorted(_paths(page)) == (["e1", "e2"] if restored else ["e1", "e2", "e3"])
+    _click(page)
+    assert _record(page)["collapsed"] == after_press
+    assert page_errors == []
+
+
+def test_no_storage_key_stores_no_collapse(page, page_errors, session):
+    """Fails if the collapse write ignores an empty storage key, for example
+    by writing under pjx-graph:null; only the seeded record may exist."""
+    _serve(page, _stage(session, storage_key=""))
+    _click(page)
+    assert _collapsed(page)
+    stored = page.evaluate(
+        """() => Object.keys(localStorage).filter((k) => k.startsWith('pjx-graph:'))
+            .map((k) => [k, JSON.parse(localStorage.getItem(k))])"""
+    )
+    assert dict(stored) == {RECORD: {"view": IDENTITY_VIEW}}
+    assert page_errors == []
+
+
+def test_a_storage_that_throws_still_collapses(page, page_errors, session):
+    """Fails if the collapse write reaches localStorage outside the engine's
+    guarded writeRecord: a setItem that throws would then stop the press
+    before the event and leave a page error."""
+    _serve(page, _stage(session))
+    page.evaluate(
+        "() => { Storage.prototype.setItem = () => { throw new Error('full'); }; }"
+    )
+    _click(page)
+    assert _collapsed(page)
+    assert _hidden(page, "g-m1")
+    assert [e["detail"] for e in _events(page, "group:collapse")] == [
+        {"group": "grp", "collapsed": True}
+    ]
     assert page_errors == []
