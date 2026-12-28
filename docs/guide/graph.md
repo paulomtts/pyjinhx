@@ -228,7 +228,7 @@ Opening the panel is the app's job; see [Events and JavaScript API](#events-and-
 - **Pressing empty canvas** and dragging pans. Double-click does not zoom.
 - **Dragging a node** moves it. A press that starts on a port, a form control, a button, a link or
   editable content does not drag, and neither does a node without a valid `data-x`/`data-y`.
-  Dropped positions are whole pixels. If the browser takes the gesture over (`pointercancel`), the
+  A dropped node lands on whole pixels. If the browser takes the gesture over (`pointercancel`), the
   node goes back to where it was and no `move` fires.
 - **Dropping a node into or out of a group**: a node released with its centre inside a group's box
   fires `pjx:graph:group:before-enter`; a member released with its centre outside its group fires
@@ -635,8 +635,9 @@ For several groups, pass their markup joined: `groups=PJXGraphNodes.join(g.rende
   shows at once, but stores nothing: the app persists the change and renders the node again with
   its new `group`. `pjx.graph.groups.setMember` makes the same change from code, with no drag.
 - **Moving a group.** Drag it by its tab: its members move with it, and one `pjx:graph:move`
-  lists the group and every member in `detail.moves`. A focused group also moves with the arrow
-  keys.
+  lists the group and every member in `detail.moves`. The group lands on whole pixels, as a
+  dropped node does, and each member moves by the same distance, so a member at a fractional
+  position keeps its fraction. A focused group also moves with the arrow keys.
 - **Outer and inner ports.** `out_ports` sit on the outer right edge, for edges that leave the
   group. `inner_ports` are drawn inside the box on its left and point right, for edges that run
   to the members. An edge names either kind by its key in `port`. `in_port` puts the in-port on

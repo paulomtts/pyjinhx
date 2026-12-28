@@ -20,7 +20,9 @@ carries `data-node-id`, `data-x` and `data-y`, so the engine selects, wires,
 frames and stores it as it does a node. `data-pjx-graph-group` marks it as a
 group, and `data-w`/`data-h` give its server size. Groups go in the stage's
 `groups` slot, which is rendered first in the viewport, so a box paints beneath
-the edges and nodes it holds.
+the edges and nodes it holds. Its ports paint above the edges and under the
+node layer, so a port that already has a connection still starts and takes a
+wire.
 
 ## Decision: membership is app data, never geometry
 
@@ -38,8 +40,9 @@ overlap, the node's own group wins, then the group painted on top.
 ## Decision: dragging a group by its tab carries its members
 
 The tab (`data-pjx-graph-group-handle`) is the only place a group is dragged
-from, so the rest of the box stays free for its members. The group and every
-member move by the same whole-pixel distance. One `pjx:graph:move` reports them
+from, so the rest of the box stays free for its members. The group lands on
+whole pixels, as a dragged node does, and every member moves by the same
+distance, so a member keeps its place in the box. One `pjx:graph:move` reports them
 all in `moves`, an array of `{id, x, y}`; its top-level `id`, `x` and `y` are the
 first entry, so a listener written for a single node still works. A carried
 member is never judged for enter or leave. An arrow key on a focused group moves
@@ -73,6 +76,19 @@ same bounds as the handle. Each member carries `aria-describedby` set to its
 group's title, so a screen reader says which group it is in. Plain nodes stay
 pointer-only, as before.
 
+## Decision: collapse hides the members and anchors their edges on the box
+
+`collapsible=True` puts a button on the tab. Pressing it, or calling
+`pjx.graph.groups.collapse`, shows the box at about a node's size where it was,
+hides its members, draws each edge that touched a hidden member to the box's
+border, dashed, and drops the edges between two members. Collapse is CSS on the
+group plus `hidden` on the members, so expanding has nothing painted to put
+back. Each change fires `pjx:graph:group:collapse`; the button does not select
+the group. With a `storage_key` the collapsed ids are stored under `collapsed`.
+A group that shows with no button holds a collapse only while it is the element
+a call collapsed, so a group the server renders without `collapsible` is never
+left collapsed with no way to expand it.
+
 ## Alternatives considered
 
 - **Membership derived from geometry on every drop.** Rejected: the app could
@@ -84,7 +100,6 @@ pointer-only, as before.
   that swaps target.
 - **Storing grown sizes.** Rejected: a stored size would outlive the members
   that caused it.
-- **Collapse now.** Deferred: `collapsible` is declared and does nothing yet.
 
 ## Consequences
 

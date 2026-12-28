@@ -8,9 +8,9 @@
   `port_labels`, `drop_hint`, `resizable`, `min_width`/`min_height`, `color` and `state`.
   Stylesheet `pjx_graph_group.css`.
 - `PJXGraph(groups=...)`: a slot rendered first in the viewport, under the edges and the nodes.
-- `PJXGraphNode(group=...)`: names the `group_id` of the group the node belongs to. The
-  engine shows it as `data-pjx-graph-group-member` and sets the node's `aria-describedby` to
-  the group's title.
+- `PJXGraphNode(group=...)`: names the `group_id` of the group the node belongs to, rendered
+  as `data-pjx-graph-group-member`. The engine sets the node's `aria-describedby` to the
+  group's title.
 - Interaction: drag a group by its tab to move it with its members; resize it by the handle
   or Shift plus the arrow keys; move a focused group with the arrow keys. A group grows to
   hold its members. A wire released on a group's tab lands on its in-port. `fit()` frames
@@ -24,6 +24,10 @@
   `pjx:graph:move` gains `detail.moves`, every element the move carried.
 - `window.pjx.graph.groups`: `setMember`, `members`, `bounds`, `fit` and `collapse`.
 - `--pjx-graph-zoom` on the stage root: the current zoom factor, for CSS that scales with it.
+
+### Changed
+- The node layer (`.pjx-graph__nodes`) has `z-index: 2`, so a group's ports can paint
+  above the edges and still under the nodes.
 
 A stage without groups renders and behaves as before. See
 [Groups](docs/guide/graph.md#groups) in the Graph guide.
