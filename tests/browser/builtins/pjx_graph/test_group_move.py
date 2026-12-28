@@ -173,3 +173,137 @@ def test_a_plain_node_move_event_now_carries_itself_in_moves(
     _drag(page, _center(page, _title("g-n1")))
     assert _events(page, "move") == [_move([("n1", 160, 140)])]
     assert page_errors == []
+
+
+# The tab drags the group and its members
+
+
+def test_dragging_the_tab_moves_the_group_and_its_members(page, page_errors, session):
+    """Fails if a member is not moved, if more than one move fires, if the
+    group is not first in moves, or if an element's override is missing."""
+    _serve(page, _stage(session))
+    _drag(page, _center(page, TAB))
+    assert _position(page, "g-grp") == ["100px", "120px"]
+    assert _position(page, "g-m1") == ["140px", "160px"]
+    assert _position(page, "g-m2") == ["300px", "240px"]
+    assert _events(page, "move") == [
+        _move([("grp", 100, 120), ("m1", 140, 160), ("m2", 300, 240)])
+    ]
+    assert _record(page)["nodes"] == {
+        "grp": {"x": 100, "y": 120, "base": {"x": 40, "y": 80}},
+        "m1": {"x": 140, "y": 160, "base": {"x": 80, "y": 120}},
+        "m2": {"x": 300, "y": 240, "base": {"x": 240, "y": 200}},
+    }
+    assert page_errors == []
+
+
+def test_a_press_on_the_group_body_does_not_drag_the_group(page, page_errors, session):
+    """Fails if a press anywhere in the group's box but its tab drags the group."""
+    _serve(page, _stage(session))
+    box = page.locator("#g-grp").bounding_box()
+    assert box is not None
+    # Bottom left of the box: no member, port or resize handle is there.
+    _drag(page, (round(box["x"] + 20), round(box["y"] + box["height"] - 20)))
+    assert _position(page, "g-grp") == ["40px", "80px"]
+    assert _position(page, "g-m1") == ["80px", "120px"]
+    assert _events(page, "move") == []
+    assert page_errors == []
+
+
+def test_a_member_dragged_alone_moves_only_itself(page, page_errors, session):
+    """Fails if dragging a member card carries its group or the other members."""
+    _serve(page, _stage(session))
+    _drag(page, _center(page, _title("g-m1")))
+    assert _position(page, "g-m1") == ["140px", "160px"]
+    assert _position(page, "g-grp") == ["40px", "80px"]
+    assert _position(page, "g-m2") == ["240px", "200px"]
+    assert _events(page, "move") == [_move([("m1", 140, 160)])]
+    assert set(_record(page)["nodes"]) == {"m1"}
+    assert page_errors == []
+
+
+def test_a_cancelled_pointer_puts_the_group_and_its_members_back(
+    page, page_errors, session
+):
+    """Fails if pointercancel leaves any element moved, stores a drop or fires move."""
+    _serve(page, _stage(session))
+    _press(page, _center(page, TAB))
+    assert _position(page, "g-m2") == ["300px", "240px"]
+    page.evaluate(
+        "() => window.dispatchEvent(new PointerEvent('pointercancel',"
+        " { pointerId: 1, bubbles: true }))"
+    )
+    assert _position(page, "g-grp") == ["40px", "80px"]
+    assert _position(page, "g-m1") == ["80px", "120px"]
+    assert _position(page, "g-m2") == ["240px", "200px"]
+    page.mouse.up()
+    assert _events(page, "move") == []
+    assert _record(page) == {"view": IDENTITY_VIEW}
+    assert page_errors == []
+
+
+# Edge inputs
+
+
+def test_a_zoomed_stage_moves_every_element_by_the_delta_over_the_scale(
+    page, page_errors, session
+):
+    """Fails if a member moves by the raw pointer delta, or by a differently rounded one."""
+    _serve(page, _stage(session), record={"view": {"x": 0, "y": 0, "k": 2}})
+    _drag(page, _center(page, TAB), dx=61, dy=41)
+    # 61 / 2 and 41 / 2 round to 31 and 21, once, for every element.
+    assert _events(page, "move") == [
+        _move([("grp", 71, 101), ("m1", 111, 141), ("m2", 271, 221)])
+    ]
+    assert _position(page, "g-m2") == ["271px", "221px"]
+    assert page_errors == []
+
+
+def test_a_group_with_no_members_moves_alone(page, page_errors, session):
+    """Fails if a group with no members fires no move or puts anything else in moves."""
+    _serve(page, _stage(session, nodes=[_node("n1", 600, 100)]))
+    _drag(page, _center(page, TAB))
+    assert _events(page, "move") == [_move([("grp", 100, 120)])]
+    assert _position(page, "g-n1") == ["600px", "100px"]
+    assert page_errors == []
+
+
+def test_a_member_without_a_server_position_stays_and_is_not_reported(
+    page, page_errors, session
+):
+    """Fails if a member with no data-x is moved, stored or put in moves."""
+    _serve(page, _stage(session))
+    _unset(page, "g-m2", "data-x")
+    _drag(page, _center(page, TAB))
+    assert _position(page, "g-m2") == ["240px", "200px"]
+    assert _events(page, "move") == [_move([("grp", 100, 120), ("m1", 140, 160)])]
+    assert set(_record(page)["nodes"]) == {"grp", "m1"}
+    assert page_errors == []
+
+
+def test_a_group_without_a_server_position_does_not_drag(page, page_errors, session):
+    """Fails if a tab press drags a group that has no data-y."""
+    _serve(page, _stage(session))
+    _unset(page, "g-grp", "data-y")
+    _drag(page, _center(page, TAB))
+    assert _position(page, "g-m1") == ["80px", "120px"]
+    assert _events(page, "move") == []
+    assert page_errors == []
+
+
+def test_an_unkeyed_stage_moves_the_group_and_stores_nothing(
+    page, page_errors, session
+):
+    """Fails if a stage with no storage key stores a drop or leaves a member behind."""
+    _serve(page, _stage(session, storage_key=""))
+    _drag(page, _center(page, TAB))
+    # An unkeyed stage fits itself on mount, so the shift depends on the fit.
+    (event,) = _events(page, "move")
+    grp, m1, m2 = event["detail"]["moves"]
+    assert [grp["id"], m1["id"], m2["id"]] == ["grp", "m1", "m2"]
+    shift = (grp["x"] - 40, grp["y"] - 80)
+    assert shift != (0, 0)
+    assert (m1["x"] - 80, m1["y"] - 120) == shift
+    assert _position(page, "g-m1") == [f"{m1['x']}px", f"{m1['y']}px"]
+    assert _record(page) == {"view": IDENTITY_VIEW}
+    assert page_errors == []

@@ -744,15 +744,31 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     }
 
     // Only this stage's nodes with a server position drag: a drop needs a
-    // base to anchor it, and a port or form control keeps its own press.
+    // base to anchor it, and a port or form control keeps its own press. A
+    // group drags only by its tab, so the rest of its box stays free.
     function draggable(target) {
       if (target.closest('[data-pjx-graph]') !== root) return null;
       const node = target.closest('[data-node-id]');
       if (!node || !viewport.contains(node)) return null;
       const used = target.closest('[data-pjx-graph-port], ' + INTERACTIVE);
       if (used && node.contains(used)) return null;
-      if (coordinate(node, 'x') === null || coordinate(node, 'y') === null) return null;
+      if (node.hasAttribute('data-pjx-graph-group')
+          && !target.closest('[data-pjx-graph-group-handle]')) return null;
+      if (!positioned(node)) return null;
       return node;
+    }
+
+    function positioned(node) {
+      return coordinate(node, 'x') !== null && coordinate(node, 'y') !== null;
+    }
+
+    // A group carries this stage's nodes that name it, in document order;
+    // a member with no server position has no base for a drop, so it stays.
+    function carried(node) {
+      if (!node.hasAttribute('data-pjx-graph-group')) return [node];
+      const id = node.getAttribute('data-node-id');
+      return [node].concat(nodesOf(root, viewport).filter((member) => member !== node
+        && member.getAttribute('data-pjx-graph-group-member') === id && positioned(member)));
     }
 
     // The click that follows a dragged release must not select; armed for
@@ -779,10 +795,12 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         if (!press.dragging && Math.hypot(dx, dy) <= DRAG_SLOP) return;
         press.dragging = true;
         const k = d3.zoomTransform(canvas).k;
-        // Whole pixels, so the live position is the one the drop reports.
-        press.x = Math.round(press.startX + dx / k);
-        press.y = Math.round(press.startY + dy / k);
-        moveTo(press.node, press.x, press.y);
+        // Rounded once, so every carried element moves by the same whole
+        // pixels and the live position is the one the drop reports.
+        press.shiftX = Math.round(dx / k);
+        press.shiftY = Math.round(dy / k);
+        press.items.forEach((item) => moveTo(item.node,
+          item.startX + press.shiftX, item.startY + press.shiftY));
         // Silent: rendered follows a reconcile, not every pointer move.
         redraw();
       }
@@ -802,25 +820,33 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       }
 
       // A cancelled pointer is not a drop: the browser took the gesture, so
-      // the node goes back to where it was and nothing is stored or reported.
+      // every carried element goes back to where it was and nothing is
+      // stored or reported.
       function revert(done) {
-        moveTo(done.node, done.startX, done.startY);
+        done.items.forEach((item) => moveTo(item.node, item.startX, item.startY));
         redraw();
       }
 
-      // Read from the pressed element, even if the app has since replaced
-      // it, so the drop keeps the base the user dragged from.
+      // Read from the pressed elements, even if the app has since replaced
+      // them, so each drop keeps the base the user dragged from. One event
+      // reports them all; its top level is the pressed element's, so a
+      // listener reading only id, x and y sees the drag it saw before.
       function drop(done) {
         swallowClick();
-        const id = done.node.getAttribute('data-node-id');
-        const baseX = coordinate(done.node, 'x');
-        const baseY = coordinate(done.node, 'y');
-        if (view.key && baseX !== null && baseY !== null) {
-          saveOverride(view.key, id, { x: done.x, y: done.y, base: { x: baseX, y: baseY } });
-        }
+        const moves = done.items.map((item) => {
+          const id = item.node.getAttribute('data-node-id');
+          const x = item.startX + done.shiftX;
+          const y = item.startY + done.shiftY;
+          const baseX = coordinate(item.node, 'x');
+          const baseY = coordinate(item.node, 'y');
+          if (view.key && baseX !== null && baseY !== null) {
+            saveOverride(view.key, id, { x: x, y: y, base: { x: baseX, y: baseY } });
+          }
+          return { id: id, x: x, y: y };
+        });
+        const first = moves[0];
         root.dispatchEvent(new CustomEvent('pjx:graph:move',
-          { bubbles: true, detail: { id: id, x: done.x, y: done.y,
-            moves: [{ id: id, x: done.x, y: done.y }] } }));
+          { bubbles: true, detail: { id: first.id, x: first.x, y: first.y, moves: moves } }));
       }
 
       function block(event) {
@@ -831,13 +857,15 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         if (press !== null || event.button !== 0 || event.ctrlKey) return;
         const node = draggable(event.target);
         if (!node) return;
-        // Where the node shows now: its drop, or the server's position.
-        const style = node.style;
+        // Where each element shows now: its drop, or the server's position.
         press = {
-          node: node, pointerId: event.pointerId, dragging: false,
-          clientX: event.clientX, clientY: event.clientY,
-          startX: parseFloat(style.getPropertyValue('--pjx-graph-node-x')),
-          startY: parseFloat(style.getPropertyValue('--pjx-graph-node-y')),
+          items: carried(node).map((el) => ({
+            node: el,
+            startX: parseFloat(el.style.getPropertyValue('--pjx-graph-node-x')),
+            startY: parseFloat(el.style.getPropertyValue('--pjx-graph-node-y')),
+          })),
+          pointerId: event.pointerId, dragging: false,
+          clientX: event.clientX, clientY: event.clientY, shiftX: 0, shiftY: 0,
         };
         // On window, so the drag goes on outside the canvas, and in the
         // capture phase, so an app's stopPropagation() inside a node cannot
