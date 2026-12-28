@@ -40,7 +40,7 @@ IDENTITY_VIEW = {"x": 0, "y": 0, "k": 1}
 
 # Recorded at dispatch, from before the asset runs.
 EVENTS = """window.__events = [];
-['move', 'before-select', 'select', 'deselect', 'group:resize'].forEach(
+['move', 'before-select', 'select', 'deselect', 'group:resize', 'rendered'].forEach(
     (name) => document.addEventListener('pjx:graph:' + name, (event) => window.__events.push({
         type: name, detail: event.detail, target: event.target.id,
         cancelable: event.cancelable})));"""
@@ -298,14 +298,17 @@ def test_a_member_swapped_mid_resize_waits_for_the_release(page, page_errors, se
     """Fails if the resize is not bracketed as a gesture: the swap's reconcile
     would run under the pointer, or never run after the release."""
     _serve(page, _stage(session))
+    before = len(_events(page, "rendered"))
     _press(page, _center(page, HANDLE))
     rh._mutate(
         page,
         rh._replace("#g-m2", rh._html(session, _node("m2", 240, 200, group="grp"))),
         reconcile="g",
     )
+    rh._frames(page, 4)
+    assert len(_events(page, "rendered")) == before
     page.mouse.up()
-    rh._frames(page)
+    rh._settle(page, before)
     assert _box(page, "g-grp") == [40, 80, 460, 280]
     assert _events(page, "group:resize") == [_resize(460, 280)]
     assert _box(page, "g-m2")[:2] == [240, 200]
