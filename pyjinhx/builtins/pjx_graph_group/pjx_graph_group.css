@@ -27,7 +27,10 @@
   outline-offset: 2px;
 }
 
-/* The tab sits on top of the box's top edge, so the box stays free for members. */
+/* The tab sits on top of the box's top edge, so the box stays free for members.
+   Below 84% zoom it grows, up to 1.75 times, so its title stays readable; it
+   grows from its bottom-left corner, so it stays on the edge. The engine
+   writes --pjx-graph-zoom on the stage root; outside a stage the tab is 1. */
 .pjx-graph__group-tab {
   position: absolute;
   bottom: 100%;
@@ -43,6 +46,8 @@
   border-radius: var(--pjx-graph-group-radius) var(--pjx-graph-group-radius) 0 0;
   background: var(--pjx-graph-group-tab-bg);
   cursor: grab;
+  transform-origin: left bottom;
+  transform: scale(clamp(1, 0.84 / var(--pjx-graph-zoom, 1), 1.75));
 }
 
 .pjx-graph__group-icon {

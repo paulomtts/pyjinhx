@@ -130,8 +130,11 @@
     }, { signal: signal });
   }
 
-  function paint(viewport, t) {
+  // The zoom goes on the root as well, so the stage's CSS can follow it. Each
+  // stage writes its own root, so CSS under a nested stage reads that stage.
+  function paint(root, viewport, t) {
     viewport.style.transform = 'translate(' + t.x + 'px, ' + t.y + 'px) scale(' + t.k + ')';
+    root.style.setProperty('--pjx-graph-zoom', String(t.k));
   }
 
   // Storage can throw anywhere, even on reading window.localStorage, and a
@@ -222,7 +225,7 @@
         || (!event.ctrlKey && !event.button
           && (isBackground(event.target, canvas, viewport)
             || isOwnGroupBox(event.target, root))))
-      .on('zoom', (event) => paint(viewport, event.transform));
+      .on('zoom', (event) => paint(root, viewport, event.transform));
     // Double-click stays free for selection; zoom is the wheel and the controls.
     d3.select(canvas).call(zoom).on('dblclick.zoom', null);
     // d3 lets a wheel at either end of the range scroll the page.
