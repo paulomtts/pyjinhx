@@ -143,27 +143,38 @@
         return { x: rect.left, y: rect.top };
     }
 
+    // Moving an element blurs whatever inside it has focus, so focus is put
+    // back after `move`: lost, it would fall to the page, and Escape there
+    // closes the whole dialog instead of the panel.
+    function keepFocus(root, move) {
+        const focused = root.contains(document.activeElement) ? document.activeElement : null;
+        move();
+        if (focused) focused.focus({ preventScroll: true });
+    }
+
     function portalRoot(root) {
         if (!isPortalled(root) || portalled.has(root)) return;
         const rect = root.getBoundingClientRect();
-        portalled.set(root, {
-            parent: root.parentElement,
-            next: root.nextSibling,
-            rect: rect,
-            home: root.parentElement.getBoundingClientRect(),
-        });
-        // Fixed positioning at the pre-move rect keeps the trigger visually in
+        const cs = getComputedStyle(root);
+        // Holds the root's room, margins included, while it is away, so the
+        // content around it does not close up.
+        const holder = document.createElement('div');
+        holder.setAttribute('aria-hidden', 'true');
+        holder.style.cssText = 'box-sizing: border-box; flex: none; display: ' + cs.display
+            + '; vertical-align: ' + cs.verticalAlign
+            + '; width: ' + rect.width + 'px; height: ' + rect.height + 'px; margin: '
+            + [cs.marginTop, cs.marginRight, cs.marginBottom, cs.marginLeft].join(' ') + ';';
+        portalled.set(root, { holder: holder });
+        root.before(holder);
+        // Fixed positioning over the holder keeps the trigger visually in
         // place even though it's no longer a descendant of its original,
         // possibly clipping, ancestor.
         root.style.position = 'fixed';
         root.style.width = rect.width + 'px';
         // A modal dialog sits in the top layer, above all of body: a root on
         // body would paint behind it, out of reach.
-        (root.closest('dialog:modal') || document.body).appendChild(root);
-        // Measured after the move: the new parent decides the containing block.
-        const origin = containingBlockOffset(root);
-        root.style.left = rect.left - origin.x + 'px';
-        root.style.top = rect.top - origin.y + 'px';
+        keepFocus(root, () => (root.closest('dialog:modal') || document.body).appendChild(root));
+        pin(root);
     }
 
     function unportalRoot(root) {
@@ -174,19 +185,17 @@
         root.style.left = '';
         root.style.top = '';
         root.style.width = '';
-        entry.parent.insertBefore(root, entry.next);
+        keepFocus(root, () => entry.holder.replaceWith(root));
     }
 
-    // A portalled root is fixed where it stood, so when its old parent moves
-    // (a modal sliding in) it is moved by as much, less what it moved along.
-    function follow(root) {
-        const entry = portalled.get(root);
-        const home = entry.parent.getBoundingClientRect();
-        const rect = root.getBoundingClientRect();
-        const left = entry.rect.left + home.left - entry.home.left;
-        const top = entry.rect.top + home.top - entry.home.top;
-        root.style.left = parseFloat(root.style.left) + left - rect.left + 'px';
-        root.style.top = parseFloat(root.style.top) + top - rect.top + 'px';
+    // Puts a portalled root over its holder. Measured after the move: the new
+    // parent decides the containing block.
+    function pin(root) {
+        const holder = portalled.get(root).holder.getBoundingClientRect();
+        const cs = getComputedStyle(root);
+        const origin = containingBlockOffset(root);
+        root.style.left = holder.left - origin.x - parseFloat(cs.marginLeft) + 'px';
+        root.style.top = holder.top - origin.y - parseFloat(cs.marginTop) + 'px';
     }
 
     function position(panel, trigger) {
@@ -347,8 +356,8 @@
     document.addEventListener('animationend', function (e) {
         document.querySelectorAll('[data-pjx-select-portal]').forEach(function (root) {
             const entry = portalled.get(root);
-            if (!entry || !e.target.contains(entry.parent)) return;
-            follow(root);
+            if (!entry || !e.target.contains(entry.holder)) return;
+            pin(root);
             const parts = partsOf(root);
             if (parts.trigger) position(parts.panel, parts.trigger);
         });

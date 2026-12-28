@@ -20,6 +20,9 @@
 - `PJXLazyLoad` swaps only itself: an ancestor's `hx-target` no longer makes it replace the
   whole container.
 - `PJXSelect`'s search box has an accessible name.
+- `PJXSelect(portal=True)` keeps focus while it opens and closes, so inside a modal the
+  first Escape closes only its panel, and the content around it no longer closes up
+  while it is open.
 - `PJXTabGroup` selects a tab again after an htmx swap replaces tabs inside it, instead of
   leaving every panel hidden.
 - `PJXTooltip`: Escape hides the open tip (inside a modal, without closing the dialog).
@@ -43,6 +46,8 @@
 - `PJXModal` slides in and out without a transform, and no longer scales. An app that
   positions the dialog with its own `top` sees a longer slide.
 - A `PJXLazyLoad` that relied on an inherited `hx-target` passes it in `extra_attrs`.
+- An open `PJXSelect(portal=True)` leaves an empty `aria-hidden` placeholder of its size
+  in its place.
 - The `state_hash()` of a component with nested auto ids changes once, so such a region is
   sent once after the upgrade. A `pjx-<n>` id written by hand in slot markup no longer
   counts in the hash either.

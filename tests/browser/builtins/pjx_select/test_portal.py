@@ -214,3 +214,29 @@ def test_the_keyboard_drives_a_portalled_select_inside_a_modal_dialog(page: Page
     assert page.evaluate(
         "document.querySelector('.pjx-select__label').textContent"
     ) == ("Apple")
+
+
+# The select between two paragraphs, with margins of its own, so the dialog's
+# height depends on the room it takes.
+IN_FLOW = f"""
+<style> #root {{ margin: 6px 0; }} </style>
+<dialog id="dialog" style="width: 300px;"><p>above</p>{ROOT}<p>below</p></dialog>
+""".replace("PORTAL", "data-pjx-select-portal")
+
+FOCUS_IN_ROOT = "document.getElementById('root').contains(document.activeElement)"
+
+
+def test_a_select_opened_by_mouse_in_a_dialog_keeps_focus_and_its_room(page: Page):
+    """Fails when moving the root out of the dialog's flow drops focus to the
+    page (Escape then closes the whole dialog) or lets the dialog shrink."""
+    _load(page, IN_FLOW)
+    height = page.evaluate("document.getElementById('dialog').offsetHeight")
+    page.click("[data-pjx-select-trigger]")
+    assert page.evaluate(FOCUS_IN_ROOT) is True
+    assert page.evaluate("document.getElementById('dialog').offsetHeight") == height
+
+    page.keyboard.press("Escape")
+    assert page.evaluate("document.getElementById('panel').hidden") is True
+    assert page.evaluate("document.getElementById('dialog').open") is True
+    assert page.evaluate(FOCUS_IN_ROOT) is True
+    assert page.evaluate("document.getElementById('dialog').offsetHeight") == height
