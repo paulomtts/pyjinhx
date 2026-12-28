@@ -351,3 +351,45 @@ def test_auto_ids_anywhere_in_id_reference_lists_leave_the_hash_alone(markup: st
         Boxed(content=markup.format(n=1)).state_hash()
         == Boxed(content=markup.format(n=2)).state_hash()
     )
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        pytest.param('<code>&lt;div id="pjx-{n}"&gt;</code>', id="code-sample"),
+        pytest.param('<p>Write id="pjx-{n}" here</p>', id="element-text"),
+        pytest.param("""<i title='see id="pjx-{n}"'>x</i>""", id="in-another-value"),
+        pytest.param('<div id="pjx-{n}" class="a', id="unterminated-value"),
+        pytest.param('<div id="pjx-{n}"', id="unclosed-tag"),
+        pytest.param('<div a="1"id="pjx-{n}">', id="unparsable-attributes"),
+    ],
+)
+def test_auto_id_lookalikes_outside_a_parsed_start_tag_still_count(markup: str):
+    """Fails when slot text is searched for id attributes without first finding
+    a whole start tag: a change that only looks like a minted id is then missed."""
+    assert (
+        Boxed(content=markup.format(n=1)).state_hash()
+        != Boxed(content=markup.format(n=2)).state_hash()
+    )
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        pytest.param(
+            '<input\n    type="checkbox" checked\n    value=on\n    id="pjx-{n}"\n/>',
+            id="multiline-bare-and-unquoted",
+        ),
+        pytest.param(
+            """<i title="a > b" data-x='<b>' ID = "pjx-{n}">x</i>""",
+            id="angle-brackets-in-values",
+        ),
+    ],
+)
+def test_auto_ids_in_any_well_formed_start_tag_leave_the_hash_alone(markup: str):
+    """Fails when the start-tag pattern rejects valid HTML: the region is then
+    swapped on every fan-out."""
+    assert (
+        Boxed(content=markup.format(n=1)).state_hash()
+        == Boxed(content=markup.format(n=2)).state_hash()
+    )

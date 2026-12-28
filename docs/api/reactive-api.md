@@ -66,14 +66,16 @@ Used by OOB swap gating — override for custom hashing.
 Ids minted for nested components (`pjx-1`, `pjx-2`, …) are left out too, since
 they differ on every render. That is the `id` of a nested component nobody gave
 one, and, inside markup a slot already holds as a string, every `pjx-<n>` (or
-`pjx-<n>-…`) token in the attributes that name or refer to ids: `id`, `for`,
+`pjx-<n>-…`) token in the start-tag attributes that name or refer to ids: `id`, `for`,
 `list`, `form`, `headers`, `aria-controls`, `aria-labelledby`,
 `aria-describedby`, `aria-owns`, `aria-activedescendant`, and `#pjx-<n>` in
 `hx-target`, `hx-include`, `hx-indicator` and `hx-disabled-elt` (also
 `data-hx-*`). In slot markup this cannot tell a minted id from one you wrote as
-`pjx-<n>` by hand, so such an id does not count either, and neither does slot text that merely looks like such an attribute (`<p>set id="pjx-1"</p>`). An id you set on a
-component counts, and so does any other text or attribute: `value="pjx-1"` and
-`value="pjx-2"` hash differently.
+`pjx-<n>` by hand, so such an id does not count either. Neither does a tag
+written out literally inside a `<script>` or an HTML comment, which is read like
+any other tag. An id you set on a component counts, and so does any other text or
+attribute: `<p>set id="pjx-1"</p>` and `value="pjx-1"` each hash differently
+from their `pjx-2` form. Markup that does not parse as a start tag counts whole.
 
 ```python
 state_hash_exclude: ClassVar[frozenset[str]] = frozenset({"id"})

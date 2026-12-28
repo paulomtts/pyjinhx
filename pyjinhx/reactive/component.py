@@ -37,24 +37,56 @@ from pyjinhx.reactive.cache import cache_get, cache_has, cache_put
 from pyjinhx.reactive.keys import coerce_load_key_str, coerce_reactive_key
 from pyjinhx.rendering.session import get_load_context
 
-# An attribute that names an id or refers to ids, by id list or selector.
-_ID_ATTRIBUTE = re.compile(
-    r"""(\s(?:id|for|list|form|headers"""
-    r"""|aria-(?:controls|labelledby|describedby|owns|activedescendant)"""
-    r"""|(?:data-)?hx-(?:target|include|indicator|disabled-elt))\s*=\s*)(["'])(.*?)\2""",
-    re.IGNORECASE | re.DOTALL,
+# The attributes that name an id or refer to ids, by id list or selector.
+_ID_ATTRIBUTES = frozenset(
+    {"id", "for", "list", "form", "headers"}
+    | {
+        f"aria-{name}"
+        for name in (
+            "controls",
+            "labelledby",
+            "describedby",
+            "owns",
+            "activedescendant",
+        )
+    }
+    | {
+        f"{prefix}hx-{name}"
+        for prefix in ("", "data-")
+        for name in ("target", "include", "indicator", "disabled-elt")
+    }
 )
+
+# One attribute, its name and its value when quoted, and a whole start tag made
+# of them. Matching the tag first keeps text that only looks like an attribute,
+# in content or inside another value, out of reach.
+_ATTRIBUTE_PATTERN = (
+    r"""\s+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|[^\s"'=<>`]+))?"""
+)
+_ATTRIBUTE = re.compile(_ATTRIBUTE_PATTERN)
+_START_TAG = re.compile(rf"<[A-Za-z][^\s/<>\"'=]*(?:{_ATTRIBUTE_PATTERN})*\s*/?>")
 
 # A minted id, or one derived from it, as a token or a #selector in such an
 # attribute: pjx-3, pjx-3-menu, #pjx-3-results, "#pjx-3 .row".
 _AUTO_ID = re.compile(r"(^|[\s#])pjx-\d+(?!\w)")
 
 
+def _blank_attribute(attribute: re.Match[str]) -> str:
+    """Blank the minted ids in one matched attribute, if it names or refers to ids."""
+    text = attribute[0]
+    quoted = 2 if attribute[2] is not None else 3
+    if attribute[1].lower() not in _ID_ATTRIBUTES or attribute[quoted] is None:
+        return text
+    start, end = (at - attribute.start() for at in attribute.span(quoted))
+    return text[:start] + _AUTO_ID.sub(r"\1pjx-", text[start:end]) + text[end:]
+
+
 def _blank_auto_ids(markup: str) -> str:
-    """Blank minted ids in the id attributes of ``markup`` to ``pjx-``."""
-    return _ID_ATTRIBUTE.sub(
-        lambda m: m[1] + m[2] + _AUTO_ID.sub(r"\1pjx-", m[3]) + m[2], markup
-    )
+    """Blank minted ids in the id attributes of ``markup``'s start tags to ``pjx-``.
+
+    Anything that does not parse as a start tag is left as it is, so it counts.
+    """
+    return _START_TAG.sub(lambda tag: _ATTRIBUTE.sub(_blank_attribute, tag[0]), markup)
 
 
 def _drop_auto_ids(component: BaseComponent, dumped: dict[str, Any]) -> None:
