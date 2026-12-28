@@ -246,3 +246,54 @@ def test_selecting_an_outer_tab_leaves_the_nested_group_alone(
     ]
     assert page.evaluate(SHOWN) == ["o1-p", "i2-p", "m2-p"]
     assert page.evaluate("reveals") == [["i2-p", "trigger"], ["m2-p", "trigger"]]
+
+
+def test_arrows_rove_and_wrap_only_within_the_focused_tablist(
+    page: Page, session: RenderSession
+):
+    """Fails when arrows rove over every tab inside the group: ArrowRight from
+    ``m2`` lands on ``i1``."""
+    _serve_nested(page, session, {})
+    page.focus("#m1")
+    for key, focused, m1, m2 in [
+        ("ArrowRight", "m2", -1, 0),
+        ("ArrowRight", "m1", 0, -1),
+        ("ArrowLeft", "m2", -1, 0),
+    ]:
+        page.keyboard.press(key)
+        assert page.evaluate("document.activeElement.id") == focused
+        assert page.evaluate(STATE) == [
+            ["o1", "true", 0],
+            ["o2", "false", -1],
+            ["m1", "true", m1],
+            ["m2", "false", m2],
+            ["i1", "true", 0],
+            ["i2", "false", -1],
+        ]
+    assert page.evaluate(SHOWN) == ["o1-p", "m1-p", "i1-p"]
+    assert page.evaluate("reveals") == []
+
+
+def test_arrows_in_the_innermost_tablist_leave_the_outer_levels_unmoved(
+    page: Page, session: RenderSession
+):
+    """Fails when arrows rove over every tablist tab in the document: ArrowLeft
+    from ``i1`` lands on ``m2``."""
+    _serve_nested(page, session, {})
+    page.focus("#i1")
+    for key, focused, i1, i2 in [
+        ("ArrowLeft", "i2", -1, 0),
+        ("ArrowRight", "i1", 0, -1),
+    ]:
+        page.keyboard.press(key)
+        assert page.evaluate("document.activeElement.id") == focused
+        assert page.evaluate(STATE) == [
+            ["o1", "true", 0],
+            ["o2", "false", -1],
+            ["m1", "true", 0],
+            ["m2", "false", -1],
+            ["i1", "true", i1],
+            ["i2", "false", i2],
+        ]
+    assert page.evaluate(SHOWN) == ["o1-p", "m1-p", "i1-p"]
+    assert page.evaluate("reveals") == []
