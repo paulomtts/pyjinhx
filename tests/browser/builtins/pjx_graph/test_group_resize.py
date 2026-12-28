@@ -711,3 +711,20 @@ def test_a_grown_group_keeps_its_ports_where_they_were(page, page_errors, sessio
     assert page.evaluate(PORT_DROPS) == pytest.approx([120, 120, 120], abs=0.5)
     assert read["end"] == pytest.approx(read["port"], abs=0.5)
     assert page_errors == []
+
+
+def test_a_grown_group_keeps_its_ports_through_a_later_resize(
+    page, page_errors, session
+):
+    """Fails if a handle resize drops the pin a growth wrote: the ports would
+    go back to half the resized group's height."""
+    group = _group(in_port=True, out_ports=("done",), inner_ports=("each",))
+    _serve(page, _stage(session, group=group))
+    rh._mutate(page, rh._set("#g-m1", "data-y", "20"), reconcile="g")
+    rh._frames(page)
+    assert _box(page, "g-grp") == [40, 20, 400, 300]
+    assert page.evaluate(PORT_DROPS) == pytest.approx([120, 120, 120], abs=0.5)
+    _drag(page, _center(page, HANDLE))
+    assert _box(page, "g-grp") == [40, 20, 460, 340]
+    assert page.evaluate(PORT_DROPS) == pytest.approx([120, 120, 120], abs=0.5)
+    assert page_errors == []
