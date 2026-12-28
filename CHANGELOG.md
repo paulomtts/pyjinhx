@@ -8,11 +8,14 @@
   `PJXDropdown(align="end")` lines up with the trigger's end edge.
 - `portal=True` on `PJXPopover`, `PJXDropdown`, `PJXSelect`, `PJXRosterPicker` and
   `PJXTooltip` works inside an open `PJXModal` or `PJXDrawer`: the floating part moves into
-  the dialog, on top and usable by mouse and keyboard, instead of behind it. Escape on an
-  open popover no longer also closes the dialog around it.
-- `ReactiveComponent.state_hash()` ignores the auto ids (`pjx-<n>`) of nested components
-  and of rendered markup in slots, so an unchanged region is no longer swapped on every
-  fan-out.
+  the dialog, on top and usable by mouse and keyboard, instead of behind it, also when
+  the dialog has its own `transform`, `translate`, `filter` or `contain`. Escape that
+  closes a popover panel in a dialog no longer also closes that dialog.
+- `ReactiveComponent.state_hash()` ignores the auto ids (`pjx-<n>`) of nested components,
+  and those in the id attributes (`id`, `for`, `aria-controls`, `hx-target`, …) of
+  rendered markup in slots, so most unchanged regions are no longer swapped on every
+  fan-out. A few auto ids still count (inside plain pydantic models, for example); they
+  cost an extra swap, never a missed one.
 - `PJXLazyLoad` swaps only itself: an ancestor's `hx-target` no longer makes it replace the
   whole container.
 - `PJXSelect`'s search box has an accessible name.
@@ -21,13 +24,15 @@
 - `PJXTooltip`: Escape hides the open tip (inside a modal, without closing the dialog), and
   the pointer can move onto the tip without it disappearing (WCAG 1.4.13).
 - `PJXConfirmDialog`: a swap that replaced the button while the dialog was open no longer
-  drops the confirmed request without a word.
+  drops the confirmed request without a word. The element with the same id sends it when
+  it would send the same request (verb, URL, values, question, and the `hx-*` attributes
+  that change what is sent or where the answer goes) and is not disabled.
 
 ### Added
 - `PJXSelect(filter_placeholder="Search…")`: the search box's placeholder and accessible
   name.
-- `pjx:confirm:stale`: fired when a confirmed request cannot be sent, because its element
-  is gone and no element with the same id asks for the identical request.
+- `pjx:confirm:stale`: fired when a confirmed request is not sent, because its element is
+  gone and no enabled element with the same id would send the same request.
 
 ### Changed
 - Inside an open modal dialog, a portalled panel, select, list or tooltip is moved into
@@ -37,8 +42,9 @@
   positions the dialog with its own `top` sees a longer slide.
 - A `PJXLazyLoad` that relied on an inherited `hx-target` passes it in `extra_attrs`.
 - A shown tooltip tip takes pointer events, so it catches clicks on what is under it.
-- Every `state_hash()` of a component with nested auto ids changes once, so each such region
-  is sent once after the upgrade.
+- The `state_hash()` of a component with nested auto ids changes once, so such a region is
+  sent once after the upgrade. A `pjx-<n>` id written by hand in slot markup no longer
+  counts in the hash either.
 
 ## 1.21.0 — Named tooltip triggers (2026-12-20)
 
