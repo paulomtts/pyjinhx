@@ -1986,7 +1986,7 @@ HTMX deferred-content loader: an element that fetches `url` on a computed trigge
     | `url` | `str` | required | Endpoint for the deferred content (`hx-get`). |
     | `when` | literal | `"viewport"` | `viewport` (scroll-revealed), `reveal` (`pjx:reveal` from nearest `[data-pjx-region]`), `load` (immediately). Overridden by `trigger`. |
     | `trigger` | `str` | `""` | Explicit `hx-trigger` value; overrides `when` entirely when set. |
-    | `swap` | `str` | `"outerHTML"` | `hx-swap` strategy. The default self-replaces the element. |
+    | `swap` | `str` | `"outerHTML"` | `hx-swap` strategy. The default self-replaces the element. The root also writes `hx-target="this"`, so a `hx-target` on an ancestor never redirects the swap; pass `hx-target` in `extra_attrs` to swap somewhere else. |
     | `tag` | literal | `"div"` | Rendered root element: `div`, `li` (inside a `<ul>`/`<ol>`), or `tr` (inside a `<tbody>`). Lets the loader sit directly in a list or table. |
     | `content` | `str \| BaseComponent` | `""` | Placeholder / loading indicator shown until the fetch lands (e.g. a [`PJXSkeleton`](#pjxskeleton) or "Loading…"). |
 

@@ -101,6 +101,20 @@ class TestRender:
     def test_class_name_is_appended_to_the_root_class(self, session):
         assert 'class="pjx-lazy-load compact"' in _html(session, class_name="compact")
 
+    def test_the_root_targets_itself(self, session):
+        """Fails when the root leaves out ``hx-target="this"``.
+
+        Without it the request inherits an ancestor's ``hx-target`` and the
+        response replaces that whole container instead of the placeholder.
+        """
+        assert 'hx-target="this"' in _html(session)
+
+    @pytest.mark.parametrize("name", ["hx-target", "HX-Target", "data-hx-target"])
+    def test_a_target_in_extra_attrs_replaces_the_default(self, session, name):
+        html = _html(session, extra_attrs={name: "#list"})
+        assert f'{name}="#list"' in html
+        assert html.lower().count("hx-target=") == 1
+
 
 class TestErrorAffordance:
     def test_default_error_text_rides_on_the_root(self, session):
