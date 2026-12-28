@@ -831,6 +831,43 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         endGesture();
       }
 
+      // Group events go on the stage root, like every other graph event.
+      function reportGroup(name, detail, cancelable) {
+        return root.dispatchEvent(new CustomEvent('pjx:graph:group:' + name,
+          { bubbles: true, cancelable: cancelable, detail: detail }));
+      }
+
+      // Screen space, so the test holds at any zoom; an edge counts as
+      // inside. A group with no laid-out box holds nothing.
+      function holds(group, x, y) {
+        const box = group.getBoundingClientRect();
+        return box.width > 0 && box.height > 0
+          && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+      }
+
+      // The group a drop leaves and the one it enters, each an id or null,
+      // or null when nothing changes. Read from the member attribute at each
+      // release, since the app owns membership. A group is never a member,
+      // and a group this stage does not show cannot be left.
+      function groupChange(node) {
+        if (node.hasAttribute('data-pjx-graph-group')) return null;
+        const box = node.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        const groups = nodesOf(root, viewport)
+          .filter((el) => el.hasAttribute('data-pjx-graph-group'));
+        const named = node.getAttribute('data-pjx-graph-group-member');
+        const own = groups.find((group) => group.getAttribute('data-node-id') === named);
+        // The own group wins over one painted above it, so a member moved
+        // inside its box never leaves.
+        if (own && holds(own, x, y)) return null;
+        // The last one holding the centre is painted on top.
+        const target = groups.filter((group) => holds(group, x, y)).pop();
+        const leave = own ? named : null;
+        const enter = target ? target.getAttribute('data-node-id') : null;
+        return leave === null && enter === null ? null : { leave: leave, enter: enter };
+      }
+
       // A cancelled pointer is not a drop: the browser took the gesture, so
       // every carried element goes back to where it was and nothing is
       // stored or reported.
@@ -845,6 +882,18 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       // listener reading only id, x and y sees the drag it saw before.
       function drop(done) {
         swallowClick();
+        // Asked before anything is stored or reported, so a veto of either
+        // half leaves the drop as if it never happened.
+        const node = done.items[0].node;
+        const change = groupChange(node);
+        const detail = (group) => ({ node: node.getAttribute('data-node-id'), group: group });
+        if (change && ((change.leave !== null
+              && !reportGroup('before-leave', detail(change.leave), true))
+            || (change.enter !== null
+              && !reportGroup('before-enter', detail(change.enter), true)))) {
+          revert(done);
+          return;
+        }
         const moves = done.items.map((item) => {
           const id = item.node.getAttribute('data-node-id');
           const x = item.startX + done.shiftX;
@@ -859,6 +908,13 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         const first = moves[0];
         root.dispatchEvent(new CustomEvent('pjx:graph:move',
           { bubbles: true, detail: { id: first.id, x: first.x, y: first.y, moves: moves } }));
+        if (!change) return;
+        if (change.leave !== null) reportGroup('leave', detail(change.leave), false);
+        if (change.enter !== null) reportGroup('enter', detail(change.enter), false);
+        // Set after both events, so their listeners still read the old
+        // value; for display only, until the app re-renders the node.
+        if (change.enter !== null) node.setAttribute('data-pjx-graph-group-member', change.enter);
+        else node.removeAttribute('data-pjx-graph-group-member');
       }
 
       function block(event) {

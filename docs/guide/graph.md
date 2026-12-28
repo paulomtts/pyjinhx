@@ -193,6 +193,14 @@ Opening the panel is the app's job; see [Events and JavaScript API](#events-and-
   editable content does not drag, and neither does a node without a valid `data-x`/`data-y`.
   Dropped positions are whole pixels. If the browser takes the gesture over (`pointercancel`), the
   node goes back to where it was and no `move` fires.
+- **Dropping a node into or out of a group**: a node released with its centre inside a group's box
+  fires `pjx:graph:group:before-enter`; a member released with its centre outside its group fires
+  `pjx:graph:group:before-leave` (both, leave first, when it goes from one group into another).
+  Canceling either puts the node back where the drag began, and nothing is stored or reported.
+  Otherwise `move` fires, then `leave` and `enter`, and the engine updates the node's
+  `data-pjx-graph-group-member` for display; the app owns membership and re-renders. Where groups
+  overlap, the node's own group wins, then the one painted on top. A group dragged by its tab, and
+  the members it carries, are never judged.
 - **Dragging from an out-port** draws a dashed wire. Releasing it over another node of the same
   stage fires `pjx:graph:wire`. Releasing it on the source node or on empty canvas cancels. The app
   can veto a wire when it starts and when it lands; see [Steering a wire](#steering-a-wire).
@@ -224,6 +232,10 @@ are data fields.
 | `pjx:graph:select-edge` | `{id}` | no | An edge was selected. |
 | `pjx:graph:deselect` | `null` | no | The selection was cleared by a background click or `deselect()`. |
 | `pjx:graph:move` | `{id, x, y}` | no | A node was dropped after a drag. `x`/`y` are world pixels. |
+| `pjx:graph:group:before-enter` | `{node, group}` | yes | Node `node` was released with its centre inside group `group`'s box and is not its member. Canceling it puts the node back; no `move` fires. |
+| `pjx:graph:group:enter` | `{node, group}` | no | The drop entered `group`, after its `move` and any `leave`. The engine then sets the node's `data-pjx-graph-group-member`. |
+| `pjx:graph:group:before-leave` | `{node, group}` | yes | Member `node` was released with its centre outside its group `group`'s box. Canceling it puts the node back; no `move` fires. |
+| `pjx:graph:group:leave` | `{node, group}` | no | The drop left `group`, after its `move`. The engine then removes the attribute, unless the node entered another group. |
 | `pjx:graph:wire-start` | `{from, port, kind}` | yes | A press on an out-port passed the drag slop. Canceling it draws no wire and fires nothing more for this press. |
 | `pjx:graph:before-wire` | `{from, port, to, kind, to_port}` | yes | A started wire was released over node `to`. Canceling it means no `wire`. |
 | `pjx:graph:wire` | `{from, port, to, kind, to_port}` | no | A wire from `from`'s out-port `port` was released over node `to` (its in-port `to_port`, or `""`). |
