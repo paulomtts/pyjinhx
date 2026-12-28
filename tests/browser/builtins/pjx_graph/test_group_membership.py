@@ -43,7 +43,8 @@ GROUP_EVENTS = (
 
 # Recorded at dispatch, from before the asset runs.
 EVENTS = """window.__events = [];
-['move', 'select', 'group:before-enter', 'group:enter', 'group:before-leave', 'group:leave'].forEach(
+['move', 'select', 'wire', 'wire-end',
+ 'group:before-enter', 'group:enter', 'group:before-leave', 'group:leave'].forEach(
     (name) => document.addEventListener('pjx:graph:' + name, (event) => window.__events.push({
         type: name, detail: event.detail, target: event.target.id,
         cancelable: event.cancelable, bubbles: event.bubbles})));"""
@@ -294,6 +295,30 @@ def _everyone(session) -> str:
         nodes=[*_members(), *_free()],
         group=_groups(session, _group(), _second(x=880)),
     )
+
+
+def _wire(page: Page, start: tuple[int, int], end: tuple[int, int]) -> None:
+    """Press at start, move to end in steps, release."""
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.mouse.move(*end, steps=6)
+    page.mouse.up()
+
+
+def _wired_to_grp(source: str) -> dict:
+    return {
+        "type": "wire",
+        "detail": {
+            "from": source,
+            "port": "out",
+            "to": "grp",
+            "kind": "",
+            "to_port": "",
+        },
+        "target": "g",
+        "cancelable": False,
+        "bubbles": True,
+    }
 
 
 # Enter
@@ -868,4 +893,25 @@ def test_members_lists_only_this_stages_nodes_in_document_order(
         _refusal(page, "setMember", "x1", None)
         == 'pjx.graph.groups.setMember: no node "x1"'
     )
+    assert page_errors == []
+
+
+# A wire on the tab
+
+
+def test_a_wire_released_on_the_tab_lands_on_the_in_port(page, page_errors, session):
+    """Fails if a release on the group's tab reports no wire, a wire to another
+    node or in-port, or a wire-end reason other than wired, whether the wire
+    comes from outside the group or from one of its members."""
+    nodes = [
+        _node("m1", 80, 120, group="grp", out_ports=("out",)),
+        _node("n1", 600, 100, out_ports=("out",)),
+    ]
+    _serve(page, _stage(session, nodes=nodes, group=_group(in_port=True)))
+    tab = _center(page, "#g-grp .pjx-graph__group-tab")
+    _wire(page, _center(page, "#g-n1 [data-pjx-graph-port='out']"), tab)
+    _wire(page, _center(page, "#g-m1 [data-pjx-graph-port='out']"), tab)
+    assert _events(page, "wire") == [_wired_to_grp("n1"), _wired_to_grp("m1")]
+    reasons = [e["detail"]["reason"] for e in _events(page, "wire-end")]
+    assert reasons == ["wired", "wired"]
     assert page_errors == []
