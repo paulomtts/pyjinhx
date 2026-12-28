@@ -63,6 +63,13 @@ SHA-256 of canonical sorted JSON from `model_dump(mode="json")` with
 `state_hash_exclude` applied (`id` excluded by default on `ReactiveComponent`).
 Used by OOB swap gating — override for custom hashing.
 
+Ids minted for nested components (`pjx-1`, `pjx-2`, …) are left out too, since
+they differ on every render: the `id` of a nested component nobody gave one, and
+attribute values that start with such an id (`id="pjx-3"`,
+`aria-controls="pjx-3-menu"`, `hx-target="#pjx-3-results"`) inside markup a slot
+already holds as a string. An id you set yourself still counts, and so does any
+other text, so a slot reading `pjx-1` and one reading `pjx-2` hash differently.
+
 ```python
 state_hash_exclude: ClassVar[frozenset[str]] = frozenset({"id"})
 ```

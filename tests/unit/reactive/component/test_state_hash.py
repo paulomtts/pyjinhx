@@ -4,6 +4,7 @@ from enum import Enum
 
 from pydantic import BaseModel
 
+from pyjinhx.components.base import BaseComponent, Slot
 from pyjinhx.reactive.component import ReactiveComponent
 
 
@@ -235,3 +236,79 @@ def test_a_class_that_excludes_nothing_hashes_its_id_too():
         state_hash_exclude = frozenset()
 
     assert Bare(id="one").state_hash() != Bare(id="two").state_hash()
+
+
+class Tag(BaseComponent):
+    label: str = "t"
+    content: Slot = ""
+
+
+class Boxed(ReactiveComponent):
+    label: str = ""
+    content: Slot = ""
+
+
+class Holder(ReactiveComponent):
+    tag: Tag | None = None
+
+
+def test_auto_ids_of_slotted_components_leave_the_hash_alone():
+    """Fails when a slotted component's minted ``pjx-<n>`` id is hashed.
+
+    Each instance mints a fresh id, so two renders of unchanged state would
+    never hash the same and the region would be swapped every time.
+    """
+    assert Boxed(content=Tag()).state_hash() == Boxed(content=Tag()).state_hash()
+    assert (
+        Boxed(content=[Tag(), Tag()]).state_hash()
+        == Boxed(content=[Tag(), Tag()]).state_hash()
+    )
+    assert (
+        Holder(tag=Tag(content=Tag())).state_hash()
+        == Holder(tag=Tag(content=Tag())).state_hash()
+    )
+
+
+def test_an_explicit_id_on_a_slotted_component_still_counts():
+    assert (
+        Boxed(content=Tag(id="a")).state_hash()
+        != Boxed(content=Tag(id="b")).state_hash()
+    )
+    assert (
+        Holder(tag=Tag(content=Tag(id="a"))).state_hash()
+        != Holder(tag=Tag(content=Tag(id="b"))).state_hash()
+    )
+
+
+def test_auto_ids_in_rendered_slot_markup_leave_the_hash_alone():
+    """Fails when ``pjx-<n>`` ids inside markup a slot already holds are hashed."""
+
+    def markup(n: int) -> str:
+        return (
+            f"<span id=\"pjx-{n}\" aria-controls='pjx-{n}-menu'>x</span>"
+            f'<div hx-target="#pjx-{n}-results"></div>'
+        )
+
+    assert (
+        Boxed(content=markup(1)).state_hash() == Boxed(content=markup(2)).state_hash()
+    )
+    assert (
+        Holder(tag=Tag(content=markup(1))).state_hash()
+        == Holder(tag=Tag(content=markup(2))).state_hash()
+    )
+
+
+def test_auto_id_lookalikes_outside_slot_attributes_still_count():
+    assert Boxed(content="pjx-1").state_hash() != Boxed(content="pjx-2").state_hash()
+    assert (
+        Boxed(content='<i title="see pjx-1">').state_hash()
+        != Boxed(content='<i title="see pjx-2">').state_hash()
+    )
+    assert (
+        Boxed(content='<i id="pjx-1a">').state_hash()
+        != Boxed(content='<i id="pjx-2a">').state_hash()
+    )
+    # A plain string field is text, escaped on render, never markup.
+    assert (
+        Boxed(label='id="pjx-1"').state_hash() != Boxed(label='id="pjx-2"').state_hash()
+    )

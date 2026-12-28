@@ -8,6 +8,7 @@ at registration, never per render.
 import hashlib
 import inspect
 import json
+import re
 from collections.abc import Callable, Iterable
 from enum import Enum
 from typing import (
@@ -35,6 +36,41 @@ from pyjinhx.reactive.backend_health import (
 from pyjinhx.reactive.cache import cache_get, cache_has, cache_put
 from pyjinhx.reactive.keys import coerce_load_key_str, coerce_reactive_key
 from pyjinhx.rendering.session import get_load_context
+
+# An attribute value that is, or starts with, a minted id: id="pjx-3",
+# aria-controls="pjx-3-menu", hx-target="#pjx-3-results".
+_AUTO_ID_ATTRIBUTE = re.compile(r"""(=\s*["']#?)pjx-\d+(?=[-"'])""")
+
+
+def _drop_auto_ids(component: BaseComponent, dumped: dict[str, Any]) -> None:
+    """Take the minted ``pjx-<n>`` ids of nested components out of ``dumped``.
+
+    ``dumped`` is the JSON dump of ``component``. Walks the nested components
+    beside their dumps: one whose id was minted loses its ``id`` key, and a
+    slot holding rendered markup has minted ids in its attribute values
+    blanked to ``pjx-``. An id set by the caller, and any other text, stay.
+    """
+    slot_fields = type(component).__pjx_descriptor__.slot_fields
+    for name, value in dumped.items():
+        if isinstance(value, str) and name in slot_fields:
+            dumped[name] = _AUTO_ID_ATTRIBUTE.sub(r"\1pjx-", value)
+        else:
+            _drop_nested_auto_ids(getattr(component, name, None), value)
+
+
+def _drop_nested_auto_ids(value: Any, dumped: Any) -> None:
+    if isinstance(value, BaseComponent) and isinstance(dumped, dict):
+        # Minted ids count up per instance, so two renders of the same state
+        # would never hash the same. One the caller passed is in model_fields_set.
+        if "id" not in value.model_fields_set:
+            dumped.pop("id", None)
+        _drop_auto_ids(value, dumped)
+    elif isinstance(value, list | tuple) and isinstance(dumped, list):
+        for item, item_dump in zip(value, dumped, strict=False):
+            _drop_nested_auto_ids(item, item_dump)
+    elif isinstance(value, dict) and isinstance(dumped, dict):
+        for key, item in value.items():
+            _drop_nested_auto_ids(item, dumped.get(str(key)))
 
 
 class ReactiveComponent(BaseComponent):
@@ -89,6 +125,7 @@ class ReactiveComponent(BaseComponent):
         """
         exclude = getattr(type(self), "state_hash_exclude", frozenset({"id"}))
         payload = self.model_dump(mode="json", exclude=set(exclude))
+        _drop_auto_ids(self, payload)
         # JSON-mode dump plus sorted, separator-pinned encoding so that dict
         # ordering and non-JSON-native types can't perturb an unchanged state.
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
