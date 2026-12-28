@@ -639,6 +639,10 @@
 
     window.addEventListener('resize', placeOpenPickers);
 
+    // A list opened while a modal slides in was placed by a search box that
+    // had not arrived yet, so it is placed again when the slide ends.
+    document.addEventListener('animationend', placeOpenPickers);
+
     // scroll does not bubble, so only a capture listener hears an ancestor's.
     // A list scrolling its own rows moves nothing it is placed against. The
     // page's own scroll targets document, which has no closest.

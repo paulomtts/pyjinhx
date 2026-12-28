@@ -59,18 +59,18 @@
 }
 
 /* ── Animations ────────────────────────────────────────────── */
-/* Opacity only. A transform on the dialog, even for one frame, makes it the
-   containing block of every position: fixed box inside it, so a portalled
-   panel open during the animation would jump away from its trigger and be
-   clipped by the dialog. */
+/* The slide moves the fixed dialog with top and bottom, never a transform:
+   a transform on the dialog, even for one frame, makes it the containing
+   block of every position: fixed box inside it, so a portalled panel open
+   during the animation would jump away from its trigger and be clipped by
+   the dialog. Panels opened mid-slide are placed again when it ends. The end
+   state is left to the dialog's own inset, so forwards keeps nothing. */
 @keyframes modal-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
+  from { opacity: 0; top: -0.5rem; bottom: 0.5rem; }
 }
 
 @keyframes modal-out {
-  from { opacity: 1; }
-  to   { opacity: 0; }
+  to { opacity: 0; top: -0.5rem; bottom: 0.5rem; }
 }
 
 @keyframes modal-backdrop-in {

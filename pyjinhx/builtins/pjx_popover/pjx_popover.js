@@ -352,5 +352,15 @@
         true
     );
 
+    // A panel opened while a modal slides in was placed by a trigger that
+    // had not arrived yet, so it is placed again when the slide ends.
+    document.addEventListener('animationend', (e) => {
+        portalledRoots.forEach((root) => {
+            const entry = portalled.get(root);
+            const trigger = root.querySelector('[data-pjx-toggle]');
+            if (entry && trigger && e.target.contains(root)) position(entry.panel, root, trigger);
+        });
+    });
+
     pjx.popover = { open: open, close: close, toggle: toggle };
 }());

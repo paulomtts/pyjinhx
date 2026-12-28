@@ -80,3 +80,16 @@ def test_the_modal_never_holds_fixed_boxes_inside_it(page: Page):
         " return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }"
     )
     assert page.evaluate(at_origin), "while closing"
+
+
+def test_the_modal_slides_down_into_place_as_it_opens(page: Page):
+    """Fails when the open animation only fades: the dialog then starts where it ends."""
+    page.set_viewport_size({"width": 800, "height": 600})
+    page.set_content(f"<style>{MODAL_CSS.read_text()}</style>{BODY}")
+    tops = page.evaluate(
+        "() => { const m = document.getElementById('m'); m.showModal();"
+        " const [opening] = m.getAnimations(); opening.pause(); opening.currentTime = 0;"
+        " const start = m.getBoundingClientRect().top; opening.finish();"
+        " return [start, m.getBoundingClientRect().top]; }"
+    )
+    assert tops[1] - tops[0] == 8  # 0.5rem

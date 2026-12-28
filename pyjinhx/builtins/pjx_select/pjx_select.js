@@ -146,7 +146,12 @@
     function portalRoot(root) {
         if (!isPortalled(root) || portalled.has(root)) return;
         const rect = root.getBoundingClientRect();
-        portalled.set(root, { parent: root.parentElement, next: root.nextSibling });
+        portalled.set(root, {
+            parent: root.parentElement,
+            next: root.nextSibling,
+            rect: rect,
+            home: root.parentElement.getBoundingClientRect(),
+        });
         // Fixed positioning at the pre-move rect keeps the trigger visually in
         // place even though it's no longer a descendant of its original,
         // possibly clipping, ancestor.
@@ -170,6 +175,18 @@
         root.style.top = '';
         root.style.width = '';
         entry.parent.insertBefore(root, entry.next);
+    }
+
+    // A portalled root is fixed where it stood, so when its old parent moves
+    // (a modal sliding in) it is moved by as much, less what it moved along.
+    function follow(root) {
+        const entry = portalled.get(root);
+        const home = entry.parent.getBoundingClientRect();
+        const rect = root.getBoundingClientRect();
+        const left = entry.rect.left + home.left - entry.home.left;
+        const top = entry.rect.top + home.top - entry.home.top;
+        root.style.left = parseFloat(root.style.left) + left - rect.left + 'px';
+        root.style.top = parseFloat(root.style.top) + top - rect.top + 'px';
     }
 
     function position(panel, trigger) {
@@ -325,6 +342,17 @@
         renderTrigger(root, parts);
         clearInvalid(parts);
     }
+
+    // A select opened while a modal slides in is placed again when it ends.
+    document.addEventListener('animationend', function (e) {
+        document.querySelectorAll('[data-pjx-select-portal]').forEach(function (root) {
+            const entry = portalled.get(root);
+            if (!entry || !e.target.contains(entry.parent)) return;
+            follow(root);
+            const parts = partsOf(root);
+            if (parts.trigger) position(parts.panel, parts.trigger);
+        });
+    });
 
     document.addEventListener('click', function (e) {
         const option = e.target.closest('[data-pjx-select-option]');
