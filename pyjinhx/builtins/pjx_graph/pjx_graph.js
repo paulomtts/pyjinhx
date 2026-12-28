@@ -819,7 +819,8 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
           saveOverride(view.key, id, { x: done.x, y: done.y, base: { x: baseX, y: baseY } });
         }
         root.dispatchEvent(new CustomEvent('pjx:graph:move',
-          { bubbles: true, detail: { id: id, x: done.x, y: done.y } }));
+          { bubbles: true, detail: { id: id, x: done.x, y: done.y,
+            moves: [{ id: id, x: done.x, y: done.y }] } }));
       }
 
       function block(event) {
