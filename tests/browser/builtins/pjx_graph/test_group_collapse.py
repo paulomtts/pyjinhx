@@ -805,3 +805,67 @@ def test_a_drop_out_of_an_expanded_group_keeps_the_node_shown(
     assert page.get_attribute("#g-m1", "data-pjx-graph-group-member") is None
     assert not _hidden(page, "g-m1")
     assert page_errors == []
+
+
+# A group the server renders without collapsible
+
+
+def test_a_group_swapped_in_without_its_button_shows_expanded(
+    page, page_errors, session
+):
+    """Fails if a collapse the user made is applied to a group the server now
+    renders with collapsible=False: it would stay collapsed with no button to
+    expand it. The collapse is forgotten, so it does not come back either."""
+    _serve(page, _stage(session))
+    _click(page)
+    before = _rendered(page)
+    _mutate(
+        page,
+        _replace("#g-grp", _html(session, _group(collapsible=False))),
+        reconcile="g",
+    )
+    _settle(page, before)
+    assert not _collapsed(page)
+    assert not _hidden(page, "g-m1")
+    assert not _hidden(page, "g-m2")
+    assert not any(path["anchored"] for path in _paths(page).values())
+    assert _record(page)["collapsed"] == []
+    before = _rendered(page)
+    _mutate(page, _replace("#g-grp", _html(session, _group())), reconcile="g")
+    _settle(page, before)
+    assert not _collapsed(page)
+    assert _expanded(page) == "true"
+    assert page_errors == []
+
+
+@pytest.mark.parametrize("collapsible", [False, True])
+def test_a_stored_collapse_applies_only_to_a_group_with_a_button(
+    page, page_errors, session, collapsible
+):
+    """Fails if a stored collapse is applied at mount to a group with no
+    button, or no longer applied to one that has it."""
+    _serve(
+        page,
+        _stage(session, group=_group(collapsible=collapsible)),
+        record={"view": IDENTITY_VIEW, "collapsed": ["grp"]},
+    )
+    assert _collapsed(page) is collapsible
+    assert _hidden(page, "g-m1") is collapsible
+    assert _record(page)["collapsed"] == (["grp"] if collapsible else [])
+    assert page_errors == []
+
+
+def test_a_call_keeps_a_group_without_a_button_collapsed_over_a_reconcile(
+    page, page_errors, session
+):
+    """Fails if a reconcile expands a group the app collapsed by call: the
+    group is the same element, so the app's choice holds."""
+    _serve(page, _stage(session, group=_group(collapsible=False)))
+    assert _collapse(page, "'grp', true") == {"value": True}
+    _call(page, "reconcile")
+    assert _collapsed(page)
+    assert _hidden(page, "g-m1")
+    assert _collapse(page, "'grp', false") == {"value": True}
+    assert not _collapsed(page)
+    assert not _hidden(page, "g-m1")
+    assert page_errors == []

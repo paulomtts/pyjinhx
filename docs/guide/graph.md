@@ -325,7 +325,11 @@ pjx.graph.groups.collapse(root, groupId, collapsed)
 collapses (`collapsed === true`) or expands (`false`) group `groupId` of stage `root`, the same
 way the button does: same look, same single event, same storage write. It returns `true` when
 the group's state changed and `false` when it already was in that state (then nothing is fired
-or stored). It also works on a group rendered without `collapsible`, which has no button. It
+or stored). It also works on a group rendered without `collapsible`, which has no button; that
+collapse holds while the group stays the same element. A group that shows with no button and
+that no call collapsed is never shown collapsed: when the server renders it again without
+`collapsible`, or a stored collapse names it, it shows expanded, its id is dropped from the
+collapsed ids, and no event fires. It
 throws an `Error` whose message starts with `pjx.graph.groups.collapse: ` when `root` is not a
 mounted `[data-pjx-graph]` stage, when `groupId` names none of this stage's groups (a plain
 node's id, a nested stage's group or a non-string included), or when `collapsed` is not a

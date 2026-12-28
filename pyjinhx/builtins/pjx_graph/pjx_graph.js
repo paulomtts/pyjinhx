@@ -555,6 +555,9 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     // The members the engine hid for a collapse. hidden is the app's too, so
     // only these are ever shown again.
     const hiddenByCollapse = new WeakSet();
+    // Groups with no button that the app collapsed by call. Kept by element,
+    // so the same group keeps the app's choice over a reconcile.
+    const collapsedByCall = new WeakSet();
 
     // The group's own button; one in a nested stage in its body is not it.
     function collapseButton(group) {
@@ -567,13 +570,21 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     // A member the app hid itself is left to the app. It fires nothing, and
     // writes nothing that already holds, so with no collapsed ids it changes
     // nothing. A collapsed id whose group the stage does not show hides
-    // nobody, so a member that left a collapsed group shows again.
+    // nobody, so a member that left a collapsed group shows again. A group
+    // that shows with no button, and that no call collapsed, could never be
+    // expanded, so its collapse is forgotten.
     function syncCollapsed() {
       const nodes = nodesOf(root, viewport);
       const folded = new Set();
+      let forgot = false;
       nodes.filter((el) => el.hasAttribute('data-pjx-graph-group')).forEach((group) => {
-        const on = collapsed.has(group.getAttribute('data-node-id'));
-        if (on) folded.add(group.getAttribute('data-node-id'));
+        const id = group.getAttribute('data-node-id');
+        if (collapsed.has(id) && !collapseButton(group) && !collapsedByCall.has(group)) {
+          collapsed.delete(id);
+          forgot = true;
+        }
+        const on = collapsed.has(id);
+        if (on) folded.add(id);
         if (group.hasAttribute('data-pjx-graph-group-collapsed') !== on) {
           group.toggleAttribute('data-pjx-graph-group-collapsed', on);
         }
@@ -594,6 +605,7 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
           hiddenByCollapse.delete(node);
         }
       });
+      if (forgot && view.key) saveCollapsed(view.key, Array.from(collapsed));
     }
 
     // The one path that collapses or expands a group. Collapse is CSS on the
@@ -605,6 +617,8 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       const id = group.getAttribute('data-node-id');
       if (collapsed.has(id) === on) return false;
       if (on) collapsed.add(id); else collapsed.delete(id);
+      if (on && !collapseButton(group)) collapsedByCall.add(group);
+      else collapsedByCall.delete(group);
       if (view.key) saveCollapsed(view.key, Array.from(collapsed));
       syncCollapsed();
       redraw();
