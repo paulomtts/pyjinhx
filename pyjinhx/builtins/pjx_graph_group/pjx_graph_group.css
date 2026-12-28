@@ -186,6 +186,10 @@
   border: 1px solid var(--pjx-graph-node-color, var(--pjx-graph-group-border));
   border-radius: 50%;
   background: var(--pjx-graph-port-bg, var(--pjx-color-surface, #ffffff));
+  /* Above the edge plane, which paints after the groups: the connections
+     on a port end on it and would otherwise take its presses. The node
+     layer sits higher still, so a card over a port keeps its own. */
+  z-index: 1;
 }
 
 .pjx-graph__group > .pjx-graph__port--in {

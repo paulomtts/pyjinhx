@@ -1,7 +1,7 @@
 """Connections and cards inside a group, in real chromium.
 
 A group is a node that contains nodes. It is drawn under the edge plane and
-the member cards, and its body takes no pointer events, so a wire, an edge
+the member cards, its ports above the edges, and its body takes no pointer events, so a wire, an edge
 click or a card inside its box reaches the thing under the pointer, not the
 group. Every stage is served from a real origin with the graph, node and
 group CSS applied, from a persisted identity view, so a pointer pixel is a
@@ -311,4 +311,113 @@ def test_a_connection_from_an_inner_port_draws_from_that_port(
     assert 80 < p1["y"] < 320
     [line] = _visible(page)
     assert _numbers(line["d"]) == pytest.approx(_expected(p1, p2), abs=0.5)
+    assert page_errors == []
+
+
+# Ports that already have a connection
+
+HIT_NODE = """([x, y]) => {
+    const el = document.elementFromPoint(x, y);
+    const node = el && el.closest('[data-node-id]');
+    return node && node.getAttribute('data-node-id');
+}"""
+
+
+def _wired_stage(session, collapse: bool) -> str:
+    """grp with an in-port, the out-port go and the inner port each, each in use."""
+    nodes = [*_members(), _node("x", 600, 120, out_ports=("out",))]
+    edges = _edges(
+        session,
+        {"id": "e-in", "from": "x", "to": "grp", "port": "out"},
+        {"id": "e-go", "from": "grp", "to": "x", "port": "go"},
+        {"id": "e-each", "from": "grp", "to": "m1", "port": "each"},
+    )
+    group = _group(in_port=True, out_ports=("go",), collapsible=collapse)
+    return _stage(session, nodes=nodes, group=group, edges=edges)
+
+
+def _collapse_grp(page: Page) -> None:
+    page.evaluate(
+        "() => pjx.graph.groups.collapse(document.getElementById('g'), 'grp', true)"
+    )
+
+
+@pytest.mark.parametrize("collapse", [False, True], ids=["expanded", "collapsed"])
+@pytest.mark.parametrize("port", ["go", "each"])
+def test_a_wire_starts_from_a_group_port_that_has_a_connection(
+    page, page_errors, session, collapse, port
+):
+    """Fails if the connection drawn from the port lies over it and takes the press."""
+    _serve(page, _wired_stage(session, collapse))
+    if collapse:
+        _collapse_grp(page)
+    target = "x" if collapse else "m2"
+    _wire(
+        page,
+        _center(page, f"#g-grp > [data-port='{port}']"),
+        _center(page, _title(f"g-{target}")),
+    )
+    assert _events(page, "wire") == [_wired("grp", port, target)]
+    assert _events(page, "select-edge") == []
+    assert page_errors == []
+
+
+@pytest.mark.parametrize("collapse", [False, True], ids=["expanded", "collapsed"])
+def test_a_wire_lands_on_a_group_in_port_that_has_a_connection(
+    page, page_errors, session, collapse
+):
+    """Fails if the connection ending on the in-port takes the release, which
+    then reports reason 'outside'."""
+    _serve(page, _wired_stage(session, collapse))
+    if collapse:
+        _collapse_grp(page)
+    page.evaluate(
+        "() => document.addEventListener('pjx:graph:wire-end', (e) =>"
+        " window.__events.push({type: 'wire-end', detail: e.detail}))"
+    )
+    _wire(
+        page,
+        _center(page, "#g-x [data-pjx-graph-port='out']"),
+        _center(page, "#g-grp > [data-pjx-graph-port='in']"),
+    )
+    assert _events(page, "wire") == [_wired("x", "out", "grp")]
+    [end] = _events(page, "wire-end")
+    assert end["detail"]["reason"] == "wired"
+    assert page_errors == []
+
+
+def test_a_wire_released_on_a_connection_over_the_box_lands_on_the_group(
+    page, page_errors, session
+):
+    """Fails if the hit path of a connection drawn across the box swallows
+    the release instead of the group under it."""
+    nodes = [
+        _node("m1", 80, 120, group="grp", out_ports=("out",)),
+        _node("m2", 440, 280, group="grp"),
+        _node("x", 900, 120, out_ports=("out",)),
+    ]
+    edges = _edges(session, {"id": "e1", "from": "m1", "to": "m2", "port": "out"})
+    group = _group(width=640, height=320)
+    _serve(page, _stage(session, nodes=nodes, group=group, edges=edges))
+    point = page.evaluate(EDGE_POINT, ["g", "e1"])
+    assert page.evaluate(HIT_NODE, point) is None
+    _wire(page, _center(page, "#g-x [data-pjx-graph-port='out']"), point)
+    assert _events(page, "wire") == [_wired("x", "out", "grp")]
+    assert page_errors == []
+
+
+def test_a_connection_away_from_the_ports_still_selects(page, page_errors, session):
+    """Fails if lifting the ports lifts the whole group over the edge plane."""
+    _serve(page, _wired_stage(session, False))
+    _click_edge(page, "e-go")
+    assert [e["type"] for e in _events(page, "select-edge")] == ["select-edge"]
+    assert page_errors == []
+
+
+def test_a_card_over_a_group_port_stays_on_top(page, page_errors, session):
+    """Fails if a group's port is lifted above the cards as well as the edges."""
+    nodes = [*_members(), _node("m3", 400, 170, group="grp")]
+    _serve(page, _stage(session, nodes=nodes, group=_group(out_ports=("go",))))
+    point = _center(page, "#g-grp > [data-port='go']")
+    assert page.evaluate(HIT_NODE, list(point)) == "m3"
     assert page_errors == []

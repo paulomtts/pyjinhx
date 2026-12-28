@@ -562,7 +562,8 @@ events steer the pointer, they do not guard the data.
 A group is a node that contains nodes: a sized box under a title tab. Its root carries
 `data-node-id`, so it is selected, wired, framed and stored like a node. Groups go in the stage's
 `groups` slot, which renders first in the viewport, so a box paints under the edges and nodes it
-holds. A node joins a group by naming its `group_id` in `group`:
+holds. Its ports paint above the edges and under the nodes, so a port that already has a
+connection still starts or takes a wire. A node joins a group by naming its `group_id` in `group`:
 
 ```python
 from pyjinhx.builtins import (

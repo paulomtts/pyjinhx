@@ -1365,8 +1365,12 @@
         }
         const point = toWorld(event.clientX, event.clientY);
         // The ghost takes no pointer events, so it never hides the node below.
-        const hit = document.elementFromPoint(event.clientX, event.clientY);
-        const target = hit && ownNode(hit);
+        const hits = document.elementsFromPoint(event.clientX, event.clientY);
+        const hit = hits[0] || null;
+        // A connection drawn across a group's box lies above it, so the
+        // release looks under the edge for the group.
+        const under = hits.find((el) => !el.classList.contains('pjx-graph__edge-hit')) || null;
+        const target = under && ownNode(under);
         if (!target) {
           const background = hit !== null && isBackground(hit, canvas, viewport);
           return { reason: background ? 'background' : 'outside', point: point };
@@ -1374,7 +1378,7 @@
         const to = target.getAttribute('data-node-id');
         // Never a self-loop: a drop back on the source cancels.
         if (to === done.from) return { reason: 'source', point: point };
-        return { reason: 'target', to: to, toPort: landingPort(target, hit, done.kind, event),
+        return { reason: 'target', to: to, toPort: landingPort(target, under, done.kind, event),
           point: point };
       }
 

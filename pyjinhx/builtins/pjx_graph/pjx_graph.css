@@ -95,7 +95,9 @@
   pointer-events: none;
 }
 
+/* Above a group's ports, which are lifted over the edge plane. */
 .pjx-graph__nodes {
   position: absolute;
   inset: 0 auto auto 0;
+  z-index: 2;
 }
