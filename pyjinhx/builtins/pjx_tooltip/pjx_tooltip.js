@@ -6,6 +6,9 @@
     let activeRoot = null;
     let activeBackdrop = null;
     let hideTimer = null;
+    // The root whose tip Escape dismissed: it stays hidden until the pointer
+    // leaves the tooltip or the trigger gets focus again.
+    let dismissedRoot = null;
     // Keyed by root, not tip: once portalled the tip is no longer a
     // descendant of root, so root.querySelector('.pjx-tooltip__tip') can no
     // longer find it — every lookup goes through tipFor()/portalled instead.
@@ -21,6 +24,14 @@
 
     function tipFor(root) {
         return root.querySelector('.pjx-tooltip__tip') || (portalled.get(root) || {}).tip || null;
+    }
+
+    // The tooltip root a node belongs to, counting the open tip, which may
+    // have been portalled out of its root.
+    function rootOf(node) {
+        if (!(node instanceof Element)) return null;
+        if (activeTip && activeTip.contains(node)) return activeRoot;
+        return node.closest('.pjx-tooltip');
     }
 
     /**
@@ -208,7 +219,7 @@
         });
     }
 
-    function hide(root) {
+    function hide(root, delay = 80) {
         const tip = tipFor(root);
         if (!tip) return;
         const backdrop = root.querySelector('.pjx-tooltip__backdrop');
@@ -226,13 +237,14 @@
                 activeRoot = null;
             }
             if (activeBackdrop === backdrop) activeBackdrop = null;
-        }, 80);
+        }, delay);
     }
 
     document.addEventListener('focusin', (e) => {
         const root = e.target.closest('.pjx-tooltip');
         if (!root || !root.contains(e.target)) return;
         if (!e.target.closest('.pjx-tooltip__trigger')) return;
+        dismissedRoot = null;
         show(root);
     });
 
@@ -245,16 +257,24 @@
     });
 
     document.addEventListener('mouseover', (e) => {
-        const root = e.target.closest('.pjx-tooltip');
-        if (!root) return;
-        if (!root.contains(e.target)) return;
-        show(root);
+        const root = rootOf(e.target);
+        if (root && root !== dismissedRoot) show(root);
     });
 
     document.addEventListener('mouseout', (e) => {
-        const root = e.target.closest('.pjx-tooltip');
-        if (!root) return;
-        if (!root.contains(e.relatedTarget)) hide(root);
+        const root = rootOf(e.target);
+        if (!root || rootOf(e.relatedTarget) === root) return;
+        if (dismissedRoot === root) dismissedRoot = null;
+        hide(root);
+    });
+
+    // Escape dismisses the open tip where it is (WCAG 1.4.13). The press is
+    // spent on the tip: a dialog around it would otherwise close on it too.
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !activeTip || !activeTip.classList.contains('pjx-tooltip__tip--visible')) return;
+        e.preventDefault();
+        dismissedRoot = activeRoot;
+        hide(activeRoot, 0);
     });
 
     // showModal() focuses the first control, often a tooltip trigger, while

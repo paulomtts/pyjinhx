@@ -21,6 +21,17 @@
   visibility: visible;
   opacity: 1;
   transform: scale(1);
+  /* A shown tip takes the pointer, so it can be moved onto (WCAG 1.4.13). */
+  pointer-events: auto;
+}
+
+/* Spans the gap to the trigger, so the pointer stays on the tooltip while
+   crossing it. Behind the text, so the text stays selectable. */
+.pjx-tooltip__tip::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--pjx-tooltip-gap, 6px));
+  z-index: -1;
 }
 
 .pjx-tooltip__tip[hidden] {

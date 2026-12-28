@@ -1588,6 +1588,8 @@ Composable tooltip shell. Compose with `PJXTooltipTrigger` and `PJXTooltipConten
 
     Root `.pjx-tooltip` `<span>`. `data-pjx-tooltip-placement` drives JS positioning. Tip shows on `mouseover` anywhere inside `.pjx-tooltip` root, or on `focusin` of `.pjx-tooltip__trigger`; hides on `mouseout`/`focusout`; repositions on `scroll` and when an animation around the trigger ends (a drawer that slides in after `showModal()` focused a trigger inside it). The JS sets `aria-describedby` at runtime when the tip is shown. No JS API (`pjx._tooltipWired` guard only).
 
+    The pointer can move from the trigger onto the shown tip, also a portalled one, and the tip stays open; it hides when the pointer leaves both. `Escape` hides the open tip without moving the pointer or focus; inside a modal dialog that press does not also close the dialog. A dismissed tip stays hidden until the pointer leaves the tooltip or the trigger is focused again.
+
     With `backdrop=True` the root also renders a `.pjx-tooltip__backdrop` `<span>` (`data-pjx-tooltip-backdrop`, `hidden`) that the same show/hide lifecycle fades in and out via `.pjx-tooltip__backdrop--visible`. It is `position: fixed` and `pointer-events: none`, sits below the tip at `--pjx-tooltip-backdrop-z`, and lifts `.pjx-tooltip__trigger` above itself while open.
 
     **Classes:** `pjx-tooltip`, `pjx-tooltip__backdrop`, `pjx-tooltip__backdrop--visible`.
@@ -1624,7 +1626,7 @@ The floating tip body. **Assets:** `pjx_tooltip_content.css`.
 
 ??? note "DOM & classes"
 
-    `<span class="pjx-tooltip__tip" role="tooltip" hidden>`. The JS removes `hidden` and adds `.pjx-tooltip__tip--visible` on show. Place inside a `PJXTooltip` shell.
+    `<span class="pjx-tooltip__tip" role="tooltip" hidden>`. The JS removes `hidden` and adds `.pjx-tooltip__tip--visible` on show. Place inside a `PJXTooltip` shell. A shown tip takes pointer events (a hidden one does not), and its `::before` spans the `--pjx-tooltip-gap` around it, so the pointer can cross from the trigger onto the tip.
 
     **Classes:** `pjx-tooltip__tip`.
 
