@@ -120,7 +120,7 @@ validity input.
 | `max_items` | `int` | `0` | The most chips the picker takes. `0` means no limit. See [Behaviour](#behaviour). |
 | `required` | `bool` | `False` | Blocks form submit while nothing is chosen. |
 | `disabled` | `bool` | `False` | Shows the chips only: no search box, no remove buttons. The selection still submits. |
-| `portal` | `bool` | `False` | Moves the open list to `document.body`, for ancestors that clip it. |
+| `portal` | `bool` | `False` | Moves the open list to `document.body`, or to the open modal dialog that holds the picker, for ancestors that clip it. |
 | `placeholder` | `str` | `"Search…"` | The search box's placeholder. |
 | `remove_label` | `str` | `"Remove"` | Each remove button's `aria-label` starts with it. |
 | `limit_label` | `str` | `"Limit reached"` | The hint shown while the picker is full. |
@@ -220,7 +220,9 @@ replaces one still in flight. The answer is swapped into the results list (`inne
   inputs stay, so the selection still submits. Its validity input is disabled too, so a disabled
   picker never blocks its form.
 - **Portal.** With `portal=True`, the open list moves to `document.body` and is fixed under the
-  search box, so an `overflow: hidden` or `auto` ancestor cannot clip it. It goes back into the
+  search box, so an `overflow: hidden` or `auto` ancestor cannot clip it. Inside an open modal
+  dialog (`PJXModal`, `PJXDrawer`) it moves into that dialog instead, because anything on
+  `document.body` sits behind the dialog. It goes back into the
   picker when it closes. `PJXSelect(portal=True)` offers the same escape hatch, though it moves its
   whole root.
 - **Placement.** The list opens under the search box, or above it

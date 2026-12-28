@@ -10,6 +10,7 @@ from tests.unit.reactive.fanout._helpers import (
     CHILD_REGISTERED,
     GONE_KEYS,
     LOAD_CALLS,
+    LOAD_GATE,
     RENDERS,
     SEEN_LOAD_CONTEXTS,
     SEEN_SESSIONS,
@@ -39,6 +40,7 @@ def _clean_registries(tmp_path, monkeypatch):
     SEEN_SESSIONS.clear()
     SEEN_LOAD_CONTEXTS.clear()
     SEEN_THREADS.clear()
+    LOAD_GATE.clear()
     STAT_CALLS.clear()
     RENDERS.clear()
     BOOM_KEYS.clear()

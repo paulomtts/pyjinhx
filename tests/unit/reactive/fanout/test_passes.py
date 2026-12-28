@@ -17,6 +17,7 @@ from pyjinhx.rendering.session import RenderSession, get_cache_store, request_sc
 from tests.unit.reactive.fanout._helpers import (
     GONE_KEYS,
     LOAD_CALLS,
+    LOAD_GATE,
     SEEN_LOAD_CONTEXTS,
     SEEN_SESSIONS,
     SEEN_THREADS,
@@ -421,6 +422,9 @@ def test_get_load_context_inside_a_worker_is_the_requests_load_context():
 
 
 def test_every_workers_cache_write_lands_when_the_pool_has_several_workers():
+    # Loads pair up at the barrier, so two workers have to be building at once: an
+    # idle worker can no longer take the next item before a second thread starts.
+    LOAD_GATE.append(threading.Barrier(2, timeout=5))
     with scope():
         manifest = [entry("spy_widget", f"row-{n}", load=f"todo-{n}") for n in range(4)]
         for n in range(4):

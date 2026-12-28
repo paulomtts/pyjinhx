@@ -125,18 +125,58 @@
         return root.dataset.pjxSelectPortal !== undefined;
     }
 
+    /**
+     * Offset from viewport coordinates to a fixed element's containing block:
+     * the viewport, or an ancestor that holds fixed boxes (a transform,
+     * translate, filter, contain, will-change and more, such as an app's own
+     * on a dialog). A probe beside the element shows where that block starts.
+     */
+    function containingBlockOffset(el) {
+        const probe = document.createElement('div');
+        // Important, so no app style on an empty div can move or hide it.
+        probe.style.cssText = 'position: fixed !important; inset: 0 auto auto 0 !important;'
+            + ' margin: 0 !important; display: block !important; transform: none !important;'
+            + ' translate: none !important;';
+        el.after(probe);
+        const rect = probe.getBoundingClientRect();
+        probe.remove();
+        return { x: rect.left, y: rect.top };
+    }
+
+    // Moving an element blurs whatever inside it has focus, so focus is put
+    // back after `move`: lost, it would fall to the page, and Escape there
+    // closes the whole dialog instead of the panel.
+    function keepFocus(root, move) {
+        const focused = root.contains(document.activeElement) ? document.activeElement : null;
+        move();
+        if (focused) focused.focus({ preventScroll: true });
+    }
+
     function portalRoot(root) {
         if (!isPortalled(root) || portalled.has(root)) return;
         const rect = root.getBoundingClientRect();
-        portalled.set(root, { parent: root.parentElement, next: root.nextSibling });
+        // Marks the root's place without taking room: a swap that replaces
+        // the content around it removes the mark too.
+        const mark = document.createComment('pjx-select');
+        root.before(mark);
+        portalled.set(root, {
+            parent: root.parentElement,
+            mark: mark,
+            rect: rect,
+            home: root.parentElement.getBoundingClientRect(),
+        });
         // Fixed positioning at the pre-move rect keeps the trigger visually in
         // place even though it's no longer a descendant of its original,
         // possibly clipping, ancestor.
         root.style.position = 'fixed';
-        root.style.left = rect.left + 'px';
-        root.style.top = rect.top + 'px';
         root.style.width = rect.width + 'px';
-        document.body.appendChild(root);
+        // A modal dialog sits in the top layer, above all of body: a root on
+        // body would paint behind it, out of reach.
+        keepFocus(root, () => (root.closest('dialog:modal') || document.body).appendChild(root));
+        // Measured after the move: the new parent decides the containing block.
+        const origin = containingBlockOffset(root);
+        root.style.left = rect.left - origin.x + 'px';
+        root.style.top = rect.top - origin.y + 'px';
     }
 
     function unportalRoot(root) {
@@ -147,7 +187,22 @@
         root.style.left = '';
         root.style.top = '';
         root.style.width = '';
-        entry.parent.insertBefore(root, entry.next);
+        // Its place swapped away, the root has nowhere to go back to.
+        // A detached region still has the mark, and may be put back.
+        if (entry.mark.parentNode) keepFocus(root, () => entry.mark.replaceWith(root));
+        else root.remove();
+    }
+
+    // A portalled root is fixed where it stood, so when its old parent moves
+    // (a modal sliding in) it is moved by as much, less what it moved along.
+    function follow(root) {
+        const entry = portalled.get(root);
+        const home = entry.parent.getBoundingClientRect();
+        const rect = root.getBoundingClientRect();
+        const left = entry.rect.left + home.left - entry.home.left;
+        const top = entry.rect.top + home.top - entry.home.top;
+        root.style.left = parseFloat(root.style.left) + left - rect.left + 'px';
+        root.style.top = parseFloat(root.style.top) + top - rect.top + 'px';
     }
 
     function position(panel, trigger) {
@@ -304,6 +359,17 @@
         clearInvalid(parts);
     }
 
+    // A select opened while a modal slides in is placed again when it ends.
+    document.addEventListener('animationend', function (e) {
+        document.querySelectorAll('[data-pjx-select-portal]').forEach(function (root) {
+            const entry = portalled.get(root);
+            if (!entry || !e.target.contains(entry.parent)) return;
+            follow(root);
+            const parts = partsOf(root);
+            if (parts.trigger) position(parts.panel, parts.trigger);
+        });
+    });
+
     document.addEventListener('click', function (e) {
         const option = e.target.closest('[data-pjx-select-option]');
         if (option) {
@@ -317,7 +383,9 @@
                     toggle(root, option);
                 } else {
                     select(root, option.getAttribute('data-value'));
-                    close(root);
+                    // The picked option hides with the panel, and focus with
+                    // it would fall to the page, so it goes to the trigger.
+                    dismiss(root);
                 }
             }
             return;
@@ -420,7 +488,10 @@
     function dismiss(root) {
         const trigger = root.querySelector('[data-pjx-select-trigger]');
         close(root);
-        if (trigger) trigger.focus();
+        // A `change` handler may have sent focus on; only reclaim what closing
+        // the panel would otherwise drop.
+        const held = root.contains(document.activeElement) || document.activeElement === document.body;
+        if (trigger && held) trigger.focus();
     }
 
     function commitOption(root, option) {

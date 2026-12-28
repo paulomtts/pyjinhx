@@ -2,8 +2,10 @@ import re
 from datetime import date
 from enum import Enum
 
+import pytest
 from pydantic import BaseModel
 
+from pyjinhx.components.base import BaseComponent, Slot
 from pyjinhx.reactive.component import ReactiveComponent
 
 
@@ -235,3 +237,33 @@ def test_a_class_that_excludes_nothing_hashes_its_id_too():
         state_hash_exclude = frozenset()
 
     assert Bare(id="one").state_hash() != Bare(id="two").state_hash()
+
+
+class Badge(BaseComponent):
+    label: str = ""
+
+
+class Held(ReactiveComponent):
+    status: Slot = ""
+
+
+class Listed(ReactiveComponent):
+    badges: list[BaseComponent] = []  # noqa: RUF012 — pydantic copies the default
+
+
+@pytest.mark.parametrize(
+    "region",
+    [
+        pytest.param(lambda label: Held(status=Badge(label=label)), id="slot"),
+        pytest.param(
+            lambda label: Held(status=[Badge(label=label)]), id="list-in-slot"
+        ),
+        pytest.param(
+            lambda label: Listed(badges=[Badge(label=label)]), id="list-field"
+        ),
+    ],
+)
+def test_a_change_inside_a_held_component_changes_the_hash(region):
+    """Fails when a held component's minted id is left out of the hash while the
+    rest of it is not dumped: the changed region is then never sent again."""
+    assert region("Aberto").state_hash() != region("Pago").state_hash()

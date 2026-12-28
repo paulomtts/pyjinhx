@@ -919,6 +919,33 @@ A `<tr>` for either the head or body section. When `selectable=True`, a checkbox
 
 ## Overlays & dialogs
 
+### PJXConfirmDialog
+
+Styled stand-in for `window.confirm()`. Mount one per page; every `hx-confirm="…"` then asks through it, and `pjx.confirm(message, {danger, okLabel, cancelLabel})` returns a promise of `true`/`false`. **Assets:** `pjx_confirm_dialog.css`, `pjx_confirm_dialog.js`.
+
+```html
+<PJXConfirmDialog id="confirm"/>
+<button hx-delete="/items/7" hx-confirm="Delete this item?" data-pjx-confirm-danger>Delete</button>
+```
+
+??? note "Props & API"
+
+    | Field | Type | Default | Description |
+    | --- | --- | --- | --- |
+    | `confirm_label` | `str` | `"Confirm"` | OK button text. `data-pjx-confirm-ok` on the requesting element overrides it for that request. |
+    | `cancel_label` | `str` | `"Cancel"` | Cancel button text. `data-pjx-confirm-cancel` overrides it. |
+    | `class_name` | `AttrValue` | `""` | Appended to the root's classes. |
+
+    `data-pjx-confirm-danger` on the requesting element styles OK as a destructive action. A `<form data-confirm="…">` without htmx asks the same way before it submits.
+
+    If an htmx swap replaces the requesting element while the dialog is open, OK sends nothing when that element had no id (`pjx:confirm:stale` fires, see below). Otherwise it sends the request from the element that now has the same id, but only when that element would send the same request: same tag, verb, URL, form values (`hx-include` too), question, and the same `hx-vals`, `hx-vars`, `hx-headers`, `hx-ext`, `hx-params`, `hx-encoding`, `hx-request`, `hx-prompt`, `hx-target`, `hx-swap`, `hx-select`, `hx-boost`, `hx-push-url` and `hx-replace-url`, and every `hx-on*` handler on it and its ancestors (also as `data-hx-*`), and only when it is not disabled or under `hx-disable`. A request made with `htmx.ajax()` and options of its own (`values`, `target`, `swap`, `headers`, `select`, `handler`, …) is never sent again, since those options are not on the element. A form submitted with a named button is never sent again, since its replacement cannot add that button's name and value. Otherwise nothing is sent and `pjx:confirm:stale` fires, on that element if there is one, else on `document`, with `detail = {elt, replacement, verb, path}` (`elt` is the removed element, `replacement` the element with its id or `null`).
+
+??? note "DOM & classes"
+
+    Root `dialog.pjx-confirm-dialog[data-pjx-dialog="confirm"]`, opened with `showModal()`. Escape or Cancel resolves `false`.
+
+    **Classes:** `pjx-confirm-dialog`, `pjx-confirm-dialog__card`, `pjx-confirm-dialog__message`, `pjx-confirm-dialog__actions`, `pjx-confirm-dialog__ok` (`pjx-confirm-dialog__ok--danger`), `pjx-confirm-dialog__cancel`.
+
 ### PJXDrawer
 
 `<dialog>` shell sheet from an edge. **Assets:** `pjx_drawer.css`, `pjx_drawer.js` (JS stays on the shell; each part ships its own CSS — see [PJXDrawerHeader](#pjxdrawerheader), [PJXDrawerBody](#pjxdrawerbody), [PJXDrawerFooter](#pjxdrawerfooter)).
@@ -1095,7 +1122,7 @@ Button + anchored panel backed by the shared popover engine. **Assets:** `pjx_dr
     | `items` | `list[str \| BaseComponent]` | `[]` | Menu items. A `str` entry is plain text and is HTML-escaped; pass a component for markup. |
     | `align` | literal | `"start"` | `start` or `end` → `pjx-dropdown--align-end`. |
     | `menu_label` | `str` | `"Submenu"` | `aria-label` on the menu panel. |
-    | `portal` | `bool` | `False` | Inherited from `PJXPopover`: reparent the menu to `document.body` while open, escaping a clipping ancestor. |
+    | `portal` | `bool` | `False` | Inherited from `PJXPopover`: reparent the menu to `document.body`, or to the open modal dialog that holds it, while open, escaping a clipping ancestor. |
 
     Trigger id is `{{ id }}-trigger`, menu is `{{ id }}-menu`.
 
@@ -1119,7 +1146,7 @@ Button + anchored panel backed by the shared popover engine. **Assets:** `pjx_dr
 
 ??? note "DOM & classes"
 
-    Root `.pjx-dropdown` with `data-pjx-popover`. Trigger: `button.pjx-dropdown__trigger` with `data-pjx-toggle="{{ id }}-menu"`, `aria-expanded` synced by `pjx_popover.js`. Panel: `div.pjx-dropdown__menu[data-pjx-popover-panel][role="menu"]`, `hidden` when closed. All popover events and API apply: `pjx.popover.open/close/toggle(panelId)`. Document click outside closes the menu; `Escape` closes all open popovers. `portal=True` behaves exactly as it does on `PJXPopover`, menu in place of panel.
+    Root `.pjx-dropdown` with `data-pjx-popover`. Trigger: `button.pjx-dropdown__trigger` with `data-pjx-toggle="{{ id }}-menu"`, `aria-expanded` synced by `pjx_popover.js`. Panel: `div.pjx-dropdown__menu[data-pjx-popover-panel][role="menu"]`, `hidden` when closed. All popover events and API apply: `pjx.popover.open/close/toggle(panelId)`. Document click outside closes the menu; `Escape` closes all open popovers, without reaching an enclosing dialog, and hands focus inside a closing menu back to its trigger. `portal=True` behaves exactly as it does on `PJXPopover`, menu in place of panel.
 
     **Classes:** `pjx-dropdown`, `pjx-dropdown--align-end`, `pjx-dropdown__trigger`, `pjx-dropdown__menu`.
 
@@ -1190,6 +1217,8 @@ Native `<dialog>` shell. Compose with `PJXModalHeader`, `PJXModalBody`, and `PJX
     `reason ∈ escape|backdrop|api|trigger`. API: `pjx.modal.open(id)`, `pjx.modal.close(id)`.
 
     **Classes:** `pjx-modal`; closing state `pjx-modal--closing`; `pjx-modal__box`. Part-component classes (`__header`, `__title`, `__close`, `__body`, `__footer`) belong to the respective part components below.
+
+    The open and close animations fade and slide the dialog by `0.5rem`. The slide moves the dialog's `top` and `bottom`, never a transform, because a transform makes it the containing block of every `position: fixed` box inside it, and a portalled panel (`PJXPopover`, `PJXDropdown`, `PJXSelect`, `PJXRosterPicker`, `PJXTooltip` with `portal=True`) would then be offset and clipped by the dialog. A panel opened during the slide is placed again next to its trigger when the slide ends. The slide starts from the default centring (`inset: 0`), so an app that places the dialog with its own `top` sees a longer slide. Those components still line up with their trigger when an app puts its own `transform`, `translate`, `filter`, `contain`, `will-change` or anything else that makes the dialog hold fixed boxes on it, but the dialog's `overflow` then clips them like any other content.
 
     `showModal()` gives the dialog an implicit `role="dialog"` and `aria-modal="true"` — no extra markup needed. Content is arbitrary, so there's no automatic accessible name; pass `aria-label`, or `aria-labelledby="<header-id>-title"` pointing at your `PJXModalHeader`'s title — through `extra_attrs`: `<PJXModal extra_attrs='{"aria-labelledby": "demo-modal-h-title"}'>`.
 
@@ -1372,7 +1401,7 @@ Click-toggle compound. Three separate components; compose them by placing `PJXPo
     | `content` | `str \| BaseComponent` | `""` | Children (trigger + panel). |
     | `align` | literal | `"start"` | `start` or `end` (panel alignment) → `pjx-popover--align-end`. |
     | `behavior` | `bool` | `True` | When `True`, adds `data-pjx-popover` (JS picks it up). |
-    | `portal` | `bool` | `False` | Reparent the panel to `document.body` while open, so an `overflow: hidden`/`auto` ancestor can't clip it. |
+    | `portal` | `bool` | `False` | Reparent the panel to `document.body`, or to the open modal dialog that holds it, while open, so an `overflow: hidden`/`auto` ancestor can't clip it. |
 
 ??? note "Style tokens"
 
@@ -1391,8 +1420,9 @@ Click-toggle compound. Three separate components; compose them by placing `PJXPo
     Root `[data-pjx-popover]` (the PJXPopover wrapper). Trigger: `[data-pjx-toggle]` on the trigger element; `aria-expanded` synced by JS. Panel: `[data-pjx-popover-panel]` element, `hidden` when closed. `data-pjx-close` inside the panel closes it. `data-pjx-toggle="<panel-id>"` on any element opens/closes a named panel.
     Events (bubble from `[data-pjx-popover]`): `pjx:popover:before-open`*, `pjx:popover:open`, `pjx:popover:before-close`*, `pjx:popover:close` — `detail = {reason, trigger}`.
     API: `pjx.popover.open(idOrEl)`, `pjx.popover.close(idOrEl)`, `pjx.popover.toggle(idOrEl)`.
+    `Escape` closes every open panel. When it closes a panel inside the dialog the press came from, that dialog stays open; a panel left open outside that dialog, or one that `pjx:popover:before-close` keeps open, does not stop the dialog from closing. Focus inside a closing panel goes back to its trigger.
 
-    With `portal=True` the root also carries `data-pjx-popover-portal`, and opening moves the panel alone to `document.body`, restoring it to its original position on close — the same escape hatch `PJXTooltip`'s `portal` prop offers when an ancestor's `overflow` clips the panel. The root, trigger, and panel keep resolving to each other while the panel lives elsewhere, so events and the JS API are unchanged. Two consequences are specific to a portalled popover: scrolling anywhere outside the panel closes it (a panel parked on `document.body` would otherwise detach visually from a trigger scrolling out from under it), emitting the usual close events with `reason: "scroll"`; and if the panel's original parent is removed from the document while the panel is open, the panel is dropped rather than left orphaned on `document.body`.
+    With `portal=True` the root also carries `data-pjx-popover-portal`, and opening moves the panel alone to `document.body`, fixed next to its trigger's on-screen position (flipped and clamped into the viewport like an in-place panel, `align` included), restoring it to its original position on close — the same escape hatch `PJXTooltip`'s `portal` prop offers when an ancestor's `overflow` clips the panel. Inside an open modal `<dialog>` (`PJXModal`, `PJXDrawer`, or any `showModal()` dialog) the panel moves into that dialog instead, because anything on `document.body` sits behind the dialog's top layer. The root, trigger, and panel keep resolving to each other while the panel lives elsewhere, so events and the JS API are unchanged. Two consequences are specific to a portalled popover: scrolling anywhere outside the panel closes it (a panel parked on `document.body` would otherwise detach visually from a trigger scrolling out from under it), emitting the usual close events with `reason: "scroll"`; and if the panel's original parent is removed from the document while the panel is open, the panel is dropped rather than left orphaned on `document.body`.
 
     **Classes:** `pjx-popover`, `pjx-popover--align-end`, `pjx-popover__trigger`, `pjx-popover__panel`.
 
@@ -1561,6 +1591,7 @@ Composable tooltip shell. Compose with `PJXTooltipTrigger` and `PJXTooltipConten
     | --- | --- | --- | --- |
     | `placement` | literal | `"top"` | `top`, `bottom`, `start`, `end` → `data-pjx-tooltip-placement`. |
     | `backdrop` | `bool` | `False` | Dim the rest of the page while the tip is open (attention-grabbing hover cards). |
+    | `portal` | `bool` | `False` | Reparent the tip to `document.body`, or to the open modal dialog that holds it, while shown, so a clipping ancestor can't cut it off. |
     | `content` | `str \| BaseComponent` | `""` | Children: compose `PJXTooltipTrigger` + `PJXTooltipContent` here. |
 
 ??? note "Style tokens"
@@ -1582,7 +1613,9 @@ Composable tooltip shell. Compose with `PJXTooltipTrigger` and `PJXTooltipConten
 
 ??? note "DOM & classes"
 
-    Root `.pjx-tooltip` `<span>`. `data-pjx-tooltip-placement` drives JS positioning. Tip shows on `mouseover` anywhere inside `.pjx-tooltip` root, or on `focusin` of `.pjx-tooltip__trigger`; hides on `mouseout`/`focusout`; repositions on `scroll`. The JS sets `aria-describedby` at runtime when the tip is shown. No JS API (`pjx._tooltipWired` guard only).
+    Root `.pjx-tooltip` `<span>`. `data-pjx-tooltip-placement` drives JS positioning. Tip shows on `mouseover` anywhere inside `.pjx-tooltip` root, or on `focusin` of `.pjx-tooltip__trigger`; hides on `mouseout`/`focusout`; repositions on `scroll` and when an animation around the trigger ends (a drawer that slides in after `showModal()` focused a trigger inside it). The JS sets `aria-describedby` at runtime when the tip is shown. No JS API (`pjx._tooltipWired` guard only).
+
+    The tip never takes the pointer, so it does not block what lies under it. `Escape` hides the open tip without moving the pointer or focus; inside a modal dialog that press does not also close the dialog. A dismissed tip stays hidden only while the pointer stays on the tooltip or focus stays on the trigger: leaving either, or focusing the trigger again, ends the dismissal.
 
     With `backdrop=True` the root also renders a `.pjx-tooltip__backdrop` `<span>` (`data-pjx-tooltip-backdrop`, `hidden`) that the same show/hide lifecycle fades in and out via `.pjx-tooltip__backdrop--visible`. It is `position: fixed` and `pointer-events: none`, sits below the tip at `--pjx-tooltip-backdrop-z`, and lifts `.pjx-tooltip__trigger` above itself while open.
 
@@ -1982,7 +2015,7 @@ HTMX deferred-content loader: an element that fetches `url` on a computed trigge
     | `url` | `str` | required | Endpoint for the deferred content (`hx-get`). |
     | `when` | literal | `"viewport"` | `viewport` (scroll-revealed), `reveal` (`pjx:reveal` from nearest `[data-pjx-region]`), `load` (immediately). Overridden by `trigger`. |
     | `trigger` | `str` | `""` | Explicit `hx-trigger` value; overrides `when` entirely when set. |
-    | `swap` | `str` | `"outerHTML"` | `hx-swap` strategy. The default self-replaces the element. |
+    | `swap` | `str` | `"outerHTML"` | `hx-swap` strategy. The default self-replaces the element. The root also writes `hx-target="this"`, so a `hx-target` on an ancestor never redirects the swap; pass `hx-target` in `extra_attrs` to swap somewhere else. |
     | `tag` | literal | `"div"` | Rendered root element: `div`, `li` (inside a `<ul>`/`<ol>`), or `tr` (inside a `<tbody>`). Lets the loader sit directly in a list or table. |
     | `content` | `str \| BaseComponent` | `""` | Placeholder / loading indicator shown until the fetch lands (e.g. a [`PJXSkeleton`](#pjxskeleton) or "Loading…"). |
 
@@ -2485,6 +2518,8 @@ Thin shell that wraps a composed tab layout. Compose with [`PJXTabList`](#pjxtab
 
     Root `div.pjx-tab-group[data-pjx-tab-group]`. The interior is authored by the caller via `content`. `pjx_tab_group.js` delegates events on `.pjx-tab-group[data-pjx-tab-group]`.
 
+    When an htmx swap replaces tabs or panels inside a group that stays on the page, the group links the new tabs on `htmx:afterSettle` and selects again: the tab that was selected before if its id is still there, else a tab rendered `selected`, else the first. That fires `pjx:reveal` with `reason: "api"` on the shown panel, unless the same panel element was already shown.
+
     **Classes:** `pjx-tab-group`.
 
 ??? note "Python"
@@ -2912,9 +2947,10 @@ A styled replacement for a bare `<select>`, single-choice or multi. A hidden nat
     | `value` | `str \| list[str] \| None` | `None` | Current selection. Must be a list when `multiple=True`, a str otherwise; a value matching no option renders unselected. |
     | `multiple` | `bool` | `False` | Multi-select: checkbox per row, chip summary on the trigger. |
     | `placeholder` | `str` | `"Select…"` | Trigger text when nothing is selected. |
+    | `filter_placeholder` | `str` | `"Search…"` | Placeholder of the search box (lists of more than 8 options), also its `aria-label`. |
     | `disabled` | `bool` | `False` | Marks the root, the trigger, the native `<select>`, and the filter input. |
     | `required` | `bool` | `False` | Forwards `required` to the native `<select>` and `aria-required="true"` to the trigger, since the native element is hidden and can't carry that on its own. |
-    | `portal` | `bool` | `False` | Reparent the whole root to `document.body` while open, so an `overflow: hidden`/`auto` ancestor can't clip the panel. |
+    | `portal` | `bool` | `False` | Reparent the whole root to `document.body`, or to the open modal dialog that holds it, while open, so an `overflow: hidden`/`auto` ancestor can't clip the panel. Meanwhile the root leaves the layout, so the content around it closes up and a centred modal holding it can shift slightly; focus inside it stays there. If an htmx swap replaces its place while it is open, it is removed when it closes. |
     | `class_name` | `AttrValue` | `""` | Appended to the root's classes. |
 
     Panels with more than 8 options render a search input above the list; shorter lists render without one. The input is UI-only — it hides option buttons and never posts. Opening focuses that input when present, for both mouse and keyboard opens.
@@ -2943,9 +2979,9 @@ A styled replacement for a bare `<select>`, single-choice or multi. A hidden nat
 
 ??? note "DOM & classes"
 
-    Root `[data-pjx-select]`, carrying `data-name`, plus `data-multiple` and `data-placeholder` in multi mode, `data-disabled` when disabled, and `data-pjx-select-portal` when `portal=True`. Trigger: `[data-pjx-select-trigger]` with `aria-haspopup="listbox"`, `aria-expanded` synced by JS, `aria-required="true"` when `required=True`, and `aria-invalid`/`pjx-select--invalid` set by JS after a failed constraint check (cleared on the next real selection). Panel: `[data-pjx-select-panel]` with `role="listbox"`, `hidden` when closed; opening always sets its width to match the trigger's rendered width and writes inline `left`/`top` on top of that only when the panel would otherwise overflow the viewport (flip/clamp), removing everything on close. Options: `[data-pjx-select-option]` with `data-value`, `role="option"`, and `aria-selected` as the selection state. Filter: `[data-pjx-select-filter]`, presentation-only — it hides option buttons and never changes selection; opening focuses it when present, from either a mouse or a keyboard open. A hidden native `<select name="…">` inside the root is the form's source of truth and is re-derived from the option buttons on every change, dispatching real `change`/`input` events on itself so `hx-trigger="change from:select"` and vanilla listeners still fire; without JS it submits on its own.
+    Root `[data-pjx-select]`, carrying `data-name`, plus `data-multiple` and `data-placeholder` in multi mode, `data-disabled` when disabled, and `data-pjx-select-portal` when `portal=True`. Trigger: `[data-pjx-select-trigger]` with `aria-haspopup="listbox"`, `aria-expanded` synced by JS, `aria-required="true"` when `required=True`, and `aria-invalid`/`pjx-select--invalid` set by JS after a failed constraint check (cleared on the next real selection). Panel: `[data-pjx-select-panel]` with `role="listbox"`, `hidden` when closed; opening always sets its width to match the trigger's rendered width and writes inline `left`/`top` on top of that only when the panel would otherwise overflow the viewport (flip/clamp), removing everything on close. Options: `[data-pjx-select-option]` with `data-value`, `role="option"`, and `aria-selected` as the selection state. Filter: `[data-pjx-select-filter]`, named by `aria-label` (from `filter_placeholder`), presentation-only — it hides option buttons and never changes selection; opening focuses it when present, from either a mouse or a keyboard open. A hidden native `<select name="…">` inside the root is the form's source of truth and is re-derived from the option buttons on every change, dispatching real `change`/`input` events on itself so `hx-trigger="change from:select"` and vanilla listeners still fire; without JS it submits on its own.
 
-    With `portal=True`, opening reparents the whole root (not just the panel) to `document.body`, fixed at its pre-move screen position so the trigger doesn't visibly jump, and moves it back to its original parent on close — the same escape hatch `PJXTooltip`'s `portal` prop offers for a clipping `overflow: hidden`/`auto` ancestor.
+    With `portal=True`, opening reparents the whole root (not just the panel) to `document.body`, fixed at its pre-move screen position so the trigger doesn't visibly jump, and moves it back to its original parent on close — the same escape hatch `PJXTooltip`'s `portal` prop offers for a clipping `overflow: hidden`/`auto` ancestor. Inside an open modal `<dialog>` (`PJXModal`, `PJXDrawer`, or any `showModal()` dialog) the root moves into that dialog instead, because anything on `document.body` sits behind the dialog's top layer.
 
     Keyboard: ArrowDown/ArrowUp/Home/End move focus among options (wrapping); ArrowDown/ArrowUp/Enter/Space on the trigger open the panel and focus the filter input if present, otherwise an edge option; type-ahead jumps to the next option whose label starts with the typed prefix (case-insensitive, buffer resets after a pause); Enter/Space selects and closes in single mode, toggles and stays open in multi mode; Escape closes and returns focus to the trigger from anywhere inside the root, including the filter input.
 

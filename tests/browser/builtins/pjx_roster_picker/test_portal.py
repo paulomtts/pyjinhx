@@ -157,6 +157,23 @@ def _in_box(inner: str, height: int, spacer: int = 0, tail: int = 0) -> str:
     )
 
 
+def _in_dialog(inner: str, style: str) -> str:
+    """inner in a dialog whose top-left corner is at 40, 40, styled with style."""
+    return (
+        '<dialog id="dialog" style="margin:0; inset:40px auto auto 40px; padding:0;'
+        f' {style}">{inner}</dialog>'
+    )
+
+
+# Is the list topmost at its centre, and how far is it from its search box?
+ON_TOP = """() => {
+    const mount = document.getElementById('p-results');
+    const list = mount.getBoundingClientRect();
+    const hit = document.elementFromPoint(list.left + list.width / 2, list.top + list.height / 2);
+    return mount.contains(hit);
+}"""
+
+
 def _serve(
     page: Page,
     session: RenderSession,
@@ -665,4 +682,104 @@ def test_a_failed_htmx_request_at_the_picker_leaves_its_portal_list_open(
     geometry = _geometry(page)
     assert geometry["hidden"] is False
     assert geometry["onBody"] is True
+    assert page_errors == []
+
+
+def test_inside_a_modal_dialog_the_portal_list_opens_on_top_of_it(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when the list is portalled to document.body.
+
+    Body sits under the dialog's top layer, so the list would paint behind
+    the dialog and its backdrop, where no click can reach it.
+    """
+    # A stand-in for PJXDrawer: a clipping box kept transformed by its
+    # slide-in animation, in a dialog that clips too. The list hangs past both.
+    box = (
+        '<div style="position:absolute; left:20px; top:20px; width:320px;'
+        f' height:60px; overflow:hidden; transform:translateX(0)">{_picker(session)}</div>'
+    )
+    _serve(page, session, _in_dialog(box, "border:0; width:360px; height:100px"))
+    page.evaluate("document.getElementById('dialog').showModal()")
+    _open(page)
+
+    geometry = _geometry(page)
+    assert geometry["above"] is False
+    assert geometry["listTop"] == pytest.approx(geometry["searchBottom"] + GAP, abs=1)
+    assert geometry["listLeft"] == pytest.approx(geometry["searchLeft"], abs=1)
+    assert geometry["listBottom"] > 140  # past the dialog's bottom edge
+    assert page.evaluate(ON_TOP) is True
+    page.click('#p-results [data-pjx-roster-pick][data-value="v2"]')
+    _settle(page)
+    assert _chip_values(page) == ["v2"]
+    assert page_errors == []
+
+
+@pytest.mark.parametrize("top", [20, 480])
+def test_inside_a_transformed_dialog_the_portal_list_stays_by_its_search_box(
+    page: Page, session: RenderSession, page_errors: list[str], top: int
+):
+    """Fails when place() ignores the dialog's transform, or the list goes to body.
+
+    A transformed dialog re-bases the fixed list's left, top and bottom onto
+    its own padding box, so uncorrected viewport coordinates shift the list
+    by the dialog's offset, below the box (top 20) and above it (top 480).
+    """
+    dialog = (
+        "border:5px solid; width:360px; height:540px; transform:translate(10px, 10px)"
+    )
+    _serve(page, session, _in_dialog(_at(top, _picker(session)), dialog))
+    page.evaluate("document.getElementById('dialog').showModal()")
+    _open(page)
+
+    geometry = _geometry(page)
+    assert geometry["listLeft"] == pytest.approx(geometry["searchLeft"], abs=1)
+    if geometry["above"]:
+        assert top == 480
+        assert geometry["listBottom"] == pytest.approx(
+            geometry["searchTop"] - GAP, abs=1
+        )
+    else:
+        assert top == 20
+        assert geometry["listTop"] == pytest.approx(
+            geometry["searchBottom"] + GAP, abs=1
+        )
+    assert page.evaluate(ON_TOP) is True
+    assert page_errors == []
+
+
+def test_the_keyboard_drives_a_portal_list_inside_a_modal_dialog(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when the list is portalled to document.body.
+
+    Outside the modal dialog the list is inert: its rows cannot take focus,
+    so ArrowDown has nowhere to go.
+    """
+    _serve(
+        page,
+        session,
+        _in_dialog(_at(20, _picker(session)), "width:360px; height:300px"),
+    )
+    page.evaluate("document.getElementById('dialog').showModal()")
+    _open(page)
+
+    page.keyboard.press("ArrowDown")
+    _settle(page)
+    assert page.evaluate(
+        "() => document.activeElement"
+        " === document.querySelector('#p-results [data-pjx-roster-pick]:not([hidden])')"
+    )
+    page.keyboard.press("Escape")
+    assert _geometry(page)["hidden"] is True
+    assert _input_has_focus(page)
+    # Escape closed the list only, not the dialog around it.
+    assert page.evaluate("document.getElementById('dialog').open") is True
+
+    _open(page)
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    _settle(page)
+    assert _chip_values(page) == ["v0"]
+    assert _input_has_focus(page)
     assert page_errors == []

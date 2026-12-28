@@ -1,5 +1,54 @@
 # Changelog
 
+## 1.21.1 — Portals, swaps and tooltips (2026-12-28)
+
+### Fixed
+- `PJXPopover(portal=True)` and `PJXDropdown(portal=True)` open the panel next to its
+  trigger instead of at the page's bottom-left corner, often off screen.
+  `PJXDropdown(align="end")` lines up with the trigger's end edge.
+- `portal=True` on `PJXPopover`, `PJXDropdown`, `PJXSelect`, `PJXRosterPicker` and
+  `PJXTooltip` works inside an open `PJXModal` or `PJXDrawer`: the floating part moves
+  into the dialog and paints on top of it instead of behind it, also when the dialog has
+  its own `transform`, `translate`, `filter` or `contain`. The popover, dropdown, select
+  and roster panels can be used there by mouse and keyboard; a tooltip tip still ignores
+  the pointer. Escape that closes a popover panel in a dialog no longer also closes that
+  dialog.
+- `PJXLazyLoad` swaps only itself: an ancestor's `hx-target` no longer makes it replace
+  the whole container.
+- `PJXSelect`'s search box has an accessible name.
+- `PJXSelect(portal=True)`: focus inside the select stays there when it moves on open and
+  close, so inside a modal the first Escape closes only its panel. Picking an option of a
+  single select puts focus on its trigger, portalled or not, unless a `change` handler
+  has moved it elsewhere. A portalled select
+  whose place an htmx swap replaced while it was open is removed when it closes, instead
+  of staying on the page.
+- `PJXTabGroup` selects a tab again after an htmx swap replaces tabs inside it, instead of
+  leaving every panel hidden.
+- `PJXTooltip`: Escape hides the open tip (inside a modal, without closing the dialog).
+- `PJXConfirmDialog`: a swap that replaced the button while the dialog was open no longer
+  drops the confirmed request without a word. The element with the same id sends it when
+  it would send the same request (verb, URL, values, question, the `hx-*` attributes and
+  `hx-on*` handlers that change what is sent or where the answer goes) and is not
+  disabled. A request made with `htmx.ajax()` options of its own is not sent again, and
+  neither is one from an element without an id: `pjx:confirm:stale` fires instead.
+
+### Added
+- `PJXSelect(filter_placeholder="Search…")`: the search box's placeholder and accessible
+  name.
+- `pjx:confirm:stale`: fired when a confirmed request is not sent, because its element is
+  gone and no enabled element with the same id would send the same request (an element
+  without an id never has one), or the request carried `htmx.ajax()` options of its own.
+
+### Changed
+- Inside an open modal dialog, a portalled panel, select, list or tooltip is moved into
+  that dialog, not `document.body`. A portalled popover panel gets inline
+  `position: fixed`, `left` and `top`.
+- `PJXModal` slides in and out without a transform, and no longer scales. An app that
+  positions the dialog with its own `top` sees a longer slide.
+- A `PJXLazyLoad` that relied on an inherited `hx-target` passes it in `extra_attrs`.
+- An open `PJXSelect(portal=True)` leaves the layout, as in 1.21.0: the content around it
+  closes up while it is open, and a centred modal holding it can shift slightly.
+
 ## 1.21.0 — Named tooltip triggers (2026-12-20)
 
 ### Added
