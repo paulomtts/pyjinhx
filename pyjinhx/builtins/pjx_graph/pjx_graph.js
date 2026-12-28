@@ -942,6 +942,8 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       placeChanged();
       growGroups();
       describeMembers();
+      // A group or member swapped in again comes back collapsed, silently.
+      syncCollapsed();
       watchNodes();
       drawEdges();
     }
@@ -1583,6 +1585,8 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     // against the bound changes nothing and reports nothing, but is still
     // taken, so a key held there does not scroll the page.
     function resizeByKey(group, dw, dh) {
+      // A collapsed box shows at a node's size; its own size waits for expand.
+      if (group.hasAttribute('data-pjx-graph-group-collapsed')) return false;
       const handles = Array.from(group.querySelectorAll('[data-pjx-graph-group-resize]'));
       if (!handles.some((handle) => ownNode(handle) === group)) return false;
       const smallest = smallestBox(group);

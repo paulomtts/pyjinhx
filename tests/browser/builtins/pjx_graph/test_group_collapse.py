@@ -23,7 +23,15 @@ from pyjinhx.builtins.pjx_graph_group import PJXGraphGroup
 from pyjinhx.builtins.pjx_graph_node import PJXGraphNode
 from pyjinhx.builtins.pjx_graph_nodes import PJXGraphNodes
 from pyjinhx.rendering.pipeline import render
-from tests.browser.builtins.pjx_graph._reconcile_helpers import _frames
+from tests.browser.builtins.pjx_graph._reconcile_helpers import (
+    _frames,
+    _html,
+    _layer,
+    _mutate,
+    _rendered,
+    _replace,
+    _settle,
+)
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -412,4 +420,65 @@ def test_anchors_hold_when_zoomed(page, page_errors, session):
     assert _numbers(paths["e2"]["d"])[-2:] == pytest.approx(
         [group["x"], group["y"] + group["height"] / 2], abs=0.5
     )
+    assert page_errors == []
+
+
+def test_a_swap_keeps_the_group_collapsed(page, page_errors, session):
+    """Fails if reconcile() forgets to re-apply the collapse: the fresh group
+    would show expanded with aria-expanded="true", the fresh members would
+    show, and m1's edge would be drawn plain to m1; or if the re-apply fires
+    a group:collapse event."""
+    _serve(page, _stage(session))
+    _click(page)
+    before = _rendered(page)
+    _mutate(
+        page,
+        _replace("#g-grp", _html(session, _group())),
+        _replace("#g-nodes", _html(session, _layer(session, _nodes()))),
+        reconcile="g",
+    )
+    _settle(page, before)
+    assert _collapsed(page)
+    assert _expanded(page) == "false"
+    assert _hidden(page, "g-m1")
+    assert _hidden(page, "g-m2")
+    paths = _paths(page)
+    assert sorted(paths) == ["e1", "e2"]
+    assert paths["e1"]["anchored"]
+    assert paths["e1"]["dash"] != "none"
+    assert len(_events(page, "group:collapse")) == 1
+    assert page_errors == []
+
+
+def test_a_collapsed_group_ignores_the_resize_keys(page, page_errors, session):
+    """Fails if resizeByKey loses its guard for a collapsed group: Shift plus
+    ArrowRight would grow the hidden expanded size and report a resize. Also
+    fails if the guard blocks the plain arrows, which still move the group."""
+    _serve(page, _stage(session))
+    _click(page)
+    width = _var(page, "g-grp", "--pjx-graph-group-w")
+    page.locator("#g-grp").focus()
+    page.keyboard.press("Shift+ArrowRight")
+    assert _var(page, "g-grp", "--pjx-graph-group-w") == width
+    assert _events(page, "group:resize") == []
+    page.keyboard.press("ArrowRight")
+    assert _position(page, "g-grp") == ["50px", "80px"]
+    assert page_errors == []
+
+
+def test_a_member_that_leaves_shows_again(page, page_errors, session):
+    """Fails if the re-apply keeps hiding a node the engine hid after it has
+    left the collapsed group, or if it stops hiding the members that stay;
+    m1's edges then follow it out of the box."""
+    _serve(page, _stage(session))
+    _click(page)
+    page.evaluate(
+        "() => pjx.graph.groups.setMember(document.getElementById('g'), 'm1', null)"
+    )
+    _call(page, "reconcile")
+    assert not _hidden(page, "g-m1")
+    assert _hidden(page, "g-m2")
+    paths = _paths(page)
+    assert not paths["e1"]["anchored"]
+    assert paths["e3"]["anchored"]
     assert page_errors == []
