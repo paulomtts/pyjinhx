@@ -342,6 +342,7 @@ def test_auto_id_lookalikes_in_attributes_that_name_no_id_still_count(markup: st
         '<td headers="a pjx-{n}"></td>',
         '<button hx-target="#pjx-{n} .row" hx-include="#pjx-{n}-form"></button>',
         "<button data-hx-indicator='closest #pjx-{n}'></button>",
+        '<button data-pjx-toggle="pjx-{n}-menu"></button>',
     ],
 )
 def test_auto_ids_anywhere_in_id_reference_lists_leave_the_hash_alone(markup: str):
@@ -361,7 +362,7 @@ def test_auto_ids_anywhere_in_id_reference_lists_leave_the_hash_alone(markup: st
         pytest.param("""<i title='see id="pjx-{n}"'>x</i>""", id="in-another-value"),
         pytest.param('<div id="pjx-{n}" class="a', id="unterminated-value"),
         pytest.param('<div id="pjx-{n}"', id="unclosed-tag"),
-        pytest.param('<div a="1"id="pjx-{n}">', id="unparsable-attributes"),
+        pytest.param('<b title="a"\xa0id="pjx-{n}">', id="non-ascii-space"),
     ],
 )
 def test_auto_id_lookalikes_outside_a_parsed_start_tag_still_count(markup: str):

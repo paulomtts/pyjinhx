@@ -14,9 +14,10 @@
 - `ReactiveComponent.state_hash()` ignores the auto ids (`pjx-<n>`) of nested components,
   and those in the id attributes (`id`, `for`, `aria-controls`, `hx-target`, …) of start
   tags in rendered markup in slots, so most unchanged regions are no longer swapped on every
-  fan-out. A few auto ids still count (inside plain pydantic models, for example) and
-  cost an extra swap. Slot markup that differs only by `pjx-<n>` in those attributes
-  hashes the same, also for a tag written out inside a `<script>` or an HTML comment.
+  fan-out. A few auto ids still count (inside plain pydantic models, or a
+  `PJXRosterPicker` without an `id`, for example) and cost an extra swap. Slot markup that differs only by `pjx-<n>` in those attributes
+  hashes the same, also for a tag written out inside a `<script>`,
+  `<style>`, `<textarea>`, `<title>` or an HTML comment.
 - `PJXLazyLoad` swaps only itself: an ancestor's `hx-target` no longer makes it replace the
   whole container.
 - `PJXSelect`'s search box has an accessible name.

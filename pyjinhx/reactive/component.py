@@ -39,7 +39,7 @@ from pyjinhx.rendering.session import get_load_context
 
 # The attributes that name an id or refer to ids, by id list or selector.
 _ID_ATTRIBUTES = frozenset(
-    {"id", "for", "list", "form", "headers"}
+    {"id", "for", "list", "form", "headers", "data-pjx-toggle"}
     | {
         f"aria-{name}"
         for name in (
@@ -63,8 +63,11 @@ _ID_ATTRIBUTES = frozenset(
 _ATTRIBUTE_PATTERN = (
     r"""\s+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|[^\s"'=<>`]+))?"""
 )
-_ATTRIBUTE = re.compile(_ATTRIBUTE_PATTERN)
-_START_TAG = re.compile(rf"<[A-Za-z][^\s/<>\"'=]*(?:{_ATTRIBUTE_PATTERN})*\s*/?>")
+# ASCII: HTML does not split attributes on a non-breaking space.
+_ATTRIBUTE = re.compile(_ATTRIBUTE_PATTERN, re.ASCII)
+_START_TAG = re.compile(
+    rf"""<[A-Za-z][^\s/<>"'=]*(?:{_ATTRIBUTE_PATTERN})*\s*/?>""", re.ASCII
+)
 
 # A minted id, or one derived from it, as a token or a #selector in such an
 # attribute: pjx-3, pjx-3-menu, #pjx-3-results, "#pjx-3 .row".
