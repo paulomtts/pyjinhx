@@ -11,7 +11,6 @@ world pixel.
 from __future__ import annotations
 
 import json
-import math
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -184,30 +183,23 @@ def _wire(page: Page, start: tuple[int, int], end: tuple[int, int]) -> None:
     page.mouse.up()
 
 
-def _wired(
-    source: str,
-    port: str,
-    target: str,
-    stage: str = "g",
-    kind: str = "",
-    to_port: str = "",
-) -> dict:
+def _wired(source: str, port: str, target: str) -> dict:
     return {
         "type": "wire",
         "detail": {
             "from": source,
             "port": port,
             "to": target,
-            "kind": kind,
-            "to_port": to_port,
+            "kind": "",
+            "to_port": "",
         },
-        "target": stage,
+        "target": "g",
         "cancelable": False,
     }
 
 
-def _click_edge(page: Page, edge_id: str, stage_id: str = "g") -> None:
-    x, y = page.evaluate(EDGE_POINT, [stage_id, edge_id])
+def _click_edge(page: Page, edge_id: str) -> None:
+    x, y = page.evaluate(EDGE_POINT, ["g", edge_id])
     page.mouse.click(x, y)
 
 
@@ -228,18 +220,16 @@ def _numbers(d: str) -> list[float]:
     return [float(n) for n in NUMBER.findall(d)]
 
 
-def _expected(p1: dict, p2: dict, offset: float = 0.0) -> list[float]:
+def _expected(p1: dict, p2: dict) -> list[float]:
+    """The engine's curve: control points dx out from each end, horizontally."""
     dx = max(48, abs(p2["x"] - p1["x"]) * 0.5)
-    length = math.hypot(p2["x"] - p1["x"], p2["y"] - p1["y"]) or 1
-    nx = -(p2["y"] - p1["y"]) / length * offset
-    ny = (p2["x"] - p1["x"]) / length * offset
     return [
         p1["x"],
         p1["y"],
-        p1["x"] + dx + nx,
-        p1["y"] + ny,
-        p2["x"] - dx + nx,
-        p2["y"] + ny,
+        p1["x"] + dx,
+        p1["y"],
+        p2["x"] - dx,
+        p2["y"],
         p2["x"],
         p2["y"],
     ]
