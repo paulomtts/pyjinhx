@@ -78,10 +78,24 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
   // Each stage's panel history, newest id last. Kept by the root, not the
   // panel, so a panel swapped in later carries on where the old one left off.
   const histories = new WeakMap();
+  // Each stage's one path for a membership change. Kept off the instance, which
+  // is public, so an app goes through pjx.graph.groups and its checks.
+  const groupChanges = new WeakMap();
+  // Each stage's one path for fitting a group, kept off the instance too.
+  const groupFits = new WeakMap();
   // Room left around the nodes when a fit frames them.
   const FIT_PAD = 48;
   // A press that moves no further than this, in screen pixels, is a click.
   const DRAG_SLOP = 4;
+  // Room left on a side groups.fit is not told about.
+  const GROUP_PAD = 24;
+  // One arrow-key press moves or resizes a focused group this far, in world
+  // pixels, so a press means the same at any zoom; with Alt it is 1.
+  const KEY_STEP = 10;
+  const ARROWS = {
+    ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
+    ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
+  };
   // Pressing these inside a node uses them; it never drags the node.
   const INTERACTIVE = 'input, textarea, select, button, a[href], [contenteditable]';
   // The direction a port's edges leave or enter it, by its data-side.
@@ -131,6 +145,15 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     return !plane || plane === target;
   }
 
+  // A group's body takes no pointer events, so a press on its empty area
+  // lands on the group element itself, and that press pans. Matched on the
+  // target itself, not closest, so the tab, ports and cards keep their own
+  // presses; a group of a nested stage is left to that stage.
+  function isOwnGroupBox(target, root) {
+    return target.matches('[data-pjx-graph-group]')
+      && target.closest('[data-pjx-graph]') === root;
+  }
+
   // Delegated, so controls swapped in later work without rebinding. A
   // control in a nested stage belongs to that stage's own listener, and the
   // values are matched one by one so a name like "constructor" is no step.
@@ -172,8 +195,11 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     }, { signal: signal });
   }
 
-  function paint(viewport, t) {
+  // The zoom goes on the root as well, so the stage's CSS can follow it. Each
+  // stage writes its own root, so CSS under a nested stage reads that stage.
+  function paint(root, viewport, t) {
     viewport.style.transform = 'translate(' + t.x + 'px, ' + t.y + 'px) scale(' + t.k + ')';
+    root.style.setProperty('--pjx-graph-zoom', String(t.k));
   }
 
   // Storage can throw anywhere, even on reading window.localStorage, and a
@@ -229,6 +255,14 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     writeRecord(key, record);
   }
 
+  // A resized group's stored size, or null.
+  function storedSize(key, id) {
+    const nodes = overridesOf(readRecord(key));
+    const o = nodes && own(nodes, id) ? nodes[id] : null;
+    return o !== null && typeof o === 'object' && Number.isFinite(o.w) && Number.isFinite(o.h)
+      ? { w: o.w, h: o.h } : null;
+  }
+
   function clampScale(k, extent) {
     return Math.min(extent[1], Math.max(extent[0], k));
   }
@@ -250,10 +284,13 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     const key = storageKey ? 'pjx-graph:' + storageKey : null;
     const zoom = d3.zoom()
       .scaleExtent(extent)
-      // Wheel zooms from anywhere over the canvas; only presses need background.
+      // Wheel zooms from anywhere over the canvas; a press pans from the
+      // background or from the empty area of one of this stage's groups.
       .filter((event) => event.type === 'wheel'
-        || (!event.ctrlKey && !event.button && isBackground(event.target, canvas, viewport)))
-      .on('zoom', (event) => paint(viewport, event.transform));
+        || (!event.ctrlKey && !event.button
+          && (isBackground(event.target, canvas, viewport)
+            || isOwnGroupBox(event.target, root))))
+      .on('zoom', (event) => paint(root, viewport, event.transform));
     // Double-click stays free for selection; zoom is the wheel and the controls.
     d3.select(canvas).call(zoom).on('dblclick.zoom', null);
     // d3 lets a wheel at either end of the range scroll the page.
@@ -290,17 +327,33 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
   }
 
   // data-x/y are the server's truth; an inline style can be stale, e.g. after
-  // a partial swap kept an old node.
+  // a partial swap kept an old node. A group's data-w/h are written too, before
+  // any stored size, so a discarded one never leaves a stale size on screen.
   function place(node) {
     ['x', 'y'].forEach((axis) => {
       const value = coordinate(node, axis);
       if (value !== null) node.style.setProperty('--pjx-graph-node-' + axis, value + 'px');
+    });
+    if (!node.hasAttribute('data-pjx-graph-group')) return;
+    ['w', 'h'].forEach((axis) => {
+      const value = coordinate(node, axis);
+      if (value !== null) node.style.setProperty('--pjx-graph-group-' + axis, value + 'px');
     });
   }
 
   function moveTo(node, x, y) {
     node.style.setProperty('--pjx-graph-node-x', x + 'px');
     node.style.setProperty('--pjx-graph-node-y', y + 'px');
+  }
+
+  // What the user sees: a drop or a resize, else the server's value.
+  function painted(el, name) {
+    return parseFloat(el.style.getPropertyValue('--pjx-graph-' + name));
+  }
+
+  function sizeTo(group, width, height) {
+    group.style.setProperty('--pjx-graph-group-w', width + 'px');
+    group.style.setProperty('--pjx-graph-group-h', height + 'px');
   }
 
   // A drop holds while the server still sends the position it was made
@@ -318,6 +371,8 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       if (usableOverride(o) && o.base.x === coordinate(node, 'x')
           && o.base.y === coordinate(node, 'y')) {
         moveTo(node, o.x, o.y);
+        // A record from before sizes were stored, or a bad size, is still a drop.
+        if (Number.isFinite(o.w) && Number.isFinite(o.h)) sizeTo(node, o.w, o.h);
       } else {
         delete overrides[id];
         discarded = true;
@@ -435,8 +490,52 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       changed.forEach((node) => placedWith.set(node, serverPosition(node)));
     }
 
-    // Before the edges and any fit, so both see where the nodes show.
+    // The aria-describedby the engine last wrote on each node. Only a value
+    // it wrote, and that nobody has changed since, is ever replaced or
+    // removed, so an app's own always wins.
+    const described = new WeakMap();
+
+    function describe(node, titleId) {
+      const current = node.getAttribute('aria-describedby');
+      if (current !== null && described.get(node) !== current) {
+        described.delete(node);
+        return;
+      }
+      if (current === titleId) return;
+      if (titleId === null) {
+        node.removeAttribute('aria-describedby');
+        described.delete(node);
+      } else {
+        node.setAttribute('aria-describedby', titleId);
+        described.set(node, titleId);
+      }
+    }
+
+    // Points each member at its group's title, so a screen reader says which
+    // group a node is in. A group whose markup has no title with an id, or
+    // one this stage does not show, describes nobody. The attribute is not
+    // watched, so writing it never schedules a reconcile.
+    function describeMembers() {
+      const nodes = nodesOf(root, viewport);
+      const titles = new Map();
+      nodes.filter((el) => el.hasAttribute('data-pjx-graph-group')).forEach((group) => {
+        const id = group.getAttribute('data-node-id');
+        // A nested stage's group in the body has its own title.
+        const title = Array.from(group.querySelectorAll('.pjx-graph__group-title[id]'))
+          .find((el) => el.id !== '' && el.closest('[data-node-id]') === group);
+        if (title && !titles.has(id)) titles.set(id, title.id);
+      });
+      nodes.filter((el) => !el.hasAttribute('data-pjx-graph-group')).forEach((node) => {
+        const named = node.getAttribute('data-pjx-graph-group-member');
+        describe(node, named !== null && titles.has(named) ? titles.get(named) : null);
+      });
+    }
+
+    // Before the edges and any fit, so both see where the nodes show and
+    // the groups grown to hold them.
     placeChanged();
+    growGroups();
+    describeMembers();
 
     // A node that grows or hides, or a canvas that is first shown, moves the
     // anchors without a swap, so edges would stay where they were. The first
@@ -531,11 +630,13 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
 
     // Where an edge meets node id, and the side it crosses there. A port key
     // with no handle falls back to the middle of the direction's own side, so
-    // an unkeyed in-end is the left middle, as it always was.
+    // an unkeyed in-end is the left middle, as it always was. A group's is its
+    // in-port, since a growth may have pinned that away from the middle.
     function edgeEnd(id, direction, port) {
       const node = findNode(id);
       if (!node) return null;
-      const handle = port === '' && direction === 'in' ? null
+      const handle = port === '' && direction === 'in'
+        ? (node.hasAttribute('data-pjx-graph-group') && handlesOf(node, 'in')[0]) || null
         : handlesOf(node, direction).find((el) => el.getAttribute('data-port') === port);
       const fallback = direction === 'in' ? 'left' : 'right';
       if (!handle) {
@@ -725,6 +826,8 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         return;
       }
       placeChanged();
+      growGroups();
+      describeMembers();
       watchNodes();
       drawEdges();
     }
@@ -744,15 +847,31 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     }
 
     // Only this stage's nodes with a server position drag: a drop needs a
-    // base to anchor it, and a port or form control keeps its own press.
+    // base to anchor it, and a port or form control keeps its own press. A
+    // group drags only by its tab, so the rest of its box stays free.
     function draggable(target) {
       if (target.closest('[data-pjx-graph]') !== root) return null;
       const node = target.closest('[data-node-id]');
       if (!node || !viewport.contains(node)) return null;
       const used = target.closest('[data-pjx-graph-port], ' + INTERACTIVE);
       if (used && node.contains(used)) return null;
-      if (coordinate(node, 'x') === null || coordinate(node, 'y') === null) return null;
+      if (node.hasAttribute('data-pjx-graph-group')
+          && !target.closest('[data-pjx-graph-group-handle]')) return null;
+      if (!positioned(node)) return null;
       return node;
+    }
+
+    function positioned(node) {
+      return coordinate(node, 'x') !== null && coordinate(node, 'y') !== null;
+    }
+
+    // A group carries this stage's nodes that name it, in document order;
+    // a member with no server position has no base for a drop, so it stays.
+    function carried(node) {
+      if (!node.hasAttribute('data-pjx-graph-group')) return [node];
+      const id = node.getAttribute('data-node-id');
+      return [node].concat(nodesOf(root, viewport).filter((member) => member !== node
+        && member.getAttribute('data-pjx-graph-group-member') === id && positioned(member)));
     }
 
     // The click that follows a dragged release must not select; armed for
@@ -762,6 +881,145 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     function swallowClick() {
       swallow = true;
       setTimeout(() => { swallow = false; }, 0);
+    }
+
+    // Group events go on the stage root, like every other graph event.
+    function reportGroup(name, detail, cancelable) {
+      return root.dispatchEvent(new CustomEvent('pjx:graph:group:' + name,
+        { bubbles: true, cancelable: cancelable, detail: detail }));
+    }
+
+    // The box around a group's members as they show, in world pixels:
+    // painted positions, so it holds at any zoom, and laid-out sizes. The
+    // members are the ones a tab drag carries; null when there are none.
+    // shownOnly leaves out a member with no layout box, as fit() does, since
+    // its zero box at its painted position would stretch the box.
+    function membersBox(group, shownOnly) {
+      const boxes = carried(group).slice(1)
+        .filter((member) => !shownOnly || member.getClientRects().length > 0)
+        .map((member) => {
+          const x = painted(member, 'node-x');
+          const y = painted(member, 'node-y');
+          return { left: x, top: y, right: x + member.offsetWidth, bottom: y + member.offsetHeight };
+        });
+      if (!boxes.length) return null;
+      return {
+        left: Math.min(...boxes.map((b) => b.left)),
+        top: Math.min(...boxes.map((b) => b.top)),
+        right: Math.max(...boxes.map((b) => b.right)),
+        bottom: Math.max(...boxes.map((b) => b.bottom)),
+      };
+    }
+
+    // Ports sit at half the box's height until it first grows. From then on
+    // they keep the place they had, so a growth never moves a connection.
+    // Half the padding box, which is where top: 50% put them.
+    function pinPorts(group) {
+      if (group.style.getPropertyValue('--pjx-graph-group-port-y') !== '') return;
+      const height = painted(group, 'group-h');
+      group.style.setProperty('--pjx-graph-group-port-y', (height / 2 - group.clientTop) + 'px');
+    }
+
+    // A box that would cut a member off grows to hold it, on any side, and
+    // never shrinks. It only paints: nothing fires and nothing is stored, so
+    // the next load grows it again from the same inputs. A box that already
+    // holds its members is not written at all.
+    function growGroups() {
+      nodesOf(root, viewport)
+        .filter((el) => el.hasAttribute('data-pjx-graph-group'))
+        .forEach((group) => {
+          const around = membersBox(group, true);
+          if (!around) return;
+          const box = boxOfGroup(group);
+          const left = Math.min(box.x, around.left);
+          const top = Math.min(box.y, around.top);
+          const right = Math.max(box.x + box.width, around.right);
+          const bottom = Math.max(box.y + box.height, around.bottom);
+          if (left === box.x && top === box.y
+              && right === box.x + box.width && bottom === box.y + box.height) return;
+          pinPorts(group);
+          moveTo(group, left, top);
+          sizeTo(group, right - left, bottom - top);
+        });
+    }
+
+    // Stored like a drop, with the size beside the position. The base stays
+    // the server position, so a server move discards the size with it. The
+    // event fires whether or not there is anywhere to store.
+    function commitBox(group) {
+      const id = group.getAttribute('data-node-id');
+      const width = painted(group, 'group-w');
+      const height = painted(group, 'group-h');
+      const baseX = coordinate(group, 'x');
+      const baseY = coordinate(group, 'y');
+      if (view.key && baseX !== null && baseY !== null) {
+        saveOverride(view.key, id, {
+          x: painted(group, 'node-x'), y: painted(group, 'node-y'), w: width, h: height,
+          base: { x: baseX, y: baseY },
+        });
+      }
+      reportGroup('resize', { group: id, width: width, height: height }, false);
+    }
+
+    // Around the members plus the padding, even below the minimum: the
+    // minimum binds the user's hand, not the app. A group with no members
+    // keeps its box, so nothing is stored or reported.
+    function fitAround(group, pad) {
+      const around = membersBox(group);
+      if (!around) return;
+      moveTo(group, around.left - pad.left, around.top - pad.top);
+      sizeTo(group, around.right - around.left + pad.left + pad.right,
+        around.bottom - around.top + pad.top + pad.bottom);
+      redraw();
+      commitBox(group);
+    }
+
+    // One path for a drop and for setMember, so their order and veto rule
+    // cannot drift apart. Both asks come before anything changes, so a veto
+    // of either half leaves the node as it was; between runs after the asks,
+    // which is where a drop reports its move. The attribute is set last, so
+    // leave and enter listeners still read the old value; it is for display
+    // only, until the app re-renders the node.
+    function changeGroup(node, leave, enter, between) {
+      const id = node.getAttribute('data-node-id');
+      const detail = (group) => ({ node: id, group: group });
+      if (leave !== null && !reportGroup('before-leave', detail(leave), true)) return false;
+      if (enter !== null && !reportGroup('before-enter', detail(enter), true)) return false;
+      if (between) between();
+      if (leave !== null) reportGroup('leave', detail(leave), false);
+      if (enter !== null) reportGroup('enter', detail(enter), false);
+      if (enter !== null) node.setAttribute('data-pjx-graph-group-member', enter);
+      else node.removeAttribute('data-pjx-graph-group-member');
+      // Now, not at the next reconcile, which the app may never cause.
+      describeMembers();
+      return true;
+    }
+
+    // Shared by a drop and an arrow-key move. Read from the moved elements,
+    // even if the app has since replaced them, so each keeps the base the
+    // user moved it from. One event reports them all; its top level is the
+    // first element's, so a listener reading only id, x and y sees the move
+    // it saw before.
+    function storeMoves(done) {
+      const moves = done.items.map((item) => {
+        const id = item.node.getAttribute('data-node-id');
+        const x = item.startX + done.shiftX;
+        const y = item.startY + done.shiftY;
+        const baseX = coordinate(item.node, 'x');
+        const baseY = coordinate(item.node, 'y');
+        if (view.key && baseX !== null && baseY !== null) {
+          // A resized group keeps its size where it is moved to; a plain
+          // node stores exactly what it always did.
+          const size = item.node.hasAttribute('data-pjx-graph-group')
+            ? storedSize(view.key, id) : null;
+          saveOverride(view.key, id,
+            Object.assign({ x: x, y: y }, size, { base: { x: baseX, y: baseY } }));
+        }
+        return { id: id, x: x, y: y };
+      });
+      const first = moves[0];
+      root.dispatchEvent(new CustomEvent('pjx:graph:move',
+        { bubbles: true, detail: { id: first.id, x: first.x, y: first.y, moves: moves } }));
     }
 
     function listenForDrag() {
@@ -779,12 +1037,18 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         if (!press.dragging && Math.hypot(dx, dy) <= DRAG_SLOP) return;
         press.dragging = true;
         const k = d3.zoomTransform(canvas).k;
-        // Whole pixels, so the live position is the one the drop reports.
-        press.x = Math.round(press.startX + dx / k);
-        press.y = Math.round(press.startY + dy / k);
-        moveTo(press.node, press.x, press.y);
+        // Rounded once, so every carried element moves by the same whole
+        // pixels and the live position is the one the drop reports.
+        press.shiftX = Math.round(dx / k);
+        press.shiftY = Math.round(dy / k);
+        press.items.forEach((item) => moveTo(item.node,
+          item.startX + press.shiftX, item.startY + press.shiftY));
         // Silent: rendered follows a reconcile, not every pointer move.
         redraw();
+        // The judgement a release makes, so the hint and the drop never
+        // name different groups.
+        const change = groupChange(press.items[0].node);
+        hint(change && change.into);
       }
 
       function end(event) {
@@ -795,31 +1059,91 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         window.removeEventListener('pointerup', end, true);
         window.removeEventListener('pointercancel', end, true);
         document.removeEventListener('selectstart', block);
+        // Cleared before the drop's events, however the gesture ends.
+        hint(null);
         if (done.dragging) {
           if (event.type === 'pointercancel') revert(done); else drop(done);
         }
         endGesture();
       }
 
+      // Screen space, so the test holds at any zoom; an edge counts as
+      // inside. A group with no laid-out box holds nothing.
+      function holds(group, x, y) {
+        const box = group.getBoundingClientRect();
+        return box.width > 0 && box.height > 0
+          && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+      }
+
+      // The group a drop leaves and the one it enters, each an id or null,
+      // or null when nothing changes; into is the entered group's element,
+      // so the hint marks the very group a release would enter. Read from
+      // the member attribute each time, since the app owns membership. A
+      // group is never a member, and a group this stage does not show
+      // cannot be left.
+      function groupChange(node) {
+        if (node.hasAttribute('data-pjx-graph-group')) return null;
+        const box = node.getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        const y = box.top + box.height / 2;
+        const groups = nodesOf(root, viewport)
+          .filter((el) => el.hasAttribute('data-pjx-graph-group'));
+        const named = node.getAttribute('data-pjx-graph-group-member');
+        const own = groups.find((group) => group.getAttribute('data-node-id') === named);
+        // The own group wins over one painted above it, so a member moved
+        // inside its box never leaves.
+        if (own && holds(own, x, y)) return null;
+        // The last one holding the centre is painted on top.
+        const target = groups.filter((group) => holds(group, x, y)).pop();
+        const leave = own ? named : null;
+        const enter = target ? target.getAttribute('data-node-id') : null;
+        return leave === null && enter === null ? null
+          : { leave: leave, enter: enter, into: target || null };
+      }
+
+      // The group showing that a release would enter it, or null. Display
+      // only: setting or clearing it fires nothing and stores nothing.
+      let hinted = null;
+
+      // Only the group's own paragraph: a nested stage in its body has its
+      // own groups and hints, and comes first in document order.
+      function showHint(group, on) {
+        group.toggleAttribute('data-pjx-graph-group-drop', on);
+        const paragraph = group.querySelector(
+          ':scope > .pjx-graph__group-body > .pjx-graph__group-hint');
+        if (paragraph) paragraph.hidden = !on;
+      }
+
+      // Swapped in one call, so two groups never carry it at once.
+      function hint(group) {
+        if (group === hinted) return;
+        if (hinted) showHint(hinted, false);
+        hinted = group;
+        if (hinted) showHint(hinted, true);
+      }
+
+      // A stage dropped mid-drag never sees the gesture end.
+      signal.addEventListener('abort', () => hint(null));
+
       // A cancelled pointer is not a drop: the browser took the gesture, so
-      // the node goes back to where it was and nothing is stored or reported.
+      // every carried element goes back to where it was and nothing is
+      // stored or reported.
       function revert(done) {
-        moveTo(done.node, done.startX, done.startY);
+        done.items.forEach((item) => moveTo(item.node, item.startX, item.startY));
         redraw();
       }
 
-      // Read from the pressed element, even if the app has since replaced
-      // it, so the drop keeps the base the user dragged from.
+      // A veto of either ask puts every carried element back, with nothing
+      // stored or reported.
       function drop(done) {
         swallowClick();
-        const id = done.node.getAttribute('data-node-id');
-        const baseX = coordinate(done.node, 'x');
-        const baseY = coordinate(done.node, 'y');
-        if (view.key && baseX !== null && baseY !== null) {
-          saveOverride(view.key, id, { x: done.x, y: done.y, base: { x: baseX, y: baseY } });
+        const node = done.items[0].node;
+        const change = groupChange(node);
+        if (!change) {
+          storeMoves(done);
+          return;
         }
-        root.dispatchEvent(new CustomEvent('pjx:graph:move',
-          { bubbles: true, detail: { id: id, x: done.x, y: done.y } }));
+        if (!changeGroup(node, change.leave, change.enter, () => storeMoves(done))) revert(done);
       }
 
       function block(event) {
@@ -830,13 +1154,15 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         if (press !== null || event.button !== 0 || event.ctrlKey) return;
         const node = draggable(event.target);
         if (!node) return;
-        // Where the node shows now: its drop, or the server's position.
-        const style = node.style;
+        // Where each element shows now: its drop, or the server's position.
         press = {
-          node: node, pointerId: event.pointerId, dragging: false,
-          clientX: event.clientX, clientY: event.clientY,
-          startX: parseFloat(style.getPropertyValue('--pjx-graph-node-x')),
-          startY: parseFloat(style.getPropertyValue('--pjx-graph-node-y')),
+          items: carried(node).map((el) => ({
+            node: el,
+            startX: parseFloat(el.style.getPropertyValue('--pjx-graph-node-x')),
+            startY: parseFloat(el.style.getPropertyValue('--pjx-graph-node-y')),
+          })),
+          pointerId: event.pointerId, dragging: false,
+          clientX: event.clientX, clientY: event.clientY, shiftX: 0, shiftY: 0,
         };
         // On window, so the drag goes on outside the canvas, and in the
         // capture phase, so an app's stopPropagation() inside a node cannot
@@ -1025,6 +1351,157 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       }, { signal: signal });
     }
 
+    // The smallest box the user may size a group to, by the handle or the
+    // keys: its minimum, and its members' right and bottom edges. Only those
+    // bind, since the top-left never moves, so a member above or left of it
+    // cannot be cut.
+    function smallestBox(group) {
+      const around = membersBox(group);
+      const x = painted(group, 'node-x');
+      const y = painted(group, 'node-y');
+      return {
+        width: Math.max(coordinate(group, 'min-w') || 0, around ? around.right - x : 0),
+        height: Math.max(coordinate(group, 'min-h') || 0, around ? around.bottom - y : 0),
+      };
+    }
+
+    // The handle drags the group's bottom-right corner; the top-left stays.
+    // It is a button, so the node drag and the pan already leave it alone.
+    function listenForResize() {
+      let press = null;
+
+      function follow(event) {
+        if (event.pointerId !== press.pointerId) return;
+        // A release nobody saw leaves the mouse up with the gesture still held.
+        if (event.pointerType === 'mouse' && event.buttons === 0) {
+          end(event);
+          return;
+        }
+        const dx = event.clientX - press.clientX;
+        const dy = event.clientY - press.clientY;
+        if (!press.resizing && Math.hypot(dx, dy) <= DRAG_SLOP) return;
+        press.resizing = true;
+        const k = d3.zoomTransform(canvas).k;
+        // Rounded once, as a drag's shift is, so the live size is the one
+        // the release reports. From the start, not the last move, so a
+        // pointer pulled past the bound keeps the box there.
+        press.width = Math.max(press.minWidth, press.startWidth + Math.round(dx / k));
+        press.height = Math.max(press.minHeight, press.startHeight + Math.round(dy / k));
+        sizeTo(press.group, press.width, press.height);
+        redraw();
+      }
+
+      function end(event) {
+        if (event.pointerId !== press.pointerId) return;
+        const done = press;
+        press = null;
+        window.removeEventListener('pointermove', follow, true);
+        window.removeEventListener('pointerup', end, true);
+        window.removeEventListener('pointercancel', end, true);
+        document.removeEventListener('selectstart', block);
+        // Every press on the handle, moved or not: its click must not select.
+        swallowClick();
+        if (done.resizing) {
+          if (event.type === 'pointercancel') {
+            sizeTo(done.group, done.startWidth, done.startHeight);
+          } else {
+            // Written again, so a fit made while the handle was held does
+            // not outlast the user's own release.
+            sizeTo(done.group, done.width, done.height);
+            commitBox(done.group);
+          }
+          redraw();
+        }
+        endGesture();
+      }
+
+      function block(event) {
+        event.preventDefault();
+      }
+
+      canvas.addEventListener('pointerdown', (event) => {
+        if (press !== null || event.button !== 0 || event.ctrlKey) return;
+        const handle = event.target.closest('[data-pjx-graph-group-resize]');
+        const group = handle && ownNode(handle);
+        if (!group || !group.hasAttribute('data-pjx-graph-group')) return;
+        const startWidth = painted(group, 'group-w');
+        const startHeight = painted(group, 'group-h');
+        // Taken at the press, so a member swapped mid-gesture cannot move
+        // the bound.
+        const smallest = smallestBox(group);
+        press = {
+          group: group, pointerId: event.pointerId, resizing: false,
+          clientX: event.clientX, clientY: event.clientY,
+          startWidth: startWidth, startHeight: startHeight,
+          width: startWidth, height: startHeight,
+          minWidth: smallest.width, minHeight: smallest.height,
+        };
+        // On window and capturing, as for a node drag, and tied to the
+        // stage's life, so dropping the stage abandons the resize.
+        window.addEventListener('pointermove', follow, { capture: true, signal: signal });
+        window.addEventListener('pointerup', end, { capture: true, signal: signal });
+        window.addEventListener('pointercancel', end, { capture: true, signal: signal });
+        document.addEventListener('selectstart', block, { signal: signal });
+        // From the press, so a reconcile waits for the whole gesture.
+        beginGesture();
+      }, { signal: signal });
+    }
+
+    // Stored and reported as a tab drop by the same distance would be. A
+    // group is never a member, so no membership is judged, and nothing
+    // selects. A group with no server position has no base to store from.
+    function moveByKey(group, dx, dy) {
+      if (!positioned(group)) return false;
+      const done = {
+        items: carried(group).map((entry) => ({
+          node: entry, startX: painted(entry, 'node-x'), startY: painted(entry, 'node-y'),
+        })),
+        shiftX: dx, shiftY: dy,
+      };
+      done.items.forEach((moved) => moveTo(moved.node, moved.startX + dx, moved.startY + dy));
+      redraw();
+      storeMoves(done);
+      return true;
+    }
+
+    // Only a group the user can resize by its handle resizes by the keys;
+    // the group carries no flag, so the handle itself is the sign. A press
+    // against the bound changes nothing and reports nothing, but is still
+    // taken, so a key held there does not scroll the page.
+    function resizeByKey(group, dw, dh) {
+      const handles = Array.from(group.querySelectorAll('[data-pjx-graph-group-resize]'));
+      if (!handles.some((handle) => ownNode(handle) === group)) return false;
+      const smallest = smallestBox(group);
+      const width = painted(group, 'group-w');
+      const height = painted(group, 'group-h');
+      const nextWidth = Math.max(smallest.width, width + dw);
+      const nextHeight = Math.max(smallest.height, height + dh);
+      if (nextWidth === width && nextHeight === height) return true;
+      sizeTo(group, nextWidth, nextHeight);
+      redraw();
+      commitBox(group);
+      return true;
+    }
+
+    // Arrows move a focused group and Shift plus arrows resize it. Matched
+    // on the target itself, not closest, so a key pressed in a member's
+    // control, on the handle, on a port or on a nested stage's group is left
+    // to whoever owns it. Ctrl and Meta belong to the browser and the system.
+    // A held gesture's release would undo or double the key's change, so
+    // keys wait for it. A key that is not taken is not prevented either.
+    function listenForKeys() {
+      canvas.addEventListener('keydown', (event) => {
+        if (event.defaultPrevented || event.ctrlKey || event.metaKey || gestures > 0) return;
+        if (!own(ARROWS, event.key) || !isOwnGroupBox(event.target, root)) return;
+        const arrow = ARROWS[event.key];
+        const step = event.altKey ? 1 : KEY_STEP;
+        const taken = event.shiftKey
+          ? resizeByKey(event.target, arrow.x * step, arrow.y * step)
+          : moveByKey(event.target, arrow.x * step, arrow.y * step);
+        if (taken) event.preventDefault();
+      }, { signal: signal });
+    }
+
     // Capturing, so it runs before the selection listener on the canvas.
     canvas.addEventListener('click', (event) => {
       if (!swallow) return;
@@ -1045,6 +1522,10 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     listenForSelection(root, canvas, viewport, plane, choose, deselect, signal);
     listenForDrag();
     listenForWire();
+    listenForResize();
+    listenForKeys();
+    groupChanges.set(root, changeGroup);
+    groupFits.set(root, fitAround);
     return {
       root: root, box: box, inAnchor: inAnchor, outAnchor: outAnchor, fit: fit, zoomBy: zoomBy,
       drawEdges: drawEdges, select: select, deselect: deselect, reconcile: reconcile,
@@ -1182,6 +1663,104 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     }, { signal: signal });
   }
 
+  // The stage is looked up on every call, never kept, since htmx may swap it.
+  function groupsStage(root, fn) {
+    if (!(root instanceof Element) || !get(root)) {
+      throw new Error('pjx.graph.groups.' + fn + ': expected a mounted [data-pjx-graph] stage');
+    }
+  }
+
+  // Read live, so a node the app has just added or swapped in is found.
+  function stageNodes(root) {
+    const viewport = root.querySelector(':scope > .pjx-graph__canvas > .pjx-graph__viewport');
+    return viewport ? nodesOf(root, viewport) : [];
+  }
+
+  // Moves a node in or out of a group with no drag. leave comes from the
+  // node's attribute as it stands, not from the groups the stage shows as a
+  // drop's does, so an app can clear a membership whose group is gone.
+  function setMember(root, nodeId, groupId) {
+    groupsStage(root, 'setMember');
+    const fail = (reason) => new Error('pjx.graph.groups.setMember: ' + reason);
+    const nodes = stageNodes(root);
+    const named = (id) => nodes.filter((el) => el.getAttribute('data-node-id') === id);
+    const node = typeof nodeId === 'string' ? named(nodeId)[0] : undefined;
+    if (!node) throw fail('no node "' + nodeId + '"');
+    if (node.hasAttribute('data-pjx-graph-group')) throw fail('"' + nodeId + '" is a group');
+    if (groupId !== null && !(typeof groupId === 'string'
+        && named(groupId).some((el) => el.hasAttribute('data-pjx-graph-group')))) {
+      throw fail('no group "' + groupId + '"');
+    }
+    const current = node.getAttribute('data-pjx-graph-group-member');
+    if (current === groupId) return true;
+    return groupChanges.get(root)(node, current, groupId);
+  }
+
+  // The app owns membership, so ids naming a group the stage does not show
+  // are listed too; a group is never a member.
+  function members(root, groupId) {
+    groupsStage(root, 'members');
+    if (typeof groupId !== 'string') {
+      throw new Error('pjx.graph.groups.members: expected a string group id');
+    }
+    return stageNodes(root)
+      .filter((node) => !node.hasAttribute('data-pjx-graph-group')
+        && node.getAttribute('data-pjx-graph-group-member') === groupId)
+      .map((node) => node.getAttribute('data-node-id'));
+  }
+
+  // One of this stage's groups by id; a plain node or a nested stage's
+  // group is never one.
+  function stageGroup(root, groupId, fn) {
+    groupsStage(root, fn);
+    const group = typeof groupId === 'string'
+      ? stageNodes(root).find((el) => el.hasAttribute('data-pjx-graph-group')
+        && el.getAttribute('data-node-id') === groupId)
+      : null;
+    if (!group) throw new Error('pjx.graph.groups.' + fn + ': no group "' + groupId + '"');
+    return group;
+  }
+
+  // Where the group shows and its size, a stored drop or resize included.
+  function boxOfGroup(group) {
+    return {
+      x: painted(group, 'node-x'), y: painted(group, 'node-y'),
+      width: painted(group, 'group-w'), height: painted(group, 'group-h'),
+    };
+  }
+
+  function groupBounds(root, groupId) {
+    return boxOfGroup(stageGroup(root, groupId, 'bounds'));
+  }
+
+  // A number pads every side; an object pads the sides it names and 24 the
+  // others. Keys that are not sides are ignored.
+  function paddingOf(padding) {
+    const fail = () => new Error('pjx.graph.groups.fit: padding must be a finite number'
+      + ' >= 0, or an object of them by side');
+    const usable = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+    const given = padding === undefined ? GROUP_PAD : padding;
+    if (typeof given === 'number') {
+      if (!usable(given)) throw fail();
+      return { top: given, right: given, bottom: given, left: given };
+    }
+    if (given === null || typeof given !== 'object' || Array.isArray(given)) throw fail();
+    const pad = {};
+    ['top', 'right', 'bottom', 'left'].forEach((side) => {
+      pad[side] = given[side] === undefined ? GROUP_PAD : given[side];
+      if (!usable(pad[side])) throw fail();
+    });
+    return pad;
+  }
+
+  // Every argument is checked before anything changes, so a bad one leaves
+  // the group as it was.
+  function fitGroup(root, groupId, padding) {
+    const group = stageGroup(root, groupId, 'fit');
+    groupFits.get(root)(group, paddingOf(padding));
+    return boxOfGroup(group);
+  }
+
   function mount(root) {
     if (!(root instanceof Element) || !root.hasAttribute('data-pjx-graph')) {
       throw new Error('pjx.graph.mount: expected a [data-pjx-graph] element');
@@ -1298,5 +1877,8 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
   graph.mount = mount;
   graph.get = get;
   graph.panel = { open: openPanel, close: closePanel, back: backPanel };
+  graph.groups = {
+    setMember: setMember, members: members, bounds: groupBounds, fit: fitGroup,
+  };
 })();
 })();

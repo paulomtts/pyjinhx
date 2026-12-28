@@ -180,7 +180,7 @@ def test_a_gesture_with_no_update_fires_no_rendered(page, page_errors, session):
     _frames(page, 4)
     assert _rendered(page) == before
     assert [e["detail"] for e in _events(page, "move")] == [
-        {"id": "a", "x": 80, "y": 80}
+        {"id": "a", "x": 80, "y": 80, "moves": [{"id": "a", "x": 80, "y": 80}]}
     ]
     assert page_errors == []
 
@@ -248,7 +248,7 @@ def test_replacing_the_pressed_node_mid_drag_places_the_replacement_at_the_drop(
     page.mouse.up()
     _flushed_once(page, before)
     assert [e["detail"] for e in _events(page, "move")] == [
-        {"id": "a", "x": 80, "y": 80}
+        {"id": "a", "x": 80, "y": 80, "moves": [{"id": "a", "x": 80, "y": 80}]}
     ]
     assert _record(page)["nodes"] == {
         "a": {"x": 80, "y": 80, "base": {"x": 20, "y": 40}}
@@ -342,7 +342,7 @@ def test_overlapping_gestures_flush_once_when_the_last_ends(page, page_errors, s
     # The wire's pointer is still down, so the node's release flushes nothing.
     _held(page, before)
     assert [e["detail"] for e in _events(page, "move")] == [
-        {"id": "b", "x": 460, "y": 80}
+        {"id": "b", "x": 460, "y": 80, "moves": [{"id": "b", "x": 460, "y": 80}]}
     ]
     _second_pointer(page, "pointerup")
     _flushed_once(page, before)

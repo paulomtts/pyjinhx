@@ -175,7 +175,12 @@ def _title(element_id: str = "g-n1") -> str:
 def _move(node_id: str, x: float, y: float, target: str = "g") -> dict:
     return {
         "type": "move",
-        "detail": {"id": node_id, "x": x, "y": y},
+        "detail": {
+            "id": node_id,
+            "x": x,
+            "y": y,
+            "moves": [{"id": node_id, "x": x, "y": y}],
+        },
         "target": target,
         "cancelable": False,
     }

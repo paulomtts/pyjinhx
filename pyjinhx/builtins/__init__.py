@@ -45,6 +45,7 @@ __all__ = [  # noqa: RUF022
     "PJXGraph",
     "PJXGraphControls",
     "PJXGraphEdges",
+    "PJXGraphGroup",
     "PJXGraphNode",
     "PJXGraphNodes",
     "PJXGraphSidePanel",
@@ -175,6 +176,10 @@ _lazy_imports = {
     "PJXGraphEdges": (
         "pyjinhx.builtins.pjx_graph_edges.pjx_graph_edges",
         "PJXGraphEdges",
+    ),
+    "PJXGraphGroup": (
+        "pyjinhx.builtins.pjx_graph_group.pjx_graph_group",
+        "PJXGraphGroup",
     ),
     "PJXGraphNode": (
         "pyjinhx.builtins.pjx_graph_node.pjx_graph_node",

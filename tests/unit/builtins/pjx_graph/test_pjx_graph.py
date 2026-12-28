@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from pyjinhx.builtins.pjx_badge.pjx_badge import PJXBadge
 from pyjinhx.builtins.pjx_graph import PJXGraph
+from pyjinhx.builtins.pjx_graph_group import PJXGraphGroup
 from pyjinhx.builtins.pjx_graph_nodes import PJXGraphNodes
 from pyjinhx.rendering.pipeline import render
 
@@ -44,6 +45,7 @@ class TestFields:
     def test_defaults(self):
         graph = PJXGraph(id="g", nodes=NODES)
         assert graph.edges == ""
+        assert graph.groups == ""
         assert graph.controls == ""
         assert graph.panel == ""
         assert graph.storage_key == ""
@@ -146,6 +148,67 @@ class TestDomContract:
         plane, nodes = viewport.children
         assert plane.tag == "svg"
         assert nodes.attrs["data-test"] == "nodes"
+
+    def test_a_graph_without_groups_renders_byte_for_byte_as_before(self, session):
+        """Fails if the template wraps the groups slot in an element or otherwise
+        changes the output of a stage without groups."""
+        expected = (
+            '<div id="g" role="group" aria-label="Graph" class="pjx-graph"'
+            ' data-pjx-graph data-pjx-graph-scale-min="0.2"'
+            ' data-pjx-graph-scale-max="2.0">'
+            '<div class="pjx-graph__canvas"><div class="pjx-graph__viewport">'
+            '<svg class="pjx-graph__edge-plane" aria-hidden="true"></svg>'
+            '<div data-test="nodes"></div><div data-test="edges"></div>'
+            "</div></div></div>"
+        )
+        assert str(_html(session, edges=EDGES)) == expected
+
+    def test_groups_render_before_the_edge_plane(self, session, parse_html):
+        """Fails if ``{{ groups }}`` is placed after the ``<svg>``, outside the
+        viewport, or the field is not a ``Slot``."""
+        groups = '<section data-test="groups"></section>'
+        html = _html(session, edges=EDGES, groups=groups)
+        assert (
+            '<div class="pjx-graph__viewport"><section data-test="groups"></section>'
+            '<svg class="pjx-graph__edge-plane"'
+        ) in html
+        root = _root(parse_html, html)
+        (canvas,) = root.children
+        (viewport,) = canvas.children
+        group_layer, plane, nodes, edges = viewport.children
+        assert group_layer.tag == "section"
+        assert group_layer.attrs["data-test"] == "groups"
+        assert plane.tag == "svg"
+        assert plane.classes == ["pjx-graph__edge-plane"]
+        assert nodes.attrs["data-test"] == "nodes"
+        assert edges.attrs["data-test"] == "edges"
+
+    def test_groups_accept_components_in_order(self, session, parse_html):
+        """Fails if a component or a list of components in ``groups`` is escaped,
+        reordered, or moves the controls or the panel."""
+        first = PJXGraphGroup(
+            id="b1", group_id="g1", x=0, y=0, width=200, height=120, title="One"
+        )
+        second = PJXGraphGroup(
+            id="b2", group_id="g2", x=300, y=0, width=200, height=120, title="Two"
+        )
+        html = _html(session, groups=[first, second], controls=CONTROLS, panel=PANEL)
+        assert "&lt;section" not in html
+        root = _root(parse_html, html)
+        canvas, panel = root.children
+        assert panel.attrs["data-test"] == "panel"
+        viewport, controls = canvas.children
+        assert controls.attrs["data-test"] == "controls"
+        one, two, plane, nodes = viewport.children
+        assert [one.attrs["data-node-id"], two.attrs["data-node-id"]] == ["g1", "g2"]
+        assert "data-pjx-graph-group" in one.attrs
+        assert plane.classes == ["pjx-graph__edge-plane"]
+        assert nodes.attrs["data-test"] == "nodes"
+
+        root = _root(parse_html, _html(session, groups=first))
+        (canvas,) = root.children
+        (viewport,) = canvas.children
+        assert [child.tag for child in viewport.children] == ["section", "svg", "div"]
 
     def test_nodes_accepts_component(self, session, parse_html):
         layer = PJXGraphNodes(id="n", nodes_html="<b>x</b>")
