@@ -437,3 +437,12 @@ def test_a_long_text_wraps_inside_the_card(page: Page, session: RenderSession):
     )
     assert scroll <= client
     assert field == box
+
+
+def test_the_box_turns_off_autofill_and_spellcheck(page: Page, session: RenderSession):
+    """Fails when the input is built without autocomplete="off" or
+    spellcheck="false"."""
+    _mount(page, session)
+    _ask(page, type="go")
+    expect(page.locator(INPUT)).to_have_attribute("autocomplete", "off")
+    expect(page.locator(INPUT)).to_have_attribute("spellcheck", "false")
