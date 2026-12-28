@@ -919,6 +919,33 @@ A `<tr>` for either the head or body section. When `selectable=True`, a checkbox
 
 ## Overlays & dialogs
 
+### PJXConfirmDialog
+
+Styled stand-in for `window.confirm()`. Mount one per page; every `hx-confirm="…"` then asks through it, and `pjx.confirm(message, {danger, okLabel, cancelLabel})` returns a promise of `true`/`false`. **Assets:** `pjx_confirm_dialog.css`, `pjx_confirm_dialog.js`.
+
+```html
+<PJXConfirmDialog id="confirm"/>
+<button hx-delete="/items/7" hx-confirm="Delete this item?" data-pjx-confirm-danger>Delete</button>
+```
+
+??? note "Props & API"
+
+    | Field | Type | Default | Description |
+    | --- | --- | --- | --- |
+    | `confirm_label` | `str` | `"Confirm"` | OK button text. `data-pjx-confirm-ok` on the requesting element overrides it for that request. |
+    | `cancel_label` | `str` | `"Cancel"` | Cancel button text. `data-pjx-confirm-cancel` overrides it. |
+    | `class_name` | `AttrValue` | `""` | Appended to the root's classes. |
+
+    `data-pjx-confirm-danger` on the requesting element styles OK as a destructive action. A `<form data-confirm="…">` without htmx asks the same way before it submits.
+
+    If an htmx swap replaces the requesting element while the dialog is open, OK sends the request from the element that now has the same id, but only when that element would send the same request: same verb, URL, form values (`hx-include` too), `hx-vals`, `hx-target` and `hx-swap`. Otherwise nothing is sent and `pjx:confirm:stale` fires, on that element if there is one, else on `document`, with `detail = {elt, replacement, verb, path}` (`elt` is the removed element, `replacement` the element with its id or `null`).
+
+??? note "DOM & classes"
+
+    Root `dialog.pjx-confirm-dialog[data-pjx-dialog="confirm"]`, opened with `showModal()`. Escape or Cancel resolves `false`.
+
+    **Classes:** `pjx-confirm-dialog`, `pjx-confirm-dialog__card`, `pjx-confirm-dialog__message`, `pjx-confirm-dialog__actions`, `pjx-confirm-dialog__ok` (`pjx-confirm-dialog__ok--danger`), `pjx-confirm-dialog__cancel`.
+
 ### PJXDrawer
 
 `<dialog>` shell sheet from an edge. **Assets:** `pjx_drawer.css`, `pjx_drawer.js` (JS stays on the shell; each part ships its own CSS — see [PJXDrawerHeader](#pjxdrawerheader), [PJXDrawerBody](#pjxdrawerbody), [PJXDrawerFooter](#pjxdrawerfooter)).
