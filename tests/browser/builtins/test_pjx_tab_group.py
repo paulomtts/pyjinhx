@@ -297,3 +297,24 @@ def test_arrows_in_the_innermost_tablist_leave_the_outer_levels_unmoved(
         ]
     assert page.evaluate(SHOWN) == ["o1-p", "m1-p", "i1-p"]
     assert page.evaluate("reveals") == []
+
+
+def test_a_swap_inside_the_innermost_group_reselects_only_there(
+    page: Page, session: RenderSession
+):
+    """Fails when a swap refreshes the outermost group around it: the swapped-in
+    inner tabs stay unlinked, with none selected and both inner panels hidden."""
+    _serve_nested(page, session, {"inner": _nested_inner(session)})
+    page.click("#i2")
+    # Replace the wrapper, not the group: the group must refresh, not init.
+    _swap(page, "inner", "#i-wrap", "outerHTML")
+    assert page.evaluate(STATE) == [
+        ["o1", "true", 0],
+        ["o2", "false", -1],
+        ["m1", "true", 0],
+        ["m2", "false", -1],
+        ["i1", "false", -1],
+        ["i2", "true", 0],
+    ]
+    assert page.evaluate(SHOWN) == ["o1-p", "m1-p", "i2-p"]
+    assert page.evaluate("reveals") == [["i2-p", "trigger"], ["i2-p", "api"]]
