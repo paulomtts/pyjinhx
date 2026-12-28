@@ -438,3 +438,22 @@ def test_the_node_layer_is_lifted_only_in_a_stage_with_a_group(
     it is not stacked over a group's lifted ports."""
     _serve(page, _stage(session, group=_group() if group else ""))
     assert page.evaluate(NODE_LAYER_Z) == expected
+
+
+def test_a_card_over_a_group_port_stays_on_top_in_a_wrapped_node_layer(page, session):
+    """Fails if only a node layer placed directly in the viewport is lifted: an
+    app may wrap it, and the group's port then paints over the card."""
+    layer = PJXGraphNodes(
+        id="g-nodes",
+        nodes_html=PJXGraphNodes.join(
+            render(node, session)
+            for node in [*_members(), _node("m3", 400, 170, group="grp")]
+        ),
+    )
+    wrapped = Markup("<div>{}</div>").format(Markup(render(layer, session)))
+    body = render(
+        PJXGraph(id="g", groups=_group(out_ports=("go",)), nodes=wrapped), session
+    )
+    _serve(page, body)
+    point = _center(page, "#g-grp > [data-port='go']")
+    assert page.evaluate(HIT_NODE, list(point)) == "m3"
