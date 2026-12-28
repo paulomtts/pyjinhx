@@ -11,6 +11,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pytest
+
 if TYPE_CHECKING:
     from playwright.sync_api import Page
 
@@ -216,27 +218,64 @@ def test_the_keyboard_drives_a_portalled_select_inside_a_modal_dialog(page: Page
     ) == ("Apple")
 
 
-# The select between two paragraphs, with margins of its own, so the dialog's
-# height depends on the room it takes.
+# The select between two paragraphs, inside a modal dialog.
 IN_FLOW = f"""
-<style> #root {{ margin: 6px 0; }} </style>
 <dialog id="dialog" style="width: 300px;"><p>above</p>{ROOT}<p>below</p></dialog>
 """.replace("PORTAL", "data-pjx-select-portal")
 
 FOCUS_IN_ROOT = "document.getElementById('root').contains(document.activeElement)"
 
 
-def test_a_select_opened_by_mouse_in_a_dialog_keeps_focus_and_its_room(page: Page):
-    """Fails when moving the root out of the dialog's flow drops focus to the
-    page (Escape then closes the whole dialog) or lets the dialog shrink."""
+def test_a_select_opened_by_mouse_in_a_dialog_keeps_focus(page: Page):
+    """Fails when moving the root into and out of the dialog drops focus to
+    the page: Escape then closes the whole dialog instead of the panel."""
     _load(page, IN_FLOW)
-    height = page.evaluate("document.getElementById('dialog').offsetHeight")
     page.click("[data-pjx-select-trigger]")
     assert page.evaluate(FOCUS_IN_ROOT) is True
-    assert page.evaluate("document.getElementById('dialog').offsetHeight") == height
 
     page.keyboard.press("Escape")
     assert page.evaluate("document.getElementById('panel').hidden") is True
     assert page.evaluate("document.getElementById('dialog').open") is True
     assert page.evaluate(FOCUS_IN_ROOT) is True
-    assert page.evaluate("document.getElementById('dialog').offsetHeight") == height
+
+
+def test_picking_an_option_by_mouse_in_a_dialog_leaves_focus_on_the_trigger(
+    page: Page,
+):
+    """Fails when the picked option, hidden with the panel, takes focus down
+    with it: focus falls to the page and the next Escape closes the dialog."""
+    _load(page, IN_FLOW)
+    page.click("[data-pjx-select-trigger]")
+    page.click('[data-pjx-select-option][data-value="b"]')
+    assert page.evaluate(
+        "document.activeElement === document.querySelector('[data-pjx-select-trigger]')"
+    )
+
+
+@pytest.mark.parametrize(
+    "swap",
+    [
+        "document.getElementById('wrap').innerHTML = '<p id=\"fresh\">fresh</p>'",
+        (
+            "document.getElementById('wrap').outerHTML ="
+            ' \'<div id="wrap"><p id="fresh">fresh</p></div>\''
+        ),
+    ],
+)
+def test_a_select_whose_place_was_swapped_away_is_dropped_on_close(
+    page: Page, page_errors: list[str], swap: str
+):
+    """Fails when closing puts the root back next to siblings a swap removed:
+    the move throws and the select stays on the page, an orphan."""
+    _load(
+        page,
+        '<dialog id="dialog" style="width: 300px; height: 300px"><div id="wrap">'
+        f"<p>above</p>{ROOT}<p>below</p></div></dialog>".replace(
+            "PORTAL", "data-pjx-select-portal"
+        ),
+    )
+    page.click("[data-pjx-select-trigger]")
+    page.evaluate(swap)
+    page.click("#fresh")
+    assert page.evaluate("document.querySelectorAll('[data-pjx-select]').length") == 0
+    assert page_errors == []

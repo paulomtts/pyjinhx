@@ -7,23 +7,28 @@
   trigger instead of at the page's bottom-left corner, often off screen.
   `PJXDropdown(align="end")` lines up with the trigger's end edge.
 - `portal=True` on `PJXPopover`, `PJXDropdown`, `PJXSelect`, `PJXRosterPicker` and
-  `PJXTooltip` works inside an open `PJXModal` or `PJXDrawer`: the floating part moves into
-  the dialog, on top and usable by mouse and keyboard, instead of behind it, also when
-  the dialog has its own `transform`, `translate`, `filter` or `contain`. Escape that
-  closes a popover panel in a dialog no longer also closes that dialog.
+  `PJXTooltip` works inside an open `PJXModal` or `PJXDrawer`: the floating part moves
+  into the dialog and paints on top of it instead of behind it, also when the dialog has
+  its own `transform`, `translate`, `filter` or `contain`. The popover, dropdown, select
+  and roster panels can be used there by mouse and keyboard; a tooltip tip still ignores
+  the pointer. Escape that closes a popover panel in a dialog no longer also closes that
+  dialog.
 - `ReactiveComponent.state_hash()` ignores the auto ids (`pjx-<n>`) of nested components,
   and those in the id attributes (`id`, `for`, `aria-controls`, `hx-target`, …) of start
-  tags in rendered markup in slots, so most unchanged regions are no longer swapped on every
-  fan-out. A few auto ids still count (inside plain pydantic models, or a
-  `PJXRosterPicker` without an `id`, for example) and cost an extra swap. Slot markup that differs only by `pjx-<n>` in those attributes
-  hashes the same, also for a tag written out inside a `<script>`,
-  `<style>`, `<textarea>`, `<title>` or an HTML comment.
-- `PJXLazyLoad` swaps only itself: an ancestor's `hx-target` no longer makes it replace the
-  whole container.
+  tags in rendered markup in slots, so most unchanged regions are no longer swapped on
+  every fan-out. A few auto ids still count (inside plain pydantic models, or a
+  `PJXRosterPicker` without an `id`, for example) and cost an extra swap. Slot markup
+  that differs only by `pjx-<n>` in those attributes hashes the same, also for a tag
+  written out inside a `<script>`, `<style>`, `<textarea>`, `<title>` or an HTML
+  comment.
+- `PJXLazyLoad` swaps only itself: an ancestor's `hx-target` no longer makes it replace
+  the whole container.
 - `PJXSelect`'s search box has an accessible name.
-- `PJXSelect(portal=True)` keeps focus while it opens and closes, so inside a modal the
-  first Escape closes only its panel, and the content around it no longer closes up
-  while it is open.
+- `PJXSelect(portal=True)`: focus inside the select stays there when it moves on open and
+  close, so inside a modal the first Escape closes only its panel. Picking an option of a
+  single select by mouse puts focus on its trigger, portalled or not. A portalled select
+  whose place an htmx swap replaced while it was open is removed when it closes, instead
+  of staying on the page.
 - `PJXTabGroup` selects a tab again after an htmx swap replaces tabs inside it, instead of
   leaving every panel hidden.
 - `PJXTooltip`: Escape hides the open tip (inside a modal, without closing the dialog).
@@ -48,8 +53,8 @@
 - `PJXModal` slides in and out without a transform, and no longer scales. An app that
   positions the dialog with its own `top` sees a longer slide.
 - A `PJXLazyLoad` that relied on an inherited `hx-target` passes it in `extra_attrs`.
-- An open `PJXSelect(portal=True)` leaves an empty `aria-hidden` placeholder of its size
-  in its place.
+- An open `PJXSelect(portal=True)` leaves the layout, as in 1.21.0: the content around it
+  closes up while it is open, and a centred modal holding it can shift slightly.
 - The `state_hash()` of a component with nested auto ids changes once, so such a region is
   sent once after the upgrade. A `pjx-<n>` id written by hand in slot markup no longer
   counts in the hash either.

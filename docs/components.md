@@ -2950,7 +2950,7 @@ A styled replacement for a bare `<select>`, single-choice or multi. A hidden nat
     | `filter_placeholder` | `str` | `"Search…"` | Placeholder of the search box (lists of more than 8 options), also its `aria-label`. |
     | `disabled` | `bool` | `False` | Marks the root, the trigger, the native `<select>`, and the filter input. |
     | `required` | `bool` | `False` | Forwards `required` to the native `<select>` and `aria-required="true"` to the trigger, since the native element is hidden and can't carry that on its own. |
-    | `portal` | `bool` | `False` | Reparent the whole root to `document.body`, or to the open modal dialog that holds it, while open, so an `overflow: hidden`/`auto` ancestor can't clip the panel. An empty `aria-hidden` placeholder of the same size keeps its place in the layout meanwhile, and focus stays where it was. |
+    | `portal` | `bool` | `False` | Reparent the whole root to `document.body`, or to the open modal dialog that holds it, while open, so an `overflow: hidden`/`auto` ancestor can't clip the panel. Meanwhile the root leaves the layout, so the content around it closes up and a centred modal holding it can shift slightly; focus inside it stays there. If an htmx swap replaces its place while it is open, it is removed when it closes. |
     | `class_name` | `AttrValue` | `""` | Appended to the root's classes. |
 
     Panels with more than 8 options render a search input above the list; shorter lists render without one. The input is UI-only — it hides option buttons and never posts. Opening focuses that input when present, for both mouse and keyboard opens.
