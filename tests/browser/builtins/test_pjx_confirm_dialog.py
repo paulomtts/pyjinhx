@@ -446,3 +446,18 @@ def test_the_box_turns_off_autofill_and_spellcheck(page: Page, session: RenderSe
     _ask(page, type="go")
     expect(page.locator(INPUT)).to_have_attribute("autocomplete", "off")
     expect(page.locator(INPUT)).to_have_attribute("spellcheck", "false")
+
+
+def test_enter_during_composition_does_not_confirm(page: Page, session: RenderSession):
+    """Fails when the Enter handler does not skip ``event.isComposing``: the
+    Enter that commits an IME composition then confirms."""
+    _mount(page, session)
+    _ask(page, type="go")
+    page.fill(INPUT, "go")
+    page.evaluate(
+        f"document.querySelector('{INPUT}').dispatchEvent(new KeyboardEvent("
+        "'keydown', {key: 'Enter', isComposing: true, bubbles: true}))"
+    )
+    page.wait_for_timeout(100)
+    assert _is_open(page)
+    assert page.evaluate("window.result") == "pending"
