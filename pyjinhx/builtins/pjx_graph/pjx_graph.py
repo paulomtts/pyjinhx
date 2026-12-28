@@ -9,11 +9,13 @@ class PJXGraph(BaseComponent):
     The server emits static markup only; the graph engine finds the stage by
     its ``data-pjx-graph*`` markers. ``panel`` renders beside the canvas rather
     than inside it, so clicks in the panel never reach the engine's listeners.
+    ``groups`` renders first in the viewport, under the edges and the nodes.
     An empty ``storage_key`` disables persistence.
     """
 
     nodes: Slot
     edges: Slot = ""
+    groups: Slot = ""
     controls: Slot = ""
     panel: Slot = ""
     storage_key: str = ""

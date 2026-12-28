@@ -132,6 +132,7 @@ nav:
       - "0007: Opt-in default theme": decisions/0007-default-theme.md
       - "0008: Graph port kinds and wire events": decisions/0008-graph-port-kinds-and-wire-events.md
       - "0009: A component is a pjx document": decisions/0009-a-component-is-a-pjx-document.md
+      - "0010: Graph groups": decisions/0010-graph-groups.md
 
 extra_css:
   - stylesheets/toc-collapse.css

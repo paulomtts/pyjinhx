@@ -8,6 +8,7 @@
   --pjx-graph-edge-stroke: var(--pjx-color-border, #e4e4e7);
   --pjx-graph-edge-width: 1.5px;
   --pjx-graph-edge-dash: none;
+  --pjx-graph-edge-anchored-dash: 6 4;
   --pjx-graph-edge-hit-width: 14px;
   --pjx-graph-edge-label-color: var(--pjx-color-text-muted, #52525b);
   --pjx-graph-edge-label-size: var(--pjx-font-size-xs, 0.75rem);
@@ -62,6 +63,12 @@
   stroke: var(--pjx-graph-selected);
 }
 
+/* An edge drawn to a collapsed group's border instead of the member it
+   joins. An attribute, since .pjx-graph__edge--<state> is the app's. */
+.pjx-graph__edge[data-pjx-graph-anchored] {
+  stroke-dasharray: var(--pjx-graph-edge-anchored-dash);
+}
+
 /* Unfilled, or the wide path would paint as a wedge; it takes presses even
    though the plane itself does not. */
 .pjx-graph__edge-hit {
@@ -91,4 +98,11 @@
 .pjx-graph__nodes {
   position: absolute;
   inset: 0 auto auto 0;
+}
+
+/* Above a group's ports, which are lifted over the edge plane. Only where there
+   is a group: a stage without one stacks as it always did. */
+/* The app may wrap the layer, so it is matched at any depth. */
+.pjx-graph__viewport:has([data-pjx-graph-group]) .pjx-graph__nodes {
+  z-index: 2;
 }

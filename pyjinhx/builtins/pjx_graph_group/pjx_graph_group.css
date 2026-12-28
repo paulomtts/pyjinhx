@@ -1,0 +1,264 @@
+:where(:root) {
+  --pjx-graph-group-bg: var(--pjx-color-surface-alt, #fafafa);
+  --pjx-graph-group-border: var(--pjx-color-border, #e4e4e7);
+  --pjx-graph-group-radius: var(--pjx-radius-md, 8px);
+  --pjx-graph-group-muted: var(--pjx-color-text-muted, #52525b);
+  --pjx-graph-group-tab-bg: var(--pjx-color-surface, #ffffff);
+  --pjx-graph-group-resize-size: 12px;
+  --pjx-graph-group-collapsed-w: var(--pjx-graph-node-width, 14rem);
+  --pjx-graph-group-collapsed-h: 4rem;
+}
+
+/* Position and size live in custom properties so the engine moves and
+   resizes a group by rewriting them, without touching layout rules. */
+.pjx-graph__group {
+  position: absolute;
+  left: var(--pjx-graph-node-x, 0);
+  top: var(--pjx-graph-node-y, 0);
+  box-sizing: border-box;
+  width: var(--pjx-graph-group-w);
+  height: var(--pjx-graph-group-h);
+  border: 1px solid var(--pjx-graph-node-color, var(--pjx-graph-group-border));
+  border-radius: var(--pjx-graph-group-radius);
+  background: var(--pjx-graph-group-bg);
+  color: var(--pjx-color-text, #18181b);
+}
+
+.pjx-graph__group:focus-visible {
+  outline: 2px solid var(--pjx-color-border-focus, #3f3f46);
+  outline-offset: 2px;
+}
+
+/* The tab sits on top of the box's top edge, so the box stays free for members.
+   Below 84% zoom it grows, up to 1.75 times, so its title stays readable; it
+   grows from its bottom-left corner, so it stays on the edge. The engine
+   writes --pjx-graph-zoom on each group root of a stage; outside a stage the
+   tab is 1. */
+.pjx-graph__group-tab {
+  position: absolute;
+  bottom: 100%;
+  left: var(--pjx-space-3, 0.75rem);
+  box-sizing: border-box;
+  display: flex;
+  align-items: baseline;
+  gap: var(--pjx-space-2, 0.5rem);
+  max-width: calc(100% - 2 * var(--pjx-space-3, 0.75rem));
+  padding: var(--pjx-space-1, 0.25rem) var(--pjx-space-2, 0.5rem);
+  border: 1px solid var(--pjx-graph-node-color, var(--pjx-graph-group-border));
+  border-bottom: none;
+  border-radius: var(--pjx-graph-group-radius) var(--pjx-graph-group-radius) 0 0;
+  background: var(--pjx-graph-group-tab-bg);
+  cursor: grab;
+  transform-origin: left bottom;
+  transform: scale(clamp(1, 0.84 / var(--pjx-graph-zoom, 1), 1.75));
+}
+
+.pjx-graph__group-icon {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  color: var(--pjx-graph-node-color, var(--pjx-graph-group-muted));
+}
+
+.pjx-graph__group-eyebrow {
+  font-size: var(--pjx-font-size-xs, 0.75rem);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--pjx-graph-group-muted);
+}
+
+.pjx-graph__group-title {
+  font-size: var(--pjx-font-size-sm, 0.875rem);
+  font-weight: var(--pjx-font-weight-semibold, 600);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pjx-graph__group-summary {
+  margin: 0;
+  font-size: var(--pjx-font-size-xs, 0.75rem);
+  color: var(--pjx-graph-group-muted);
+  white-space: nowrap;
+}
+
+/* A chevron drawn in CSS, so the button carries no text of its own: it
+   points down while the members show and right while they are hidden. */
+.pjx-graph__group-collapse {
+  flex: none;
+  align-self: center;
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--pjx-graph-group-muted);
+  cursor: pointer;
+}
+
+.pjx-graph__group-collapse::before {
+  content: "";
+  display: block;
+  width: 0.375rem;
+  height: 0.375rem;
+  margin: auto;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.pjx-graph__group-collapse[aria-expanded="false"]::before {
+  transform: rotate(-45deg);
+}
+
+.pjx-graph__group-collapse:focus-visible {
+  outline: 2px solid var(--pjx-color-border-focus, #3f3f46);
+  outline-offset: 2px;
+}
+
+/* The body is a frame, not a surface: a press on the empty area falls
+   through to the group box, which pans the canvas. Whatever is placed in
+   the body slot, and the drop hint, are inert too. */
+.pjx-graph__group-body {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  /* The zoom is for this group's tab: what the body holds, a nested stage
+     included, does not inherit it. */
+  --pjx-graph-zoom: initial;
+}
+
+.pjx-graph__group-hint {
+  position: absolute;
+  inset: var(--pjx-space-3, 0.75rem);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  border: 1px dashed var(--pjx-graph-node-color, var(--pjx-graph-group-border));
+  border-radius: var(--pjx-radius-sm, 4px);
+  font-size: var(--pjx-font-size-xs, 0.75rem);
+  color: var(--pjx-graph-group-muted);
+}
+
+/* display: flex above beats the UA [hidden] rule. */
+.pjx-graph__group-hint[hidden] {
+  display: none;
+}
+
+/* A group with no hint text still takes the drop state; its empty
+   paragraph has nothing to show. */
+.pjx-graph__group-hint:empty {
+  display: none;
+}
+
+/* Set by the engine while a held node would enter this group on release. */
+.pjx-graph__group[data-pjx-graph-group-drop] {
+  outline: 2px solid var(--pjx-graph-node-color, var(--pjx-color-border-focus, #3f3f46));
+  outline-offset: 2px;
+}
+
+/* Set by the engine while the group is collapsed: the box shows at a node's
+   size from its own top-left corner, with two edges stacked behind it. The
+   size variables are left alone, so expanding has nothing to put back. */
+.pjx-graph__group[data-pjx-graph-group-collapsed] {
+  width: var(--pjx-graph-group-collapsed-w);
+  height: var(--pjx-graph-group-collapsed-h);
+  box-shadow:
+    4px 4px 0 -1px var(--pjx-graph-group-bg),
+    4px 4px 0 0 var(--pjx-graph-node-color, var(--pjx-graph-group-border)),
+    8px 8px 0 -1px var(--pjx-graph-group-bg),
+    8px 8px 0 0 var(--pjx-graph-node-color, var(--pjx-graph-group-border));
+}
+
+.pjx-graph__group[data-pjx-graph-group-collapsed] > .pjx-graph__group-body,
+.pjx-graph__group[data-pjx-graph-group-collapsed] > .pjx-graph__group-resize {
+  display: none;
+}
+
+/* The port look repeats here because a group can render on a stage with no
+   node cards, and so without pjx_graph_node.css. The engine writes
+   --pjx-graph-group-port-y when the group first grows to hold its members,
+   so its ports, and the connections on them, stay where they were. */
+.pjx-graph__group > .pjx-graph__port {
+  position: absolute;
+  top: var(--pjx-graph-group-port-y, 50%);
+  box-sizing: border-box;
+  width: var(--pjx-graph-port-size, 10px);
+  height: var(--pjx-graph-port-size, 10px);
+  border: 1px solid var(--pjx-graph-node-color, var(--pjx-graph-group-border));
+  border-radius: 50%;
+  background: var(--pjx-graph-port-bg, var(--pjx-color-surface, #ffffff));
+  /* Above the edge plane, which paints after the groups: the connections
+     on a port end on it and would otherwise take its presses. The node
+     layer sits higher still, so a card over a port keeps its own. */
+  z-index: 1;
+}
+
+.pjx-graph__group > .pjx-graph__port--in {
+  left: 0;
+  transform: translate(-50%, -50%);
+}
+
+.pjx-graph__group > .pjx-graph__port--out {
+  right: 0;
+  transform: translate(50%, -50%);
+}
+
+.pjx-graph__group > .pjx-graph__port[data-inner] {
+  right: auto;
+  left: var(--pjx-space-3, 0.75rem);
+  transform: translateY(-50%);
+}
+
+/* Beats a top pinned by growth, so the group's own connections sit on the
+   small box. Direct children only: a nested stage's ports keep theirs. */
+.pjx-graph__group[data-pjx-graph-group-collapsed] > .pjx-graph__port {
+  top: 50%;
+}
+
+/* Absolute, so a label never changes the handle's box: the engine anchors
+   connections on the handle. */
+.pjx-graph__group-port-label {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + var(--pjx-space-1, 0.25rem));
+  transform: translateY(-50%);
+  font-size: var(--pjx-font-size-xs, 0.75rem);
+  white-space: nowrap;
+  color: var(--pjx-graph-group-muted);
+  pointer-events: none;
+}
+
+.pjx-graph__group-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--pjx-graph-group-resize-size);
+  height: var(--pjx-graph-group-resize-size);
+  padding: 0;
+  border: none;
+  border-radius: 0 0 var(--pjx-graph-group-radius) 0;
+  background: linear-gradient(
+    135deg,
+    transparent 50%,
+    var(--pjx-graph-node-color, var(--pjx-graph-group-border)) 50%
+  );
+  cursor: nwse-resize;
+}
+
+.pjx-graph__group-resize:focus-visible {
+  outline: 2px solid var(--pjx-color-border-focus, #3f3f46);
+  outline-offset: 2px;
+}
+
+/* The group has no motion of its own yet; this keeps any transition or
+   animation added later off for people who asked for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  .pjx-graph__group,
+  .pjx-graph__group * {
+    transition: none;
+    animation: none;
+  }
+}

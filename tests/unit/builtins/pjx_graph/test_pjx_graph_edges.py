@@ -307,10 +307,11 @@ def test_exported_from_the_builtins_namespace():
 
     names = builtins.__all__
     start = names.index("PJXGraph")
-    assert names[start : start + 4] == [
+    assert names[start : start + 5] == [
         "PJXGraph",
         "PJXGraphControls",
         "PJXGraphEdges",
+        "PJXGraphGroup",
         "PJXGraphNode",
     ]
     assert builtins.PJXGraphEdges is PJXGraphEdges

@@ -65,6 +65,9 @@ from pyjinhx.builtins.pjx_graph_controls.pjx_graph_controls import (
 from pyjinhx.builtins.pjx_graph_edges.pjx_graph_edges import (
     PJXGraphEdges as PJXGraphEdges,
 )
+from pyjinhx.builtins.pjx_graph_group.pjx_graph_group import (
+    PJXGraphGroup as PJXGraphGroup,
+)
 from pyjinhx.builtins.pjx_graph_node.pjx_graph_node import (
     PJXGraphNode as PJXGraphNode,
 )
@@ -194,6 +197,7 @@ __all__ = [
     "PJXGraph",
     "PJXGraphControls",
     "PJXGraphEdges",
+    "PJXGraphGroup",
     "PJXGraphNode",
     "PJXGraphNodes",
     "PJXGraphSidePanel",

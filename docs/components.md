@@ -1970,11 +1970,11 @@ Single carousel slide (any content, not just images). **Assets:** `pjx_carousel_
 
 ### PJXGraph
 
-Pan/zoom node graph: draggable node cards joined by edges, zoom controls and a side panel, composed from `PJXGraphNodes`, `PJXGraphNode`, `PJXGraphEdges`, `PJXGraphControls` and `PJXGraphSidePanel`. **Assets:** `pjx_graph.css`, `pjx_graph.js`, `pjx_graph_node.css`, `pjx_graph_controls.css`, `pjx_graph_side_panel.css`.
+Pan/zoom node graph: draggable node cards joined by edges, zoom controls and a side panel, composed from `PJXGraphNodes`, `PJXGraphNode`, `PJXGraphGroup`, `PJXGraphEdges`, `PJXGraphControls` and `PJXGraphSidePanel`. **Assets:** `pjx_graph.css`, `pjx_graph.js`, `pjx_graph_node.css`, `pjx_graph_group.css`, `pjx_graph_controls.css`, `pjx_graph_side_panel.css`.
 
 <!-- demo: PJXGraph -->
 
-Drag a node, drag a wire from a node's right-hand port onto another node, or click a node to open the panel. A docs page has no server, so a small inline script stands in for the two routes from [Wiring the app](guide/graph.md#wiring-the-app). The new edge still arrives as a real htmx out-of-band swap of the edge layer.
+Drag a node, drag a wire from a node's right-hand port onto another node, or click a node to open the panel. The stage also holds a group: drag its tab to move it with its members, or drag a node out of it or into it. A docs page has no server, so a small inline script stands in for the two routes from [Wiring the app](guide/graph.md#wiring-the-app). The new edge still arrives as a real htmx out-of-band swap of the edge layer.
 
 ```python
 nodes = [
@@ -1997,6 +1997,32 @@ PJXGraph(
 ```
 
 Every prop, event, persistence rule and update shape is in the [Graph guide](guide/graph.md).
+
+### PJXGraphGroup
+
+A node of a `PJXGraph` that contains nodes: a sized box under a title tab. It goes in the stage's `groups` slot, and a node joins it by naming its `group_id` in `PJXGraphNode(group=...)`; membership is the app's stored data. **Assets:** `pjx_graph_group.css` (its behavior comes from `pjx_graph.js`).
+
+```python
+group = PJXGraphGroup(
+    id="group-batch",
+    group_id="batch",
+    x=20,
+    y=40,
+    width=320,
+    height=200,
+    title="Batch",
+    in_port=True,
+    drop_hint="Drop a node here",
+)
+member = PJXGraphNode(id="node-a", node_id="a", x=60, y=100, title="Fetch", group="batch")
+PJXGraph(
+    id="flow",
+    groups=group,
+    nodes=PJXGraphNodes(id="flow-nodes", nodes_html=member.render()),
+)
+```
+
+Props, events, keys and the DOM contract are in the [Graph guide](guide/graph.md#groups).
 
 ### PJXLazyLoad
 

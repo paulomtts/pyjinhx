@@ -381,6 +381,10 @@ ALLOWED_INTERNAL_IMPORTS: dict[str, frozenset[str]] = {
         {"pyjinhx.builtins.pjx_graph_edges.pjx_graph_edges"}
     ),
     "builtins.pjx_graph_edges.pjx_graph_edges": frozenset({"pyjinhx.components.base"}),
+    "builtins.pjx_graph_group.__init__": frozenset(
+        {"pyjinhx.builtins.pjx_graph_group.pjx_graph_group"}
+    ),
+    "builtins.pjx_graph_group.pjx_graph_group": frozenset({"pyjinhx.components.base"}),
     "builtins.pjx_graph_node.__init__": frozenset(
         {"pyjinhx.builtins.pjx_graph_node.pjx_graph_node"}
     ),

@@ -9,6 +9,7 @@ class PJXGraphNode(BaseComponent):
     The root's ``data-node-id``, ``data-x``/``data-y`` and port handles are the
     DOM the graph engine reads. ``summary=None`` omits the summary line, while
     ``""`` renders it empty. ``icon`` is raw HTML; every other text is escaped.
+    ``group`` names the ``group_id`` of the group the node belongs to; empty means none.
     """
 
     node_id: AttrValue = Field(min_length=1)
@@ -22,6 +23,7 @@ class PJXGraphNode(BaseComponent):
     icon: Slot = ""
     in_port: bool = False
     out_ports: tuple[AttrValue, ...] = ()
+    group: AttrValue = ""
     class_name: AttrValue = ""
     extra_attrs: ExtraAttrs = Field(default_factory=dict)
 

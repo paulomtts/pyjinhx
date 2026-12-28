@@ -175,7 +175,12 @@ def _title(element_id: str = "g-n1") -> str:
 def _move(node_id: str, x: float, y: float, target: str = "g") -> dict:
     return {
         "type": "move",
-        "detail": {"id": node_id, "x": x, "y": y},
+        "detail": {
+            "id": node_id,
+            "x": x,
+            "y": y,
+            "moves": [{"id": node_id, "x": x, "y": y}],
+        },
         "target": target,
         "cancelable": False,
     }
@@ -242,6 +247,23 @@ def test_a_zoomed_stage_moves_the_node_by_the_delta_over_the_scale(
     _drag(page, _center(page, _title()))
     assert _position(page) == ["130px", "120px"]
     assert _events(page, "move") == [_move("n1", 130, 120)]
+    assert page_errors == []
+
+
+def test_a_node_at_a_fractional_position_drops_on_whole_pixels(
+    page, page_errors, session
+):
+    """Fails if a drop keeps the fraction of data-x/y instead of rounding the
+    position, as a stage without groups always did: x rounds down (78.4) and
+    y rounds up (83.6)."""
+    nodes = [_node(x=40.4, y=60.6, in_port=True, out_ports=("ok",))]
+    _serve(page, _keyed(session, nodes))
+    _drag(page, _center(page, _title()), dx=38, dy=23)
+    assert _position(page) == ["78px", "84px"]
+    assert _events(page, "move") == [_move("n1", 78, 84)]
+    assert _record(page)["nodes"] == {
+        "n1": {"x": 78, "y": 84, "base": {"x": 40.4, "y": 60.6}}
+    }
     assert page_errors == []
 
 

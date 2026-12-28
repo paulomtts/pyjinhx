@@ -119,7 +119,7 @@ def test_handlers_are_not_double_bound_after_swaps(page, page_errors, session):
     x, y = _center(page, _title("g-b"))
     _drag(page, (x, y), (x + 60, y + 40))
     assert [e["detail"] for e in _events(page, "move")] == [
-        {"id": "b", "x": 460, "y": 80}
+        {"id": "b", "x": 460, "y": 80, "moves": [{"id": "b", "x": 460, "y": 80}]}
     ]
     assert page_errors == []
 
@@ -166,7 +166,7 @@ def test_a_reconcile_during_a_node_drag_leaves_the_dragged_node_alone(
     page.mouse.up()
     _flushed_once(page, before)
     assert [e["detail"] for e in _events(page, "move")] == [
-        {"id": "a", "x": 80, "y": 80}
+        {"id": "a", "x": 80, "y": 80, "moves": [{"id": "a", "x": 80, "y": 80}]}
     ]
     assert _position(page, "g-a") == ["80px", "80px"]
     assert page_errors == []
