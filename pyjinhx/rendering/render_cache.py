@@ -7,6 +7,8 @@ import json
 import os
 from typing import TYPE_CHECKING, Any, cast
 
+from pydantic_core import PydanticSerializationError
+
 from pyjinhx.components.base import BaseComponent
 from pyjinhx.reactive.backend import MISS, CacheBackend, CachePolicy
 from pyjinhx.reactive.backend_health import (
@@ -131,7 +133,7 @@ def auto_id_in_output(component: BaseComponent, output: str) -> bool:
     return component.id in output
 
 
-def render_cache_key(component: BaseComponent) -> str:
+def render_cache_key(component: BaseComponent) -> str | None:
     """Return the render-cache key for ``component``.
 
     Three parts joined by ``:`` — the fully qualified class name, a SHA-256
@@ -146,6 +148,10 @@ def render_cache_key(component: BaseComponent) -> str:
     explicitly stays in: that one names something about the instance, and two
     values of it are two different renders. This mirrors reactive's
     ``state_hash_exclude``, which drops ``id`` for the same reason.
+
+    A held component is dumped by its real class, at any depth. Returns
+    ``None`` when a field value cannot be serialised to JSON: such an instance
+    has no key and is not cached.
     """
     cls = type(component)
     descriptor = cls.__pjx_descriptor__
@@ -160,13 +166,20 @@ def render_cache_key(component: BaseComponent) -> str:
     spliced_fields = _spliced_fields(component)
     if has_auto_id(component):
         spliced_fields.add("id")
+    try:
+        # serialize_as_any dumps a held component by its real class. Under a
+        # plain BaseModel type it would dump as {}, and two instances differing
+        # only in that child would share one entry.
+        payload = component.model_dump(
+            mode="json", exclude=spliced_fields, serialize_as_any=True
+        )
+    except PydanticSerializationError:
+        # No key rather than a random one: a random key would store a new entry
+        # on every render that nothing ever reads.
+        return None
     # JSON-mode dump plus sorted, separator-pinned encoding so dict ordering
     # and non-JSON-native types can't perturb an unchanged set of props.
-    canonical = json.dumps(
-        component.model_dump(mode="json", exclude=spliced_fields),
-        sort_keys=True,
-        separators=(",", ":"),
-    )
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     fields_digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     # Left to raise: a key that silently drops the template part would serve a
     # stale level forever after an author edits that template, and no restart
