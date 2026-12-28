@@ -396,3 +396,153 @@ def test_moving_a_resized_group_keeps_its_size(page, page_errors, session):
     _ready(page)
     assert _box(page, "g-grp") == [100, 120, 460, 280]
     assert page_errors == []
+
+
+# Fit and bounds
+
+
+def test_fit_takes_padding_per_side(page, page_errors, session):
+    """Fails if sides are swapped, a missing side is not 24, or a number is
+    not applied to all four."""
+    _serve(page, _stage(session))
+    left, top, right, bottom = page.evaluate(MEMBERS, ["g-m1", "g-m2"])
+
+    def grown(t: float, r: float, b: float, lt: float) -> dict:
+        return {
+            "x": left - lt,
+            "y": top - t,
+            "width": right - left + lt + r,
+            "height": bottom - top + t + b,
+        }
+
+    padding = {"left": 86, "right": 146, "top": 64, "bottom": 40}
+    expected = grown(64, 146, 40, 86)
+    assert _groups(page, "fit", "grp", padding) == expected
+    assert _groups(page, "bounds", "grp") == expected
+    assert _events(page, "group:resize") == [
+        _resize(expected["width"], expected["height"])
+    ]
+    assert _events(page, "move") == []
+    assert _record(page)["nodes"]["grp"] == {
+        "x": expected["x"],
+        "y": expected["y"],
+        "w": expected["width"],
+        "h": expected["height"],
+        "base": {"x": 40, "y": 80},
+    }
+    assert _box(page, "g-m1")[:2] == [80, 120]
+    assert _box(page, "g-m2")[:2] == [240, 200]
+    assert _groups(page, "fit", "grp", 10) == grown(10, 10, 10, 10)
+    assert _groups(page, "fit", "grp", {"left": 0}) == grown(24, 24, 24, 0)
+    assert page_errors == []
+
+
+def test_fit_on_a_group_without_members_changes_nothing(page, page_errors, session):
+    """Fails if a group with no members collapses to its padding, fires
+    group:resize or stores anything."""
+    _serve(page, _stage(session, nodes=[_node("n1", 600, 100)]))
+    box = {"x": 40, "y": 80, "width": 400, "height": 240}
+    assert _groups(page, "fit", "grp", 8) == box
+    assert _box(page, "g-grp") == [40, 80, 400, 240]
+    assert _events(page, "group:resize") == []
+    assert _record(page) == {"view": IDENTITY_VIEW}
+    assert page_errors == []
+
+
+THROWN = """call => {
+    const root = document.getElementById('g');
+    try {
+        new Function('root', call)(root);
+    } catch (error) {
+        return error.message;
+    }
+    return null;
+}"""
+
+
+@pytest.mark.parametrize(
+    ("fn", "call"),
+    [
+        ("bounds", "pjx.graph.groups.bounds(document.body, 'grp')"),
+        ("fit", "pjx.graph.groups.fit(document.body, 'grp')"),
+        ("bounds", "pjx.graph.groups.bounds(root, 7)"),
+        ("fit", "pjx.graph.groups.fit(root, 7)"),
+        ("bounds", "pjx.graph.groups.bounds(root, 'nope')"),
+        ("fit", "pjx.graph.groups.fit(root, 'nope')"),
+        ("bounds", "pjx.graph.groups.bounds(root, 'm1')"),
+        ("fit", "pjx.graph.groups.fit(root, 'm1')"),
+        ("fit", "pjx.graph.groups.fit(root, 'grp', null)"),
+        ("fit", "pjx.graph.groups.fit(root, 'grp', '8')"),
+        ("fit", "pjx.graph.groups.fit(root, 'grp', [8])"),
+        ("fit", "pjx.graph.groups.fit(root, 'grp', -1)"),
+        ("fit", "pjx.graph.groups.fit(root, 'grp', {top: -1})"),
+        ("fit", "pjx.graph.groups.fit(root, 'grp', {left: NaN})"),
+        ("fit", "pjx.graph.groups.fit(root, 'grp', Infinity)"),
+    ],
+)
+def test_fit_and_bounds_reject_bad_arguments(page, page_errors, session, fn, call):
+    """Fails if any root, group id or padding check is removed, or if a
+    rejected call changes the group first."""
+    _serve(page, _stage(session))
+    message = page.evaluate(THROWN, call)
+    assert message is not None
+    assert message.startswith(f"pjx.graph.groups.{fn}:")
+    if "document.body" in call:
+        assert message == (
+            f"pjx.graph.groups.{fn}: expected a mounted [data-pjx-graph] stage"
+        )
+    assert _box(page, "g-grp") == [40, 80, 400, 240]
+    assert _events(page, "group:resize") == []
+    assert _record(page) == {"view": IDENTITY_VIEW}
+    assert page_errors == []
+
+
+def test_fit_ignores_the_minimum(page, page_errors, session):
+    """Fails if fit clamps the box to min_width or min_height."""
+    _serve(page, _stage(session, nodes=[_node("m1", 80, 120, group="grp")]))
+    left, top, right, bottom = page.evaluate(MEMBERS, ["g-m1"])
+    assert bottom - top < 96
+    box = {"x": left, "y": top, "width": right - left, "height": bottom - top}
+    assert _groups(page, "fit", "grp", 0) == box
+    assert _box(page, "g-grp") == [left, top, right - left, bottom - top]
+    assert page_errors == []
+
+
+def test_bounds_reads_the_painted_box(page, page_errors, session):
+    """Fails if bounds reads the server's data-x/y/w/h instead of the box
+    the user sees."""
+    stored = {"x": 60, "y": 100, "w": 500, "h": 300, "base": {"x": 40, "y": 80}}
+    _serve(
+        page, _stage(session), record={"view": IDENTITY_VIEW, "nodes": {"grp": stored}}
+    )
+    assert _groups(page, "bounds", "grp") == {
+        "x": 60,
+        "y": 100,
+        "width": 500,
+        "height": 300,
+    }
+    assert page_errors == []
+
+
+def test_a_fit_during_a_resize_is_overridden_by_the_release(page, page_errors, session):
+    """Fails if the release does not write its own size again: the fit's
+    size would outlast the gesture the user was still holding."""
+    _serve(page, _stage(session))
+    _press(page, _center(page, HANDLE))
+    left, top, right, bottom = page.evaluate(MEMBERS, ["g-m1", "g-m2"])
+    fitted = {"x": left, "y": top, "width": right - left, "height": bottom - top}
+    assert _groups(page, "fit", "grp", 0) == fitted
+    page.mouse.up()
+    assert _box(page, "g-grp") == [left, top, 460, 280]
+    assert _events(page, "group:resize") == [
+        _resize(fitted["width"], fitted["height"]),
+        _resize(460, 280),
+    ]
+    assert _record(page)["nodes"]["grp"] == {
+        "x": left,
+        "y": top,
+        "w": 460,
+        "h": 280,
+        "base": {"x": 40, "y": 80},
+    }
+    assert page_errors == []

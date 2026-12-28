@@ -23,10 +23,14 @@
   // Each stage's one path for a membership change. Kept off the instance, which
   // is public, so an app goes through pjx.graph.groups and its checks.
   const groupChanges = new WeakMap();
+  // Each stage's one path for fitting a group, kept off the instance too.
+  const groupFits = new WeakMap();
   // Room left around the nodes when a fit frames them.
   const FIT_PAD = 48;
   // A press that moves no further than this, in screen pixels, is a click.
   const DRAG_SLOP = 4;
+  // Room left on a side groups.fit is not told about.
+  const GROUP_PAD = 24;
   // Pressing these inside a node uses them; it never drags the node.
   const INTERACTIVE = 'input, textarea, select, button, a[href], [contenteditable]';
   // The direction a port's edges leave or enter it, by its data-side.
@@ -805,6 +809,19 @@
       reportGroup('resize', { group: id, width: width, height: height }, false);
     }
 
+    // Around the members plus the padding, even below the minimum: the
+    // minimum binds the user's hand, not the app. A group with no members
+    // keeps its box, so nothing is stored or reported.
+    function fitAround(group, pad) {
+      const around = membersBox(group);
+      if (!around) return;
+      moveTo(group, around.left - pad.left, around.top - pad.top);
+      sizeTo(group, around.right - around.left + pad.left + pad.right,
+        around.bottom - around.top + pad.top + pad.bottom);
+      redraw();
+      commitBox(group);
+    }
+
     // One path for a drop and for setMember, so their order and veto rule
     // cannot drift apart. Both asks come before anything changes, so a veto
     // of either half leaves the node as it was; between runs after the asks,
@@ -1287,6 +1304,7 @@
     listenForWire();
     listenForResize();
     groupChanges.set(root, changeGroup);
+    groupFits.set(root, fitAround);
     return {
       root: root, box: box, inAnchor: inAnchor, outAnchor: outAnchor, fit: fit, zoomBy: zoomBy,
       drawEdges: drawEdges, select: select, deselect: deselect, reconcile: reconcile,
@@ -1470,6 +1488,58 @@
       .map((node) => node.getAttribute('data-node-id'));
   }
 
+  // One of this stage's groups by id; a plain node or a nested stage's
+  // group is never one.
+  function stageGroup(root, groupId, fn) {
+    groupsStage(root, fn);
+    const group = typeof groupId === 'string'
+      ? stageNodes(root).find((el) => el.hasAttribute('data-pjx-graph-group')
+        && el.getAttribute('data-node-id') === groupId)
+      : null;
+    if (!group) throw new Error('pjx.graph.groups.' + fn + ': no group "' + groupId + '"');
+    return group;
+  }
+
+  // Where the group shows and its size, a stored drop or resize included.
+  function boxOfGroup(group) {
+    return {
+      x: painted(group, 'node-x'), y: painted(group, 'node-y'),
+      width: painted(group, 'group-w'), height: painted(group, 'group-h'),
+    };
+  }
+
+  function groupBounds(root, groupId) {
+    return boxOfGroup(stageGroup(root, groupId, 'bounds'));
+  }
+
+  // A number pads every side; an object pads the sides it names and 24 the
+  // others. Keys that are not sides are ignored.
+  function paddingOf(padding) {
+    const fail = () => new Error('pjx.graph.groups.fit: padding must be a finite number'
+      + ' >= 0, or an object of them by side');
+    const usable = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+    const given = padding === undefined ? GROUP_PAD : padding;
+    if (typeof given === 'number') {
+      if (!usable(given)) throw fail();
+      return { top: given, right: given, bottom: given, left: given };
+    }
+    if (given === null || typeof given !== 'object' || Array.isArray(given)) throw fail();
+    const pad = {};
+    ['top', 'right', 'bottom', 'left'].forEach((side) => {
+      pad[side] = given[side] === undefined ? GROUP_PAD : given[side];
+      if (!usable(pad[side])) throw fail();
+    });
+    return pad;
+  }
+
+  // Every argument is checked before anything changes, so a bad one leaves
+  // the group as it was.
+  function fitGroup(root, groupId, padding) {
+    const group = stageGroup(root, groupId, 'fit');
+    groupFits.get(root)(group, paddingOf(padding));
+    return boxOfGroup(group);
+  }
+
   function mount(root) {
     if (!(root instanceof Element) || !root.hasAttribute('data-pjx-graph')) {
       throw new Error('pjx.graph.mount: expected a [data-pjx-graph] element');
@@ -1586,5 +1656,7 @@
   graph.mount = mount;
   graph.get = get;
   graph.panel = { open: openPanel, close: closePanel, back: backPanel };
-  graph.groups = { setMember: setMember, members: members };
+  graph.groups = {
+    setMember: setMember, members: members, bounds: groupBounds, fit: fitGroup,
+  };
 })();
