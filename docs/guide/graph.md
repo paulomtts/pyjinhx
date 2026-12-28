@@ -131,7 +131,8 @@ contains a double quote (`"`) raises a validation error.
 ### PJXGraphGroup
 
 A node that contains nodes: a sized box under a title tab, positioned at `(x, y)` in world
-pixels. It goes in the stage's `groups` slot, and its members name it with `group`.
+pixels. It goes in the stage's `groups` slot, and its members name it with `group`. See
+[Groups](#groups).
 
 | Prop | Type | Default | Notes |
 |---|---|---|---|
@@ -509,6 +510,108 @@ stage.addEventListener("pjx:graph:wire-end", (event) => {
 
 `isLegal` and `openChooserAt` are the app's. The server must still refuse an illegal edge: the
 events steer the pointer, they do not guard the data.
+
+## Groups
+
+A group is a node that contains nodes: a sized box under a title tab. Its root carries
+`data-node-id`, so it is selected, wired, framed and stored like a node. Groups go in the stage's
+`groups` slot, which renders first in the viewport, so a box paints under the edges and nodes it
+holds. A node joins a group by naming its `group_id` in `group`:
+
+```python
+from pyjinhx.builtins import (
+    PJXGraph,
+    PJXGraphEdges,
+    PJXGraphGroup,
+    PJXGraphNode,
+    PJXGraphNodes,
+)
+
+
+def grouped_graph() -> PJXGraph:
+    group = PJXGraphGroup(
+        id="group-batch",
+        group_id="batch",
+        x=20,
+        y=40,
+        width=320,
+        height=200,
+        title="Batch",
+        in_port=True,
+        out_ports=("done",),
+        inner_ports=("start",),
+        port_labels={"done": "Done", "start": "Start"},
+        drop_hint="Drop a node here",
+    )
+    nodes = [
+        PJXGraphNode(
+            id="node-a",
+            node_id="a",
+            x=120,
+            y=120,
+            title="Fetch",
+            in_port=True,
+            group="batch",
+        ),
+        PJXGraphNode(
+            id="node-b", node_id="b", x=480, y=100, title="Store", in_port=True
+        ),
+    ]
+    return PJXGraph(
+        id="flow",
+        storage_key="flow",
+        groups=group,
+        nodes=PJXGraphNodes(
+            id="flow-nodes",
+            nodes_html=PJXGraphNodes.join(node.render() for node in nodes),
+        ),
+        edges=PJXGraphEdges(
+            id="flow-edges",
+            edges=[
+                {"id": "batch-a", "from": "batch", "port": "start", "to": "a"},
+                {"id": "batch-b", "from": "batch", "port": "done", "to": "b"},
+            ],
+        ),
+    )
+```
+
+For several groups, pass their markup joined: `groups=PJXGraphNodes.join(g.render() for g in groups)`.
+
+- **Membership is the app's.** It is stored data, never worked out from where a node is drawn.
+  When the user drops a node into or out of a box, the engine fires
+  `pjx:graph:group:before-enter` or `before-leave`, which the app may cancel, then `move`,
+  `leave` and `enter`. It sets or removes the node's `data-pjx-graph-group-member` so the change
+  shows at once, but stores nothing: the app persists the change and renders the node again with
+  its new `group`. `pjx.graph.groups.setMember` makes the same change from code, with no drag.
+- **Moving a group.** Drag it by its tab: its members move with it, and one `pjx:graph:move`
+  lists the group and every member in `detail.moves`. A focused group also moves with the arrow
+  keys.
+- **Outer and inner ports.** `out_ports` sit on the outer right edge, for edges that leave the
+  group. `inner_ports` are drawn inside the box on its left and point right, for edges that run
+  to the members. An edge names either kind by its key in `port`. `in_port` puts the in-port on
+  the left edge, and a wire released anywhere on the tab lands on it.
+- **Size.** A group grows by itself to hold its members; that growth fires nothing and stores
+  nothing. The resize handle, Shift plus the arrow keys, and `pjx.graph.groups.fit` set a size,
+  which is stored with a `storage_key`. See [Positions and persistence](#positions-and-persistence).
+
+To keep membership, post it from the `enter` and `leave` events:
+
+```js
+const stage = document.getElementById("flow");
+
+stage.addEventListener("pjx:graph:group:enter", (event) => {
+  htmx.ajax("POST", "/flow/members", { values: event.detail, swap: "none" });
+});
+
+stage.addEventListener("pjx:graph:group:leave", (event) => {
+  htmx.ajax("DELETE", "/flow/members", { values: event.detail, swap: "none" });
+});
+```
+
+`detail` is `{node, group}`. The gestures, keys and growth rules are in
+[Interaction](#interaction); every event and `pjx.graph.groups` call is in
+[Events and JavaScript API](#events-and-javascript-api); the classes and attributes are in
+[DOM contract](#dom-contract).
 
 ## Positions and persistence
 
