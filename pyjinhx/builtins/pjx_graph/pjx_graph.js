@@ -815,6 +815,10 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
           item.startX + press.shiftX, item.startY + press.shiftY));
         // Silent: rendered follows a reconcile, not every pointer move.
         redraw();
+        // The judgement a release makes, so the hint and the drop never
+        // name different groups.
+        const change = groupChange(press.items[0].node);
+        hint(change && change.into);
       }
 
       function end(event) {
@@ -825,6 +829,8 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         window.removeEventListener('pointerup', end, true);
         window.removeEventListener('pointercancel', end, true);
         document.removeEventListener('selectstart', block);
+        // Cleared before the drop's events, however the gesture ends.
+        hint(null);
         if (done.dragging) {
           if (event.type === 'pointercancel') revert(done); else drop(done);
         }
@@ -846,9 +852,11 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       }
 
       // The group a drop leaves and the one it enters, each an id or null,
-      // or null when nothing changes. Read from the member attribute at each
-      // release, since the app owns membership. A group is never a member,
-      // and a group this stage does not show cannot be left.
+      // or null when nothing changes; into is the entered group's element,
+      // so the hint marks the very group a release would enter. Read from
+      // the member attribute each time, since the app owns membership. A
+      // group is never a member, and a group this stage does not show
+      // cannot be left.
       function groupChange(node) {
         if (node.hasAttribute('data-pjx-graph-group')) return null;
         const box = node.getBoundingClientRect();
@@ -865,8 +873,33 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         const target = groups.filter((group) => holds(group, x, y)).pop();
         const leave = own ? named : null;
         const enter = target ? target.getAttribute('data-node-id') : null;
-        return leave === null && enter === null ? null : { leave: leave, enter: enter };
+        return leave === null && enter === null ? null
+          : { leave: leave, enter: enter, into: target || null };
       }
+
+      // The group showing that a release would enter it, or null. Display
+      // only: setting or clearing it fires nothing and stores nothing.
+      let hinted = null;
+
+      // Only the group's own paragraph: a nested stage in its body has its
+      // own groups and hints, and comes first in document order.
+      function showHint(group, on) {
+        group.toggleAttribute('data-pjx-graph-group-drop', on);
+        const paragraph = group.querySelector(
+          ':scope > .pjx-graph__group-body > .pjx-graph__group-hint');
+        if (paragraph) paragraph.hidden = !on;
+      }
+
+      // Swapped in one call, so two groups never carry it at once.
+      function hint(group) {
+        if (group === hinted) return;
+        if (hinted) showHint(hinted, false);
+        hinted = group;
+        if (hinted) showHint(hinted, true);
+      }
+
+      // A stage dropped mid-drag never sees the gesture end.
+      signal.addEventListener('abort', () => hint(null));
 
       // A cancelled pointer is not a drop: the browser took the gesture, so
       // every carried element goes back to where it was and nothing is

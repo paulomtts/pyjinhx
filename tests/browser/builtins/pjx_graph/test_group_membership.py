@@ -55,6 +55,12 @@ POSITION = """id => {
 }"""
 
 MEMBER = "data-pjx-graph-group-member"
+DROP = "data-pjx-graph-group-drop"
+
+# A mouse pointer event the page did not get from a real device; Chromium's
+# mouse is pointer 1.
+POINTER = """type => window.dispatchEvent(new PointerEvent(type,
+    { pointerId: 1, pointerType: 'mouse', buttons: 0, bubbles: true }))"""
 
 
 def _group(**kw) -> PJXGraphGroup:
@@ -75,6 +81,11 @@ def _second(x: float = 520, y: float = 80) -> PJXGraphGroup:
 def _both(session, second: PJXGraphGroup | None = None) -> str:
     """grp then grp2, so grp2 is later in document order and painted on top."""
     groups = (_group(), second if second is not None else _second())
+    return PJXGraphNodes.join(render(group, session) for group in groups)
+
+
+def _groups(session, *groups: PJXGraphGroup) -> str:
+    """The given groups, rendered in order."""
     return PJXGraphNodes.join(render(group, session) for group in groups)
 
 
@@ -208,6 +219,41 @@ def _move(node: str, x: float, y: float) -> dict:
         "cancelable": False,
         "bubbles": True,
     }
+
+
+def _dropping(page: Page) -> list[str]:
+    """Ids of the elements carrying the drop attribute, in document order."""
+    return page.evaluate(
+        "name => Array.from(document.querySelectorAll('[' + name + ']'), (el) => el.id)",
+        DROP,
+    )
+
+
+def _hint(element_id: str) -> str:
+    """The group's own hint paragraph, never one of a nested stage."""
+    return f"#{element_id} > .pjx-graph__group-body > .pjx-graph__group-hint"
+
+
+def _hint_hidden(page: Page, element_id: str) -> bool:
+    return page.locator(_hint(element_id)).evaluate("el => el.hidden")
+
+
+def _carry(
+    page: Page, element_id: str, pointer: tuple[int, int], at: tuple[int, int]
+) -> tuple[int, int]:
+    """Move a held element, in steps, so its centre lands on a screen point; returns the pointer."""
+    cx, cy = _center(page, f"#{element_id}")
+    to = (pointer[0] + at[0] - cx, pointer[1] + at[1] - cy)
+    page.mouse.move(*to, steps=4)
+    return to
+
+
+def _hold(page: Page, element_id: str, at: tuple[int, int]) -> tuple[int, int]:
+    """Press a node's title and carry its centre to a screen point, still held; returns the pointer."""
+    start = _center(page, _title(element_id))
+    page.mouse.move(*start)
+    page.mouse.down()
+    return _carry(page, element_id, start, at)
 
 
 # Enter
@@ -447,4 +493,174 @@ def test_an_unkeyed_stage_fires_group_events_and_stores_nothing(
     _drop_centre_at(page, "g-n1", _center(page, "#g-grp"))
     assert _types(page) == ["group:before-enter", "move", "group:enter"]
     assert _record(page) == {"view": IDENTITY_VIEW}
+    assert page_errors == []
+
+
+# The drop hint
+
+
+def test_the_drop_hint_shows_only_while_a_node_is_held_over_the_group(
+    page, page_errors, session
+):
+    """Fails if the hint is not set during the drag, stays after the release,
+    shows on the node's own group, or shows for a dragged group."""
+    groups = _groups(session, _group(drop_hint="Drop here"), _second(x=880))
+    _serve(page, _stage(session, nodes=[*_members(), *_free()], group=groups))
+    # A member moved inside its own group.
+    m1 = _center(page, "#g-m1")
+    _hold(page, "g-m1", (m1[0] + 20, m1[1] + 10))
+    assert _dropping(page) == []
+    page.mouse.up()
+    # A free node held over the group, then released.
+    _hold(page, "g-n1", _center(page, "#g-grp"))
+    assert _dropping(page) == ["g-grp"]
+    assert page.locator(_hint("g-grp")).is_visible()
+    page.mouse.up()
+    assert _dropping(page) == []
+    assert _hint_hidden(page, "g-grp")
+    assert _member(page, "g-n1") == "grp"
+    # A group dragged by its tab over another group.
+    tab = _center(page, "#g-grp [data-pjx-graph-group-handle]")
+    page.mouse.move(*tab)
+    page.mouse.down()
+    _carry(page, "g-grp", tab, _center(page, "#g-grp2"))
+    assert _dropping(page) == []
+    page.mouse.up()
+    assert page_errors == []
+
+
+def test_the_drop_hint_moves_off_when_the_node_leaves_the_group(
+    page, page_errors, session
+):
+    """Fails if a group keeps the attribute or loses hidden after the centre
+    moves off it while the node is still held, or if two groups carry it at once."""
+    groups = _groups(session, _group(drop_hint="Drop here"), _second(x=880))
+    _serve(page, _stage(session, nodes=_free(), group=groups))
+    start = _center(page, "#g-n1")
+    pointer = _hold(page, "g-n1", _center(page, "#g-grp"))
+    assert _dropping(page) == ["g-grp"]
+    pointer = _carry(page, "g-n1", pointer, _center(page, "#g-grp2"))
+    assert _dropping(page) == ["g-grp2"]
+    assert _hint_hidden(page, "g-grp")
+    assert not _hint_hidden(page, "g-grp2")
+    _carry(page, "g-n1", pointer, start)
+    assert _dropping(page) == []
+    assert _hint_hidden(page, "g-grp")
+    assert _hint_hidden(page, "g-grp2")
+    page.mouse.up()
+    assert _types(page) == ["move"]
+    assert page_errors == []
+
+
+def test_the_drop_hint_goes_when_the_enter_is_canceled(page, page_errors, session):
+    """Fails if the hint is cleared only on a drop that enters."""
+    _serve(page, _stage(session, nodes=_free(), group=_group(drop_hint="Drop here")))
+    _cancel(page, "before-enter")
+    _hold(page, "g-n1", _center(page, "#g-grp"))
+    assert _dropping(page) == ["g-grp"]
+    page.mouse.up()
+    assert _types(page) == ["group:before-enter"]
+    assert _dropping(page) == []
+    assert _hint_hidden(page, "g-grp")
+    assert page_errors == []
+
+
+def test_the_drop_hint_goes_when_the_leave_is_canceled(page, page_errors, session):
+    """Fails if a drop vetoed by before-leave leaves the target group marked."""
+    _serve(page, _stage(session, group=_groups(session, _group(), _second(x=880))))
+    _cancel(page, "before-leave")
+    _hold(page, "g-m1", _center(page, "#g-grp2"))
+    assert _dropping(page) == ["g-grp2"]
+    page.mouse.up()
+    assert _types(page) == ["group:before-leave"]
+    assert _dropping(page) == []
+    assert _hint_hidden(page, "g-grp2")
+    assert page_errors == []
+
+
+def test_the_drop_hint_goes_when_the_drag_ends_without_a_release(
+    page, page_errors, session
+):
+    """Fails if the hint is cleared only on a pointerup: a pointercancel, or a
+    release seen only as a mouse move with no buttons held, must clear it too."""
+    _serve(page, _stage(session, nodes=_free(), group=_group(drop_hint="Drop here")))
+    _hold(page, "g-n1", _center(page, "#g-grp"))
+    assert _dropping(page) == ["g-grp"]
+    page.evaluate(POINTER, "pointercancel")
+    assert _dropping(page) == []
+    assert _hint_hidden(page, "g-grp")
+    page.mouse.up()
+    _hold(page, "g-n1", _center(page, "#g-grp"))
+    assert _dropping(page) == ["g-grp"]
+    page.evaluate(POINTER, "pointermove")
+    assert _dropping(page) == []
+    assert _hint_hidden(page, "g-grp")
+    page.mouse.up()
+    assert page_errors == []
+
+
+def test_the_drop_hint_goes_when_the_stage_is_dropped_mid_drag(
+    page, page_errors, session
+):
+    """Fails if the hint is cleared only when the gesture ends, so a stage
+    removed while a node is held leaves its group marked."""
+    _serve(page, _stage(session, nodes=_free(), group=_group(drop_hint="Drop here")))
+    _hold(page, "g-n1", _center(page, "#g-grp"))
+    assert _dropping(page) == ["g-grp"]
+    page.evaluate(
+        "() => { window.oldGroup = document.getElementById('g-grp');"
+        " window.oldRoot = document.getElementById('g'); window.oldRoot.remove(); }"
+    )
+    page.wait_for_function("() => pjx.graph.get(window.oldRoot) === null", timeout=5000)
+    assert page.evaluate("name => window.oldGroup.hasAttribute(name)", DROP) is False
+    assert page.evaluate(
+        "() => window.oldGroup.querySelector("
+        "':scope > .pjx-graph__group-body > .pjx-graph__group-hint').hidden"
+    )
+    page.mouse.up()
+    assert page_errors == []
+
+
+def test_the_drop_hint_leaves_a_nested_stages_hint_alone(page, page_errors, session):
+    """Fails if the hint paragraph is found by a plain descendant search, which
+    picks a nested stage's group hint placed earlier in the group's body."""
+    inner = render(
+        PJXGraph(
+            id="inner",
+            groups=PJXGraphGroup(
+                id="i-grp",
+                group_id="igrp",
+                x=0,
+                y=0,
+                width=200,
+                height=120,
+                title="Inner",
+                drop_hint="Inner",
+            ),
+            nodes=PJXGraphNodes(id="i-nodes"),
+        ),
+        session,
+    )
+    group = _group(body=inner, drop_hint="Drop here")
+    _serve(page, _stage(session, nodes=_free(), group=group))
+    _hold(page, "g-n1", _center(page, "#g-grp"))
+    assert _dropping(page) == ["g-grp"]
+    assert not _hint_hidden(page, "g-grp")
+    assert _hint_hidden(page, "i-grp")
+    page.mouse.up()
+    assert page_errors == []
+
+
+def test_an_empty_drop_hint_stays_out_of_sight(page, page_errors, session):
+    """Fails if the :empty rule is missing, so an unhidden empty hint
+    paragraph is displayed."""
+    _serve(page, _stage(session, nodes=_free()))
+    _hold(page, "g-n1", _center(page, "#g-grp"))
+    assert _dropping(page) == ["g-grp"]
+    assert not _hint_hidden(page, "g-grp")
+    display = page.locator(_hint("g-grp")).evaluate(
+        "el => getComputedStyle(el).display"
+    )
+    assert display == "none"
+    page.mouse.up()
     assert page_errors == []

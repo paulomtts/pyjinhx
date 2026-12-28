@@ -102,6 +102,18 @@
   display: none;
 }
 
+/* A group with no hint text still takes the drop state; its empty
+   paragraph has nothing to show. */
+.pjx-graph__group-hint:empty {
+  display: none;
+}
+
+/* Set by the engine while a held node would enter this group on release. */
+.pjx-graph__group[data-pjx-graph-group-drop] {
+  outline: 2px solid var(--pjx-graph-node-color, var(--pjx-color-border-focus, #3f3f46));
+  outline-offset: 2px;
+}
+
 /* The port look repeats here because a group can render on a stage with no
    node cards, and so without pjx_graph_node.css. */
 .pjx-graph__group > .pjx-graph__port {
