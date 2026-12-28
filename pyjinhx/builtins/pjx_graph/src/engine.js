@@ -260,6 +260,16 @@
     node.style.setProperty('--pjx-graph-node-y', y + 'px');
   }
 
+  // What the user sees: a drop or a resize, else the server's value.
+  function painted(el, name) {
+    return parseFloat(el.style.getPropertyValue('--pjx-graph-' + name));
+  }
+
+  function sizeTo(group, width, height) {
+    group.style.setProperty('--pjx-graph-group-w', width + 'px');
+    group.style.setProperty('--pjx-graph-group-h', height + 'px');
+  }
+
   // A drop holds while the server still sends the position it was made
   // from. Once the server moves the node, the server wins and the drop is
   // forgotten, so a later return to the old spot cannot bring it back.
@@ -743,6 +753,42 @@
         { bubbles: true, cancelable: cancelable, detail: detail }));
     }
 
+    // The box around a group's members as they show, in world pixels:
+    // painted positions, so it holds at any zoom, and laid-out sizes. The
+    // members are the ones a tab drag carries; null when there are none.
+    function membersBox(group) {
+      const boxes = carried(group).slice(1).map((member) => {
+        const x = painted(member, 'node-x');
+        const y = painted(member, 'node-y');
+        return { left: x, top: y, right: x + member.offsetWidth, bottom: y + member.offsetHeight };
+      });
+      if (!boxes.length) return null;
+      return {
+        left: Math.min(...boxes.map((b) => b.left)),
+        top: Math.min(...boxes.map((b) => b.top)),
+        right: Math.max(...boxes.map((b) => b.right)),
+        bottom: Math.max(...boxes.map((b) => b.bottom)),
+      };
+    }
+
+    // Stored like a drop, with the size beside the position. The base stays
+    // the server position, so a server move discards the size with it. The
+    // event fires whether or not there is anywhere to store.
+    function commitBox(group) {
+      const id = group.getAttribute('data-node-id');
+      const width = painted(group, 'group-w');
+      const height = painted(group, 'group-h');
+      const baseX = coordinate(group, 'x');
+      const baseY = coordinate(group, 'y');
+      if (view.key && baseX !== null && baseY !== null) {
+        saveOverride(view.key, id, {
+          x: painted(group, 'node-x'), y: painted(group, 'node-y'), w: width, h: height,
+          base: { x: baseX, y: baseY },
+        });
+      }
+      reportGroup('resize', { group: id, width: width, height: height }, false);
+    }
+
     // One path for a drop and for setMember, so their order and veto rule
     // cannot drift apart. Both asks come before anything changes, so a veto
     // of either half leaves the node as it was; between runs after the asks,
@@ -1112,6 +1158,92 @@
       }, { signal: signal });
     }
 
+    // The handle drags the group's bottom-right corner; the top-left stays.
+    // It is a button, so the node drag and the pan already leave it alone.
+    function listenForResize() {
+      let press = null;
+
+      function follow(event) {
+        if (event.pointerId !== press.pointerId) return;
+        // A release nobody saw leaves the mouse up with the gesture still held.
+        if (event.pointerType === 'mouse' && event.buttons === 0) {
+          end(event);
+          return;
+        }
+        const dx = event.clientX - press.clientX;
+        const dy = event.clientY - press.clientY;
+        if (!press.resizing && Math.hypot(dx, dy) <= DRAG_SLOP) return;
+        press.resizing = true;
+        const k = d3.zoomTransform(canvas).k;
+        // Rounded once, as a drag's shift is, so the live size is the one
+        // the release reports. From the start, not the last move, so a
+        // pointer pulled past the bound keeps the box there.
+        press.width = Math.max(press.minWidth, press.startWidth + Math.round(dx / k));
+        press.height = Math.max(press.minHeight, press.startHeight + Math.round(dy / k));
+        sizeTo(press.group, press.width, press.height);
+        redraw();
+      }
+
+      function end(event) {
+        if (event.pointerId !== press.pointerId) return;
+        const done = press;
+        press = null;
+        window.removeEventListener('pointermove', follow, true);
+        window.removeEventListener('pointerup', end, true);
+        window.removeEventListener('pointercancel', end, true);
+        document.removeEventListener('selectstart', block);
+        // Every press on the handle, moved or not: its click must not select.
+        swallowClick();
+        if (done.resizing) {
+          if (event.type === 'pointercancel') {
+            sizeTo(done.group, done.startWidth, done.startHeight);
+          } else {
+            // Written again, so a fit made while the handle was held does
+            // not outlast the user's own release.
+            sizeTo(done.group, done.width, done.height);
+            commitBox(done.group);
+          }
+          redraw();
+        }
+        endGesture();
+      }
+
+      function block(event) {
+        event.preventDefault();
+      }
+
+      canvas.addEventListener('pointerdown', (event) => {
+        if (press !== null || event.button !== 0 || event.ctrlKey) return;
+        const handle = event.target.closest('[data-pjx-graph-group-resize]');
+        const group = handle && ownNode(handle);
+        if (!group || !group.hasAttribute('data-pjx-graph-group')) return;
+        const startWidth = painted(group, 'group-w');
+        const startHeight = painted(group, 'group-h');
+        // Taken at the press, so a member swapped mid-gesture cannot move
+        // the bound. Only the members' right and bottom bind: the top-left
+        // never moves, so a member above or left of it cannot be cut.
+        const around = membersBox(group);
+        const x = painted(group, 'node-x');
+        const y = painted(group, 'node-y');
+        press = {
+          group: group, pointerId: event.pointerId, resizing: false,
+          clientX: event.clientX, clientY: event.clientY,
+          startWidth: startWidth, startHeight: startHeight,
+          width: startWidth, height: startHeight,
+          minWidth: Math.max(coordinate(group, 'min-w') || 0, around ? around.right - x : 0),
+          minHeight: Math.max(coordinate(group, 'min-h') || 0, around ? around.bottom - y : 0),
+        };
+        // On window and capturing, as for a node drag, and tied to the
+        // stage's life, so dropping the stage abandons the resize.
+        window.addEventListener('pointermove', follow, { capture: true, signal: signal });
+        window.addEventListener('pointerup', end, { capture: true, signal: signal });
+        window.addEventListener('pointercancel', end, { capture: true, signal: signal });
+        document.addEventListener('selectstart', block, { signal: signal });
+        // From the press, so a reconcile waits for the whole gesture.
+        beginGesture();
+      }, { signal: signal });
+    }
+
     // Capturing, so it runs before the selection listener on the canvas.
     canvas.addEventListener('click', (event) => {
       if (!swallow) return;
@@ -1132,6 +1264,7 @@
     listenForSelection(root, canvas, viewport, plane, choose, deselect, signal);
     listenForDrag();
     listenForWire();
+    listenForResize();
     groupChanges.set(root, changeGroup);
     return {
       root: root, box: box, inAnchor: inAnchor, outAnchor: outAnchor, fit: fit, zoomBy: zoomBy,

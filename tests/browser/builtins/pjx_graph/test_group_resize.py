@@ -1,0 +1,314 @@
+"""Resizing a group by its handle, in real chromium.
+
+The handle at a group's bottom-right corner drags that corner: the top-left
+stays, the size never goes below the group's minimum nor below the box that
+holds its members, and the release fires one group:resize event and stores
+the box beside the drop override. The gesture is real pointer events over
+laid-out boxes, scaled by d3-zoom's transform, and the box is stored in real
+localStorage, so every stage is served from a real origin with the graph,
+node and group CSS applied. Stages start from a persisted identity view
+unless a test says otherwise, so a pointer pixel is a world pixel.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+
+from pyjinhx.builtins.pjx_graph import PJXGraph
+from pyjinhx.builtins.pjx_graph_group import PJXGraphGroup
+from pyjinhx.builtins.pjx_graph_node import PJXGraphNode
+from pyjinhx.builtins.pjx_graph_nodes import PJXGraphNodes
+from pyjinhx.rendering.pipeline import render
+from tests.browser.builtins.pjx_graph import _reconcile_helpers as rh
+
+if TYPE_CHECKING:
+    from playwright.sync_api import Page
+
+UI = Path(__file__).resolve().parents[4] / "pyjinhx" / "builtins"
+ASSET = UI / "pjx_graph" / "pjx_graph.js"
+CSS = "".join(
+    (UI / name / f"{name}.css").read_text(encoding="utf-8")
+    for name in ("pjx_graph", "pjx_graph_node", "pjx_graph_group")
+)
+URL = "http://pjx.test/"
+RECORD = "pjx-graph:flow"
+IDENTITY_VIEW = {"x": 0, "y": 0, "k": 1}
+
+# Recorded at dispatch, from before the asset runs.
+EVENTS = """window.__events = [];
+['move', 'before-select', 'select', 'deselect', 'group:resize'].forEach(
+    (name) => document.addEventListener('pjx:graph:' + name, (event) => window.__events.push({
+        type: name, detail: event.detail, target: event.target.id,
+        cancelable: event.cancelable})));"""
+
+# Painted x, y, width and height; NaN for a part the element has no value for.
+BOX = """id => {
+    const style = document.getElementById(id).style;
+    return ['node-x', 'node-y', 'group-w', 'group-h'].map(
+        (name) => parseFloat(style.getPropertyValue('--pjx-graph-' + name)));
+}"""
+
+# [left, top, right, bottom] around the elements: painted position plus laid-out size.
+MEMBERS = """ids => {
+    const boxes = ids.map((id) => {
+        const el = document.getElementById(id);
+        const x = parseFloat(el.style.getPropertyValue('--pjx-graph-node-x'));
+        const y = parseFloat(el.style.getPropertyValue('--pjx-graph-node-y'));
+        return [x, y, x + el.offsetWidth, y + el.offsetHeight];
+    });
+    return [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])),
+            Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
+}"""
+
+GROUPS = (
+    """([fn, args]) => pjx.graph.groups[fn](document.getElementById('g'), ...args)"""
+)
+
+HANDLE = "#g-grp [data-pjx-graph-group-resize]"
+TAB = "#g-grp [data-pjx-graph-group-handle]"
+
+
+def _group(**kw) -> PJXGraphGroup:
+    """Group grp at (40, 80), 400 x 240."""
+    kw.setdefault("title", "Group")
+    return PJXGraphGroup(
+        id="g-grp", group_id="grp", x=40, y=80, width=400, height=240, **kw
+    )
+
+
+def _node(node_id: str, x: float, y: float, **kw) -> PJXGraphNode:
+    kw.setdefault("title", node_id.upper())
+    return PJXGraphNode(id=f"g-{node_id}", node_id=node_id, x=x, y=y, **kw)
+
+
+def _members() -> list[PJXGraphNode]:
+    """m1 at (80, 120) and m2 at (240, 200), both in grp."""
+    return [_node("m1", 80, 120, group="grp"), _node("m2", 240, 200, group="grp")]
+
+
+def _stage(session, nodes=None, group=None, **graph) -> str:
+    """Stage g under the flow storage key: grp with its two members by default."""
+    if nodes is None:
+        nodes = _members()
+    if group is None:
+        group = _group()
+    graph.setdefault("storage_key", "flow")
+    layer = PJXGraphNodes(
+        id="g-nodes",
+        nodes_html=PJXGraphNodes.join(render(node, session) for node in nodes),
+    )
+    return render(PJXGraph(id="g", groups=group, nodes=layer, **graph), session)
+
+
+def _serve(page: Page, body: str, record: dict | None = None) -> None:
+    """Seed record once (an identity view by default), record graph events, load body."""
+    rh._seed(page, {"view": IDENTITY_VIEW} if record is None else record)
+    page.add_init_script(EVENTS)
+    asset = ASSET.read_text(encoding="utf-8")
+    html = (
+        f"<html><head><style>{CSS}</style></head>"
+        f"<body>{body}<script>{asset}</script></body></html>"
+    )
+    page.route(URL, lambda route: route.fulfill(body=html, content_type="text/html"))
+    page.goto(URL)
+    _ready(page)
+
+
+def _ready(page: Page) -> None:
+    page.wait_for_function(
+        "() => document.getElementById('g').hasAttribute('data-pjx-graph-ready')",
+        timeout=5000,
+    )
+
+
+def _events(page: Page, *kinds: str) -> list[dict]:
+    events = page.evaluate("() => window.__events")
+    return [e for e in events if not kinds or e["type"] in kinds]
+
+
+def _box(page: Page, element_id: str) -> list[float]:
+    return page.evaluate(BOX, element_id)
+
+
+def _record(page: Page) -> dict:
+    raw = page.evaluate("key => localStorage.getItem(key)", RECORD)
+    assert raw is not None
+    return json.loads(raw)
+
+
+def _center(page: Page, selector: str) -> tuple[int, int]:
+    box = page.locator(selector).bounding_box()
+    assert box is not None
+    return round(box["x"] + box["width"] / 2), round(box["y"] + box["height"] / 2)
+
+
+def _press(page: Page, at: tuple[int, int], dx: float = 60, dy: float = 40) -> None:
+    """Press at a point and move by (dx, dy) without releasing."""
+    x, y = at
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + dx, y + dy, steps=4)
+
+
+def _drag(page: Page, at: tuple[int, int], dx: float = 60, dy: float = 40) -> None:
+    _press(page, at, dx, dy)
+    page.mouse.up()
+
+
+def _transform(page: Page) -> str:
+    return page.evaluate(
+        "() => document.querySelector("
+        "'#g > .pjx-graph__canvas > .pjx-graph__viewport').style.transform"
+    )
+
+
+def _groups(page: Page, fn: str, *args):
+    """Call pjx.graph.groups[fn] on stage g with args; return what it returned."""
+    return page.evaluate(GROUPS, [fn, list(args)])
+
+
+def _resize(width: float, height: float) -> dict:
+    return {
+        "type": "group:resize",
+        "detail": {"group": "grp", "width": width, "height": height},
+        "target": "g",
+        "cancelable": False,
+    }
+
+
+# The handle resizes the group
+
+
+def test_the_handle_resizes_and_fires_one_resize_event(page, page_errors, session):
+    """Fails if the handle starts a group drag, pans or selects, if the resize
+    fires per move or not at all, or if the release stores no size."""
+    _serve(page, _stage(session))
+    _drag(page, _center(page, HANDLE))
+    assert _box(page, "g-grp") == [40, 80, 460, 280]
+    assert _box(page, "g-m1")[:2] == [80, 120]
+    assert _box(page, "g-m2")[:2] == [240, 200]
+    assert _events(page, "group:resize") == [_resize(460, 280)]
+    assert _events(page, "move", "before-select", "select", "deselect") == []
+    assert _transform(page) == "translate(0px, 0px) scale(1)"
+    assert _record(page)["nodes"] == {
+        "grp": {"x": 40, "y": 80, "w": 460, "h": 280, "base": {"x": 40, "y": 80}}
+    }
+    assert page_errors == []
+
+
+@pytest.mark.parametrize("members", [False, True], ids=["minimum", "members-box"])
+def test_resize_stops_at_the_minimum_and_at_the_members_box(
+    page, page_errors, session, members
+):
+    """Fails if the minimum-size clamp or the members'-box clamp is removed."""
+    if members:
+        # Two members: the box stops at the members' right and bottom.
+        _serve(page, _stage(session))
+        _, _, right, bottom = page.evaluate(MEMBERS, ["g-m1", "g-m2"])
+        expected = [40, 80, right - 40, bottom - 80]
+    else:
+        # No members: only min_width and min_height bound the box.
+        group = _group(min_width=200, min_height=120)
+        _serve(page, _stage(session, nodes=[_node("n1", 600, 100)], group=group))
+        expected = [40, 80, 200, 120]
+    _drag(page, _center(page, HANDLE), dx=-380, dy=-300)
+    assert _box(page, "g-grp") == expected
+    assert page_errors == []
+
+
+def test_the_handle_is_scaled_by_zoom(page, page_errors, session):
+    """Fails if the pointer delta is not divided by the zoom scale."""
+    _serve(page, _stage(session), record={"view": {"x": -400, "y": -400, "k": 2}})
+    _drag(page, _center(page, HANDLE))
+    assert _box(page, "g-grp") == [40, 80, 430, 260]
+    assert _events(page, "group:resize") == [_resize(430, 260)]
+    assert page_errors == []
+
+
+def test_a_short_press_or_a_cancel_changes_nothing(page, page_errors, session):
+    """Fails if the slop, the revert on pointercancel or the click swallow is
+    removed: the 3 px press would select the group."""
+    _serve(page, _stage(session))
+    _drag(page, _center(page, HANDLE), dx=3, dy=0)
+    assert _box(page, "g-grp") == [40, 80, 400, 240]
+    _press(page, _center(page, HANDLE))
+    assert _box(page, "g-grp") == [40, 80, 460, 280]
+    page.evaluate(
+        "() => window.dispatchEvent(new PointerEvent('pointercancel',"
+        " { pointerId: 1, bubbles: true }))"
+    )
+    assert _box(page, "g-grp") == [40, 80, 400, 240]
+    page.mouse.up()
+    assert _events(page, "group:resize", "before-select", "select") == []
+    assert _record(page) == {"view": IDENTITY_VIEW}
+    assert page_errors == []
+
+
+def test_resize_without_a_storage_key_fires_and_stores_nothing(
+    page, page_errors, session
+):
+    """Fails if storing the box is not guarded by the storage key."""
+    _serve(page, _stage(session, storage_key=""))
+    _drag(page, _center(page, HANDLE))
+    # An unkeyed stage fits itself on mount, so the growth depends on the fit.
+    (event,) = _events(page, "group:resize")
+    _, _, width, height = _box(page, "g-grp")
+    assert event["detail"] == {"group": "grp", "width": width, "height": height}
+    assert width > 400
+    assert height > 240
+    assert _record(page) == {"view": IDENTITY_VIEW}
+    assert page.evaluate("() => localStorage.length") == 1
+    assert page_errors == []
+
+
+# Review focus
+
+
+def test_a_resize_press_leaves_the_selection_alone(page, page_errors, session):
+    """Fails if the click after a resize is not swallowed: it would select
+    the group again or, released over the canvas, deselect it."""
+    _serve(page, _stage(session))
+    page.evaluate("() => pjx.graph.get(document.getElementById('g')).select('grp')")
+    page.evaluate("() => { window.__events = []; }")
+    _drag(page, _center(page, HANDLE))
+    _drag(page, _center(page, HANDLE), dx=2, dy=0)
+    assert _events(page, "before-select", "select", "deselect") == []
+    classes = page.locator("#g-grp").get_attribute("class") or ""
+    assert "pjx-graph__node--selected" in classes.split()
+    assert page_errors == []
+
+
+def test_members_above_or_left_bound_only_the_right_and_bottom(
+    page, page_errors, session
+):
+    """Fails if the clamp uses a member's left or top, or if the resize moves
+    the group's top-left."""
+    _serve(page, _stage(session, nodes=[_node("m0", 0, 20, group="grp")]))
+    _, _, right, bottom = page.evaluate(MEMBERS, ["g-m0"])
+    _drag(page, _center(page, HANDLE), dx=-380, dy=-300)
+    assert _box(page, "g-grp") == [40, 80, max(160, right - 40), max(96, bottom - 80)]
+    assert page_errors == []
+
+
+def test_a_member_swapped_mid_resize_waits_for_the_release(page, page_errors, session):
+    """Fails if the resize is not bracketed as a gesture: the swap's reconcile
+    would run under the pointer, or never run after the release."""
+    _serve(page, _stage(session))
+    _press(page, _center(page, HANDLE))
+    rh._mutate(
+        page,
+        rh._replace("#g-m2", rh._html(session, _node("m2", 240, 200, group="grp"))),
+        reconcile="g",
+    )
+    page.mouse.up()
+    rh._frames(page)
+    assert _box(page, "g-grp") == [40, 80, 460, 280]
+    assert _events(page, "group:resize") == [_resize(460, 280)]
+    assert _box(page, "g-m2")[:2] == [240, 200]
+    count = page.evaluate("() => document.querySelectorAll('#g-m2').length")
+    assert count == 1
+    assert page_errors == []
