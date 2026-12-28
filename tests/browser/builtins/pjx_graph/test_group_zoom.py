@@ -56,7 +56,7 @@ TAB = """() => {
 def _group(**kw) -> PJXGraphGroup:
     """Group grp at (40, 80), 400 x 240."""
     kw.setdefault("title", "Group")
-    # Defaults, not keywords, so a test can widen the group (Task 5 passes width=1200).
+    # Defaults, not keywords, so a test can widen the group.
     for name, value in {"x": 40, "y": 80, "width": 400, "height": 240}.items():
         kw.setdefault(name, value)
     return PJXGraphGroup(id="g-grp", group_id="grp", **kw)
