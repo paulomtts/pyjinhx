@@ -1,5 +1,5 @@
-"""The stage's zoom as a CSS variable, and the group tab that scales with it,
-in real chromium.
+"""The stage's zoom as a CSS variable, the group tab that scales with it, and
+the stage fit that frames groups, in real chromium.
 
 The engine writes the zoom factor to each stage root as --pjx-graph-zoom on
 every paint; the group stylesheet scales the tab from it with clamp(). Both
@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from pyjinhx.builtins.pjx_graph import PJXGraph
+from pyjinhx.builtins.pjx_graph_controls import PJXGraphControls
 from pyjinhx.builtins.pjx_graph_group import PJXGraphGroup
 from pyjinhx.builtins.pjx_graph_node import PJXGraphNode
 from pyjinhx.builtins.pjx_graph_nodes import PJXGraphNodes
@@ -152,4 +153,38 @@ def test_the_tab_scales_up_below_84_percent_and_stops_at_1_75(
     x, y = (float(part.removesuffix("px")) for part in tab["origin"].split())
     assert x == 0
     assert y == pytest.approx(tab["height"], abs=1)
+    assert page_errors == []
+
+
+# The stage fit
+
+# Far from every node, so nothing shows until a fit.
+FAR_VIEW = {"x": -5000, "y": -5000, "k": 1}
+
+
+@pytest.mark.parametrize("how", ["call", "control"])
+def test_the_stage_fit_and_the_fit_control_frame_a_group(
+    page, page_errors, session, how
+):
+    """Fails if fit() leaves groups out of the box it frames: framed on its one
+    member alone, the 1200-wide group would spill past the canvas."""
+    stage = _stage(
+        session,
+        nodes=[_node("m1", 80, 120, group="grp")],
+        group=_group(width=1200),
+        controls=PJXGraphControls(id="g-controls"),
+    )
+    _serve(page, stage, record={"view": FAR_VIEW})
+    if how == "call":
+        page.evaluate("() => pjx.graph.get(document.getElementById('g')).fit()")
+    else:
+        page.click("#g [data-pjx-graph-fit]")
+    canvas = page.locator("#g > .pjx-graph__canvas").bounding_box()
+    box = page.locator("#g-grp").bounding_box()
+    assert canvas is not None
+    assert box is not None
+    assert canvas["x"] <= box["x"]
+    assert box["x"] + box["width"] <= canvas["x"] + canvas["width"]
+    assert canvas["y"] <= box["y"]
+    assert box["y"] + box["height"] <= canvas["y"] + canvas["height"]
     assert page_errors == []

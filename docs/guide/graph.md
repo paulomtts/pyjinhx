@@ -213,6 +213,18 @@ Opening the panel is the app's job; see [Events and JavaScript API](#events-and-
   [Positions and persistence](#positions-and-persistence)). A press that does not pass the drag
   slop changes nothing, and if the browser takes the gesture over (`pointercancel`) the group goes
   back to its size. To size a group from code, call `pjx.graph.groups.fit`.
+- **A group grows to hold its members.** On mount, and on every reconcile, a group whose box would
+  cut off one of its members (a node of the same stage whose `data-pjx-graph-group-member` names
+  it and that has a server position) grows on any side to hold it, where the member shows: its
+  stored drop, else its server position. It never shrinks by itself: only the handle,
+  `groups.fit`, a stored box or a server re-render make it smaller. Growth only paints: no event
+  fires and nothing is stored, so the next load grows it again from the same inputs. A member with
+  no layout box (`display: none`) does not count. A reconcile held by a drag or a resize grows the
+  group on release. A dragged member that pokes out of its group, with its centre still inside,
+  leaves the box as it is until the next reconcile. When a group first grows, its ports keep
+  their distance from its top, so connections stay where they were; later growths and handle
+  resizes keep that place too. A group the server renders again starts with its ports at half
+  its height.
 - **Dragging from an out-port** draws a dashed wire. Releasing it over another node of the same
   stage fires `pjx:graph:wire`. Releasing it on a group's tab lands on the group's in-port, as a
   release on the in-port itself does. Releasing it on the source node or on empty canvas cancels.
@@ -221,7 +233,7 @@ Opening the panel is the app's job; see [Events and JavaScript API](#events-and-
   clears the selection. One node or one edge is selected at a time. The click that ends a drag
   does not select.
 - **Controls**: zoom in and zoom out step by a factor of √2 about the canvas center. Fit frames
-  every visible node.
+  every visible node and group.
 - Nodes and edges are not keyboard-focusable, so selection is pointer-only. For keyboard use, drive
   `select(id)` and `pjx.graph.panel.open` from your own controls.
 - Zoom always stays within `scale_min..scale_max`. A fresh stage frames its nodes once it is laid
@@ -287,10 +299,10 @@ The instance from `mount()`/`get()` has:
 | `root` | The stage root element. |
 | `select(id)` | Selects node `id`. Returns `false` if `before-select` was canceled, `true` otherwise. Throws when `id` is not a string or names no node. |
 | `deselect()` | Clears the selection and fires `deselect`. Does nothing when nothing is selected. |
-| `fit()` | Frames every visible node. |
+| `fit()` | Frames every visible node and every visible group, a group larger than its members included. |
 | `zoomBy(dir)` | Zooms `dir` steps of √2 about the canvas center (`1` in, `-1` out). Throws when `dir` is not a finite number. |
 | `drawEdges()` | Redraws every edge and fires `rendered`. |
-| `reconcile()` | Places nodes whose `data-x`/`data-y` changed and redraws every edge, as a swap does. Held while a drag or wire is in progress. |
+| `reconcile()` | Places nodes whose `data-x`/`data-y` changed, grows each group to hold its members, and redraws every edge, as a swap does. Held while a drag, wire or resize is in progress. |
 | `box(id)` | `{x, y, width, height}` of node `id` in world pixels, or `null`. |
 | `inAnchor(id)` | `{x, y}` where edges enter node `id`, or `null`. |
 | `outAnchor(id, port)` | `{x, y}` where edges leave node `id` from `port`, or `null`. |
@@ -453,7 +465,7 @@ with the server position it was dragged from (its base): `{x, y, base: {x, y}}`.
 entry also holds its size: `{x, y, w, h, base: {x, y}}`. The base is still only the server
 position, so a server change to `width`/`height` alone keeps the stored size, while a server move
 discards position and size together. Moving a resized group by its tab keeps its stored size. An
-entry without `w`/`h` is a plain drop.
+entry without `w`/`h` is a plain drop. A group grown to hold its members is never stored: the engine grows it again on each load.
 
 - On mount, a stored view is restored (clamped to the current zoom range) instead of fitting.
 - A stored drop holds as long as the server keeps sending that node's base position.
@@ -681,6 +693,17 @@ on one stage, as described in [Builtin conventions](builtin-conventions.md#themi
 
 Each node also sets `--pjx-graph-node-color` from its `color` prop. `--pjx-graph-node-x` and
 `--pjx-graph-node-y` hold its position; the engine writes them, so do not set them yourself.
+
+The engine also writes, so do not set them yourself:
+
+| Variable | Where | Holds |
+|---|---|---|
+| `--pjx-graph-zoom` | Stage root, inline | The current zoom factor as a plain number (for example `0.5`), written on every pan or zoom. A nested stage writes its own on its own root. Use it to scale something with the zoom. |
+| `--pjx-graph-group-port-y` | Group root, inline | The distance of the group's ports below its top, written when the group first grows. Without it the ports sit at half the group's height. |
+
+A group's tab reads `--pjx-graph-zoom`: below 84% zoom it grows from its bottom-left corner, by
+`0.84 / zoom`, up to 1.75 times (1.4 at 60%, 1.75 at 48% and below), so its title stays readable.
+Outside a mounted stage the tab is never scaled.
 Edge states have no built-in colors: style `.pjx-graph__edge--<state>` in the app. The panel's open
 animation honors `prefers-reduced-motion`.
 
