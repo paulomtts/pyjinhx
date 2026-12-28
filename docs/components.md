@@ -921,7 +921,7 @@ A `<tr>` for either the head or body section. When `selectable=True`, a checkbox
 
 ### PJXConfirmDialog
 
-Styled stand-in for `window.confirm()`. Mount one per page; every `hx-confirm="…"` then asks through it, and `pjx.confirm(message, {danger, okLabel, cancelLabel})` returns a promise of `true`/`false`. **Assets:** `pjx_confirm_dialog.css`, `pjx_confirm_dialog.js`.
+Styled stand-in for `window.confirm()`. Mount one per page; every `hx-confirm="…"` then asks through it, and `pjx.confirm(message, {danger, okLabel, cancelLabel, type})` returns a promise of `true`/`false`. **Assets:** `pjx_confirm_dialog.css`, `pjx_confirm_dialog.js`.
 
 ```html
 <PJXConfirmDialog id="confirm"/>
@@ -934,17 +934,20 @@ Styled stand-in for `window.confirm()`. Mount one per page; every `hx-confirm="�
     | --- | --- | --- | --- |
     | `confirm_label` | `str` | `"Confirm"` | OK button text. `data-pjx-confirm-ok` on the requesting element overrides it for that request. |
     | `cancel_label` | `str` | `"Cancel"` | Cancel button text. `data-pjx-confirm-cancel` overrides it. |
+    | `type_label` | `str` | `"Type {text} to confirm"` | Label of the box shown when a confirm asks for typing. Every `{text}` is replaced by the text to type. |
     | `class_name` | `AttrValue` | `""` | Appended to the root's classes. |
 
     `data-pjx-confirm-danger` on the requesting element styles OK as a destructive action. A `<form data-confirm="…">` without htmx asks the same way before it submits.
 
-    If an htmx swap replaces the requesting element while the dialog is open, OK sends nothing when that element had no id (`pjx:confirm:stale` fires, see below). Otherwise it sends the request from the element that now has the same id, but only when that element would send the same request: same tag, verb, URL, form values (`hx-include` too), question, and the same `hx-vals`, `hx-vars`, `hx-headers`, `hx-ext`, `hx-params`, `hx-encoding`, `hx-request`, `hx-prompt`, `hx-target`, `hx-swap`, `hx-select`, `hx-boost`, `hx-push-url` and `hx-replace-url`, and every `hx-on*` handler on it and its ancestors (also as `data-hx-*`), and only when it is not disabled or under `hx-disable`. A request made with `htmx.ajax()` and options of its own (`values`, `target`, `swap`, `headers`, `select`, `handler`, …) is never sent again, since those options are not on the element. A form submitted with a named button is never sent again, since its replacement cannot add that button's name and value. Otherwise nothing is sent and `pjx:confirm:stale` fires, on that element if there is one, else on `document`, with `detail = {elt, replacement, verb, path}` (`elt` is the removed element, `replacement` the element with its id or `null`).
+    `data-pjx-confirm-type="<text>"` on the requesting element (an `hx-confirm` element or a `<form data-confirm="…">`), or `type` in `pjx.confirm()`, asks the user to type that text before OK works. The dialog shows a labelled text box and moves focus to it. OK stays disabled until the box holds exactly the text: no trimming, no case folding. Enter in the box confirms once it matches and does nothing before. The box is emptied each time the dialog opens. An empty value asks for nothing. Without a mounted dialog, `pjx.confirm` falls back to `window.confirm(message)`, which cannot ask for typing.
+
+    If an htmx swap replaces the requesting element while the dialog is open, OK sends nothing when that element had no id (`pjx:confirm:stale` fires, see below). Otherwise it sends the request from the element that now has the same id, but only when that element would send the same request: same tag, verb, URL, form values (`hx-include` too), question, text to type (`data-pjx-confirm-type`), and the same `hx-vals`, `hx-vars`, `hx-headers`, `hx-ext`, `hx-params`, `hx-encoding`, `hx-request`, `hx-prompt`, `hx-target`, `hx-swap`, `hx-select`, `hx-boost`, `hx-push-url` and `hx-replace-url`, and every `hx-on*` handler on it and its ancestors (also as `data-hx-*`), and only when it is not disabled or under `hx-disable`. A request made with `htmx.ajax()` and options of its own (`values`, `target`, `swap`, `headers`, `select`, `handler`, …) is never sent again, since those options are not on the element. A form submitted with a named button is never sent again, since its replacement cannot add that button's name and value. Otherwise nothing is sent and `pjx:confirm:stale` fires, on that element if there is one, else on `document`, with `detail = {elt, replacement, verb, path}` (`elt` is the removed element, `replacement` the element with its id or `null`).
 
 ??? note "DOM & classes"
 
     Root `dialog.pjx-confirm-dialog[data-pjx-dialog="confirm"]`, opened with `showModal()`. Escape or Cancel resolves `false`.
 
-    **Classes:** `pjx-confirm-dialog`, `pjx-confirm-dialog__card`, `pjx-confirm-dialog__message`, `pjx-confirm-dialog__actions`, `pjx-confirm-dialog__ok` (`pjx-confirm-dialog__ok--danger`), `pjx-confirm-dialog__cancel`.
+    **Classes:** `pjx-confirm-dialog`, `pjx-confirm-dialog__card`, `pjx-confirm-dialog__message`, `pjx-confirm-dialog__type`, `pjx-confirm-dialog__type-label`, `pjx-confirm-dialog__type-input`, `pjx-confirm-dialog__actions`, `pjx-confirm-dialog__ok` (`pjx-confirm-dialog__ok--danger`), `pjx-confirm-dialog__cancel`.
 
 ### PJXDrawer
 
