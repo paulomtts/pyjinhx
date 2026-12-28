@@ -179,6 +179,9 @@ def test_ok_sends_nothing_when_the_request_changed(
             f"<fieldset disabled>{_button()}</fieldset>",
             id="in-disabled-fieldset",
         ),
+        pytest.param(
+            "", _with('data-pjx-confirm-type="delete"'), id="data-pjx-confirm-type"
+        ),
     ],
 )
 def test_ok_sends_nothing_when_the_replacement_differs_in_how_it_sends(
@@ -190,6 +193,24 @@ def test_ok_sends_nothing_when_the_replacement_differs_in_how_it_sends(
     question, or may not send at all is then sent from anyway."""
     posts = _serve(page, session, initial)
     _confirm_after_swap(page, button)
+    assert posts == []
+    assert page.evaluate("stale") == [["del", "post", "/delete"]]
+
+
+@pytest.mark.parametrize(
+    "button",
+    [
+        pytest.param(_with('data-pjx-confirm-type="remove"'), id="other-text"),
+        pytest.param(_button(), id="typing-removed"),
+    ],
+)
+def test_ok_sends_nothing_when_the_replacement_asks_another_text(
+    page: Page, session: RenderSession, button: str
+):
+    """Fails when requestOf leaves out data-pjx-confirm-type: a replacement
+    that asks for another text, or for none, is then sent from anyway."""
+    posts = _serve(page, session, _with('data-pjx-confirm-type="delete"'))
+    _confirm_after_swap(page, button, typed="delete")
     assert posts == []
     assert page.evaluate("stale") == [["del", "post", "/delete"]]
 

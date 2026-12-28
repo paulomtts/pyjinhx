@@ -103,8 +103,8 @@
     const MERGED = ['hx-vals', 'hx-vars', 'hx-headers', 'hx-ext'];
 
     // What `elt` would send for `verb`: its id, URL, form values (hx-include
-    // too), the attributes above and every hx-on handler up the tree, as one
-    // string.
+    // too), the attributes above, every hx-on handler up the tree and the
+    // text it asks to type, as one string.
     function requestOf(elt, verb) {
         const attr = (el, name) => el.getAttribute(name) ?? el.getAttribute('data-' + name);
         const nearest = (name) => {
@@ -123,6 +123,8 @@
             elt.id, elt.tagName, verb,
             attr(elt, 'hx-' + verb) ?? elt.getAttribute('href') ?? elt.getAttribute('action'),
             values, merged, NEAREST.map(nearest),
+            // An empty one asks for nothing, the same as none.
+            elt.getAttribute('data-pjx-confirm-type') || '',
         ]);
     }
 
