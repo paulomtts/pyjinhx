@@ -144,6 +144,47 @@ def test_a_group_without_resizable_has_no_handle(session, parse_html):
     assert "data-pjx-graph-group-resize" not in _html(session, resizable=False)
 
 
+def test_collapse_button_renders_only_when_collapsible(session, parse_html):
+    """Fails if the collapse button ignores ``collapsible``, leaves the tab or
+    stops being its last child, loses its type, class, marker, state or label,
+    stops escaping the title in its label, or if the default (collapsible=False)
+    render gains a collapse marker."""
+    root = _root(parse_html, _html(session, collapsible=True, summary="3 nodes"))
+    (tab,) = [
+        element
+        for element in root.descendants()
+        if "data-pjx-graph-group-handle" in element.attrs
+    ]
+    buttons = [
+        element
+        for element in root.descendants()
+        if "data-pjx-graph-group-collapse" in element.attrs
+    ]
+    assert len(buttons) == 1
+    button = tab.children[-1]
+    assert "data-pjx-graph-group-collapse" in button.attrs
+    assert button.tag == "button"
+    assert button.classes == ["pjx-graph__group-collapse"]
+    assert button.attrs["type"] == "button"
+    assert button.attrs["aria-expanded"] == "true"
+    assert button.attrs["aria-label"] == "Members of Group"
+    assert [element.classes for element in tab.children[-3:-1]] == [
+        ["pjx-graph__group-title"],
+        ["pjx-graph__group-summary"],
+    ]
+
+    escaped = _root(parse_html, _html(session, collapsible=True, title='<b>"x"</b>'))
+    (label,) = [
+        element.attrs["aria-label"]
+        for element in escaped.descendants()
+        if "data-pjx-graph-group-collapse" in element.attrs
+    ]
+    assert label == 'Members of <b>"x"</b>'
+
+    assert "data-pjx-graph-group-collapse" not in _html(session)
+    assert _html(session) == _html(session, collapsible=False)
+
+
 def test_text_fields_are_escaped_and_slots_are_not(session, parse_html):
     """Fails if ``title``, ``drop_hint`` or a port label renders as markup, or if
     ``body`` is escaped."""
