@@ -184,3 +184,13 @@
   outline: 2px solid var(--pjx-color-border-focus, #3f3f46);
   outline-offset: 2px;
 }
+
+/* The group has no motion of its own yet; this keeps any transition or
+   animation added later off for people who asked for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  .pjx-graph__group,
+  .pjx-graph__group * {
+    transition: none;
+    animation: none;
+  }
+}

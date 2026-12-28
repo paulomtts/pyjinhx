@@ -155,7 +155,10 @@ def test_text_fields_are_escaped_and_slots_are_not(session, parse_html):
         port_labels={"out": "<b>L</b>"},
         body='<i data-member="1">B</i>',
     )
-    assert '<span class="pjx-graph__group-title">&lt;b&gt;T&lt;/b&gt;</span>' in html
+    assert (
+        '<span id="grp-title" class="pjx-graph__group-title">&lt;b&gt;T&lt;/b&gt;</span>'
+        in html
+    )
     assert "&lt;b&gt;H&lt;/b&gt;</p>" in html
     assert "&lt;b&gt;L&lt;/b&gt;</span>" in html
     root = _root(parse_html, html)
@@ -233,3 +236,44 @@ def test_the_group_renders_its_minimum_size(session, parse_html):
     assert root.attrs["data-min-h"] == "96"
     root = _root(parse_html, _html(session, min_width=200.5, width=300))
     assert root.attrs["data-min-w"] == "200.5"
+
+
+def test_the_title_has_an_id_derived_from_the_group_id(session, parse_html):
+    """Fails if the title span loses its id, or if the id stops following the
+    component's own id."""
+    root = _root(parse_html, _html(session))
+    (title,) = _with_class(root, "pjx-graph__group-title")
+    assert title.attrs["id"] == "grp-title"
+    root = _root(parse_html, _html(session, id="other"))
+    (title,) = _with_class(root, "pjx-graph__group-title")
+    assert title.attrs["id"] == "other-title"
+
+
+def _media_block(css: str, query: str) -> str:
+    """The text between the braces of the first ``@media`` block with this query."""
+    start = css.index(query)
+    opening = css.index("{", start)
+    depth = 0
+    for position in range(opening, len(css)):
+        if css[position] == "{":
+            depth += 1
+        elif css[position] == "}":
+            depth -= 1
+            if depth == 0:
+                return css[opening + 1 : position]
+    raise AssertionError(f"unclosed block after {query!r}")
+
+
+def test_reduced_motion_turns_group_transitions_off():
+    """Fails if the reduced-motion block is removed, if it stops covering the
+    group or its descendants, or if either declaration is dropped."""
+    css = (
+        Path(pjx_graph_group.__file__)
+        .with_name("pjx_graph_group.css")
+        .read_text(encoding="utf-8")
+    )
+    block = _media_block(css, "@media (prefers-reduced-motion: reduce)")
+    selectors = [part.strip() for part in block.split("{")[0].split(",")]
+    assert selectors == [".pjx-graph__group", ".pjx-graph__group *"]
+    assert "transition: none;" in block
+    assert "animation: none;" in block
