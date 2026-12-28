@@ -1,9 +1,11 @@
 """PJXGraphGroup — a graph node that contains nodes: fields, DOM contract, escaping."""
 
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
-from pyjinhx.builtins.pjx_graph_group import PJXGraphGroup
+from pyjinhx.builtins.pjx_graph_group import PJXGraphGroup, pjx_graph_group
 from pyjinhx.rendering.pipeline import render
 
 REQUIRED = {
@@ -191,3 +193,15 @@ def test_optional_parts_render_only_when_set(session, parse_html):
     assert root.attrs["style"].endswith("--pjx-graph-node-color:#f00;")
     assert root.attrs["aria-label"] == "Box"
     assert len(_with_class(root, "pjx-graph__group-eyebrow")) == 1
+
+
+def test_rendering_registers_the_stylesheet(session):
+    """Fails if ``pjx_graph_group.css`` is missing or renamed, so the descriptor's
+    module-dir walk no longer finds it."""
+    from pyjinhx.rendering.session import accumulate_assets
+
+    css = Path(pjx_graph_group.__file__).with_name("pjx_graph_group.css")
+    assert PJXGraphGroup.__pjx_descriptor__.css_paths == (css,)
+    session.on_rendered.append(accumulate_assets)
+    _html(session)
+    assert css in session.css_assets

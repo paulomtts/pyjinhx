@@ -1,0 +1,163 @@
+:where(:root) {
+  --pjx-graph-group-bg: var(--pjx-color-surface-alt, #fafafa);
+  --pjx-graph-group-border: var(--pjx-color-border, #e4e4e7);
+  --pjx-graph-group-radius: var(--pjx-radius-md, 8px);
+  --pjx-graph-group-muted: var(--pjx-color-text-muted, #52525b);
+  --pjx-graph-group-tab-bg: var(--pjx-color-surface, #ffffff);
+  --pjx-graph-group-resize-size: 12px;
+}
+
+/* Position and size live in custom properties so the engine moves and
+   resizes a group by rewriting them, without touching layout rules. */
+.pjx-graph__group {
+  position: absolute;
+  left: var(--pjx-graph-node-x, 0);
+  top: var(--pjx-graph-node-y, 0);
+  box-sizing: border-box;
+  width: var(--pjx-graph-group-w);
+  height: var(--pjx-graph-group-h);
+  border: 1px solid var(--pjx-graph-node-color, var(--pjx-graph-group-border));
+  border-radius: var(--pjx-graph-group-radius);
+  background: var(--pjx-graph-group-bg);
+  color: var(--pjx-color-text, #18181b);
+}
+
+.pjx-graph__group:focus-visible {
+  outline: 2px solid var(--pjx-color-border-focus, #3f3f46);
+  outline-offset: 2px;
+}
+
+/* The tab sits on top of the box's top edge, so the box stays free for members. */
+.pjx-graph__group-tab {
+  position: absolute;
+  bottom: 100%;
+  left: var(--pjx-space-3, 0.75rem);
+  box-sizing: border-box;
+  display: flex;
+  align-items: baseline;
+  gap: var(--pjx-space-2, 0.5rem);
+  max-width: calc(100% - 2 * var(--pjx-space-3, 0.75rem));
+  padding: var(--pjx-space-1, 0.25rem) var(--pjx-space-2, 0.5rem);
+  border: 1px solid var(--pjx-graph-node-color, var(--pjx-graph-group-border));
+  border-bottom: none;
+  border-radius: var(--pjx-graph-group-radius) var(--pjx-graph-group-radius) 0 0;
+  background: var(--pjx-graph-group-tab-bg);
+  cursor: grab;
+}
+
+.pjx-graph__group-icon {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  color: var(--pjx-graph-node-color, var(--pjx-graph-group-muted));
+}
+
+.pjx-graph__group-eyebrow {
+  font-size: var(--pjx-font-size-xs, 0.75rem);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--pjx-graph-group-muted);
+}
+
+.pjx-graph__group-title {
+  font-size: var(--pjx-font-size-sm, 0.875rem);
+  font-weight: var(--pjx-font-weight-semibold, 600);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pjx-graph__group-summary {
+  margin: 0;
+  font-size: var(--pjx-font-size-xs, 0.75rem);
+  color: var(--pjx-graph-group-muted);
+  white-space: nowrap;
+}
+
+.pjx-graph__group-body {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.pjx-graph__group-hint {
+  position: absolute;
+  inset: var(--pjx-space-3, 0.75rem);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  border: 1px dashed var(--pjx-graph-node-color, var(--pjx-graph-group-border));
+  border-radius: var(--pjx-radius-sm, 4px);
+  font-size: var(--pjx-font-size-xs, 0.75rem);
+  color: var(--pjx-graph-group-muted);
+}
+
+/* display: flex above beats the UA [hidden] rule. */
+.pjx-graph__group-hint[hidden] {
+  display: none;
+}
+
+/* The port look repeats here because a group can render on a stage with no
+   node cards, and so without pjx_graph_node.css. */
+.pjx-graph__group > .pjx-graph__port {
+  position: absolute;
+  top: 50%;
+  box-sizing: border-box;
+  width: var(--pjx-graph-port-size, 10px);
+  height: var(--pjx-graph-port-size, 10px);
+  border: 1px solid var(--pjx-graph-node-color, var(--pjx-graph-group-border));
+  border-radius: 50%;
+  background: var(--pjx-graph-port-bg, var(--pjx-color-surface, #ffffff));
+}
+
+.pjx-graph__group > .pjx-graph__port--in {
+  left: 0;
+  transform: translate(-50%, -50%);
+}
+
+.pjx-graph__group > .pjx-graph__port--out {
+  right: 0;
+  transform: translate(50%, -50%);
+}
+
+.pjx-graph__group > .pjx-graph__port[data-inner] {
+  right: auto;
+  left: var(--pjx-space-3, 0.75rem);
+  transform: translateY(-50%);
+}
+
+/* Absolute, so a label never changes the handle's box: the engine anchors
+   connections on the handle. */
+.pjx-graph__group-port-label {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + var(--pjx-space-1, 0.25rem));
+  transform: translateY(-50%);
+  font-size: var(--pjx-font-size-xs, 0.75rem);
+  white-space: nowrap;
+  color: var(--pjx-graph-group-muted);
+  pointer-events: none;
+}
+
+.pjx-graph__group-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--pjx-graph-group-resize-size);
+  height: var(--pjx-graph-group-resize-size);
+  padding: 0;
+  border: none;
+  border-radius: 0 0 var(--pjx-graph-group-radius) 0;
+  background: linear-gradient(
+    135deg,
+    transparent 50%,
+    var(--pjx-graph-node-color, var(--pjx-graph-group-border)) 50%
+  );
+  cursor: nwse-resize;
+}
+
+.pjx-graph__group-resize:focus-visible {
+  outline: 2px solid var(--pjx-color-border-focus, #3f3f46);
+  outline-offset: 2px;
+}
