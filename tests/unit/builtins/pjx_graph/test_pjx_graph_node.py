@@ -55,6 +55,7 @@ class TestFields:
         assert node.icon == ""
         assert node.in_port is False
         assert node.out_ports == ()
+        assert node.group == ""
         assert node.class_name == ""
         assert node.extra_attrs == {}
 
@@ -82,6 +83,11 @@ class TestFields:
     def test_node_type_rejects_double_quote(self):
         with pytest.raises(ValidationError):
             _node(node_type='a"b')
+
+    def test_group_rejects_double_quote(self):
+        """Fails if ``group`` is typed ``str`` instead of ``AttrValue``."""
+        with pytest.raises(ValidationError, match="must not contain"):
+            _node(group='a"b')
 
     @pytest.mark.parametrize("color", ['red"', "red;position:fixed"])
     def test_color_rejects_double_quote_and_semicolon(self, color):
@@ -114,6 +120,50 @@ class TestFields:
 
 
 class TestMarkup:
+    def test_a_node_without_a_group_renders_byte_for_byte_as_before(self, session):
+        """Fails if the template emits the member attribute (even empty) or any
+        other byte changes for a node without a group."""
+        expected = (
+            '<div id="n" class="pjx-graph__node" data-node-id="a" data-node-type=""'
+            ' data-x="10.0" data-y="20.5"'
+            ' style="--pjx-graph-node-x:10.0px;--pjx-graph-node-y:20.5px;">'
+            '<span class="pjx-graph__port pjx-graph__port--in"'
+            ' data-pjx-graph-port="in"></span>'
+            '<div class="pjx-graph__node-body">'
+            '<span class="pjx-graph__node-title">Start</span></div>'
+            '<div class="pjx-graph__node-ports">'
+            '<span class="pjx-graph__port pjx-graph__port--out"'
+            ' data-pjx-graph-port="out" data-port="next"></span></div></div>'
+        )
+        assert str(_html(session, in_port=True, out_ports=("next",))) == expected
+        assert (
+            str(_html(session, in_port=True, out_ports=("next",), group="")) == expected
+        )
+
+    def test_a_node_with_a_group_names_it_on_the_root(self, session, parse_html):
+        """Fails if the member attribute is dropped, misnamed, misplaced or
+        rendered unescaped."""
+        html = _html(session, group="g1", color="#f00")
+        assert (
+            ' data-y="20.5" data-pjx-graph-group-member="g1"'
+            ' style="--pjx-graph-node-x:10.0px;--pjx-graph-node-y:20.5px;'
+            '--pjx-graph-node-color:#f00;"'
+        ) in html
+        root = _root(parse_html, html)
+        assert root.attrs["data-pjx-graph-group-member"] == "g1"
+        assert all(
+            "data-pjx-graph-group-member" not in element.attrs
+            for element in root.descendants()
+        )
+
+        html = _html(session, group="a<b&c")
+        assert 'data-pjx-graph-group-member="a&lt;b&amp;c"' in html
+        root = _root(parse_html, html)
+        assert root.attrs["data-pjx-graph-group-member"] == "a<b&c"
+
+        root = _root(parse_html, _html(session, group="it's ✓"))
+        assert root.attrs["data-pjx-graph-group-member"] == "it's ✓"
+
     def test_root_contract(self, session, parse_html):
         html = _html(session)
         assert html == (

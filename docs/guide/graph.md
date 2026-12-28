@@ -81,6 +81,7 @@ The stage: canvas, viewport, edge plane, and the slots for the layers, the contr
 |---|---|---|---|
 | `nodes` | `Slot` | required | The node layer. It must contain a `PJXGraphNodes`: the engine needs its `.pjx-graph__nodes`. |
 | `edges` | `Slot` | `""` | The edge layer, normally a `PJXGraphEdges`. |
+| `groups` | `Slot` | `""` | Group boxes, normally `PJXGraphGroup`s. Rendered first in the viewport so they paint under edges and nodes. |
 | `controls` | `Slot` | `""` | Normally a `PJXGraphControls`. Floats over the canvas. |
 | `panel` | `Slot` | `""` | Normally a `PJXGraphSidePanel`. Renders as a sibling after the canvas, outside it, so clicks in the panel never pan, drag or select. |
 | `storage_key` | `str` | `""` | Names the browser record for the view and dropped positions. `""` means nothing persists. See *Positions and persistence* below. |
@@ -120,11 +121,12 @@ One node card, absolutely positioned at `(x, y)` in world pixels.
 | `icon` | `Slot` | `""` | Raw HTML shown before the body. |
 | `in_port` | `bool` | `False` | Renders the in-port handle on the left edge. |
 | `out_ports` | `tuple[str, ...]` | `()` | One out-port handle per key, spread down the right edge. Keys must be non-empty and unique. |
+| `group` | `str` | `""` | The `group_id` of the group the node belongs to. Written to `data-pjx-graph-group-member`; omitted when empty. |
 
 `node_id` is required: the node needs it to be selected, joined by edges, or named in an event.
 A non-finite `x`/`y` (`nan`, `inf`), an empty `node_id`, an empty or repeated `out_ports` key, a
-`color` that contains `;`, or a `node_id`, `node_type`, `color` or `out_ports` key that contains a
-double quote (`"`) raises a validation error.
+`color` that contains `;`, or a `node_id`, `node_type`, `color`, `group` or `out_ports` key that
+contains a double quote (`"`) raises a validation error.
 
 ### PJXGraphEdges
 
@@ -683,6 +685,7 @@ These classes, attributes, events and states are versioned API.
 | `data-pjx-graph-ready` | Stage root | Set by the engine once mounted and its edges are drawn. |
 | `data-node-id`, `data-node-type` | Node root | The node's id and type. |
 | `data-x`, `data-y` | Node root | The server position, in world pixels. |
+| `data-pjx-graph-group-member` | Node root | The `group_id` of the node's group. Present only when set. |
 | `data-pjx-graph-port="in"` / `"out"` | Port handle | Port direction. |
 | `data-port` | Port handle | The port key. An in-port's key is what `to_port` names. |
 | `data-side` | Port handle | `top`, `right`, `bottom` or `left`: the side its edges leave or enter by. Defaults to `right` for out-ports and `left` for in-ports. |
