@@ -431,8 +431,8 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
   }
 
   // Unordered, so A→B and B→A fan together; JSON keeps any id unambiguous.
-  function pairOf(edge) {
-    return JSON.stringify([edge.getAttribute('data-from'), edge.getAttribute('data-to')].sort());
+  function pairOf(from, to) {
+    return JSON.stringify([from, to].sort());
   }
 
   // A stage inserted mid-layout reports a size that is about to change, so
@@ -529,6 +529,68 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         const named = node.getAttribute('data-pjx-graph-group-member');
         describe(node, named !== null && titles.has(named) ? titles.get(named) : null);
       });
+    }
+
+    // The ids of the groups the user has collapsed. Kept by id, so a group
+    // the server swaps in again comes back collapsed.
+    const collapsed = new Set();
+    // The members the engine hid for a collapse. hidden is the app's too, so
+    // only these are ever shown again.
+    const hiddenByCollapse = new WeakSet();
+
+    // The group's own button; one in a nested stage in its body is not it.
+    function collapseButton(group) {
+      return Array.from(group.querySelectorAll('[data-pjx-graph-group-collapse]'))
+        .find((button) => button.closest('[data-node-id]') === group) || null;
+    }
+
+    // Makes the stage show what collapsed says: each collapsed group carries
+    // the attribute and aria-expanded="false", and its members are hidden.
+    // A member the app hid itself is left to the app. It fires nothing, and
+    // writes nothing that already holds, so with no collapsed ids it changes
+    // nothing. A collapsed id whose group the stage does not show hides
+    // nobody, so a member that left a collapsed group shows again.
+    function syncCollapsed() {
+      const nodes = nodesOf(root, viewport);
+      const folded = new Set();
+      nodes.filter((el) => el.hasAttribute('data-pjx-graph-group')).forEach((group) => {
+        const on = collapsed.has(group.getAttribute('data-node-id'));
+        if (on) folded.add(group.getAttribute('data-node-id'));
+        if (group.hasAttribute('data-pjx-graph-group-collapsed') !== on) {
+          group.toggleAttribute('data-pjx-graph-group-collapsed', on);
+        }
+        const button = collapseButton(group);
+        const expanded = on ? 'false' : 'true';
+        if (button && button.getAttribute('aria-expanded') !== expanded) {
+          button.setAttribute('aria-expanded', expanded);
+        }
+      });
+      nodes.filter((el) => !el.hasAttribute('data-pjx-graph-group')).forEach((node) => {
+        const named = node.getAttribute('data-pjx-graph-group-member');
+        const hide = named !== null && folded.has(named);
+        if (hide && !node.hidden) {
+          node.hidden = true;
+          hiddenByCollapse.add(node);
+        } else if (!hide && hiddenByCollapse.has(node)) {
+          node.hidden = false;
+          hiddenByCollapse.delete(node);
+        }
+      });
+    }
+
+    // The one path that collapses or expands a group. Collapse is CSS on the
+    // group, so nothing painted or stored has to be put back by hand. The
+    // edges are redrawn here, not left to the ResizeObserver; the event goes
+    // out once the DOM shows the change. Asking for the state the group is
+    // already in changes nothing.
+    function setCollapsed(group, on) {
+      const id = group.getAttribute('data-node-id');
+      if (collapsed.has(id) === on) return false;
+      if (on) collapsed.add(id); else collapsed.delete(id);
+      syncCollapsed();
+      redraw();
+      reportGroup('collapse', { group: id, collapsed: on }, false);
+      return true;
     }
 
     // Before the edges and any fit, so both see where the nodes show and
@@ -743,26 +805,75 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       return node !== null && node.getClientRects().length > 0;
     }
 
+    // The collapsed group a node is hidden in, when this stage shows that
+    // group with a box; null otherwise. A group is never a member, so a
+    // group is never folded into another.
+    function foldedInto(id) {
+      if (collapsed.size === 0) return null;
+      const node = findNode(id);
+      if (!node || node.hasAttribute('data-pjx-graph-group')) return null;
+      const named = node.getAttribute('data-pjx-graph-group-member');
+      if (named === null || !collapsed.has(named)) return null;
+      const group = findNode(named);
+      return group && group.hasAttribute('data-pjx-graph-group')
+        && group.getClientRects().length > 0 ? group : null;
+    }
+
+    // Where one end of an edge is drawn: on its own node, or on the
+    // collapsed group that node is hidden in. key is the id fanning counts.
+    function endOf(id) {
+      const group = foldedInto(id);
+      return group ? { key: group.getAttribute('data-node-id'), group: group }
+        : { key: id, group: null };
+    }
+
+    // An out-end leaves a collapsed box by its right middle and an in-end
+    // enters by its left middle. The member's port key is never looked up
+    // on the group, whose own port may share it.
+    function borderEnd(group, direction) {
+      const b = boxOf(group);
+      const y = b.y + b.height / 2;
+      return direction === 'in'
+        ? { point: { x: b.x, y: y }, side: 'left' }
+        : { point: { x: b.x + b.width, y: y }, side: 'right' };
+    }
+
     function drawAll() {
       drawn.forEach((el) => el.remove());
       drawn = [];
       // A span with no edge id at all is not an edge; an empty one still is.
+      // An end hidden in a collapsed group counts as shown, on that group;
+      // an edge whose two ends land on the same collapsed group is inside it.
       const edges = edgesOf(root, viewport)
         .filter((edge) => edge.hasAttribute('data-edge-id'))
-        .filter((edge) => shown(edge.getAttribute('data-from')) && shown(edge.getAttribute('data-to')));
-      // Counted over the edges actually drawn, so a lone survivor is unfanned.
+        .map((edge) => ({
+          edge: edge,
+          from: endOf(edge.getAttribute('data-from')),
+          to: endOf(edge.getAttribute('data-to')),
+        }))
+        .filter((e) => (e.from.group || shown(e.from.key)) && (e.to.group || shown(e.to.key)))
+        .filter((e) => !((e.from.group || e.to.group) && e.from.key === e.to.key));
+      // Counted over the edges actually drawn, by the ends they are drawn
+      // on, so a lone survivor is unfanned and two edges re-anchored onto
+      // the same group fan apart.
       const totals = new Map();
-      edges.forEach((edge) => totals.set(pairOf(edge), (totals.get(pairOf(edge)) || 0) + 1));
+      edges.forEach((e) => {
+        const pair = pairOf(e.from.key, e.to.key);
+        totals.set(pair, (totals.get(pair) || 0) + 1);
+      });
       const seen = new Map();
-      edges.forEach((edge, index) => {
-        const pair = pairOf(edge);
+      edges.forEach((e, index) => {
+        const edge = e.edge;
+        const pair = pairOf(e.from.key, e.to.key);
         const nth = seen.get(pair) || 0;
         seen.set(pair, nth + 1);
         const from = edge.getAttribute('data-from');
         const to = edge.getAttribute('data-to');
         const id = attr(edge, 'data-edge-id');
-        const start = edgeEnd(from, 'out', attr(edge, 'data-port'));
-        const finish = edgeEnd(to, 'in', attr(edge, 'data-to-port'));
+        const start = e.from.group ? borderEnd(e.from.group, 'out')
+          : edgeEnd(from, 'out', attr(edge, 'data-port'));
+        const finish = e.to.group ? borderEnd(e.to.group, 'in')
+          : edgeEnd(to, 'in', attr(edge, 'data-to-port'));
         const d = edgePath(start.point, SIDES[start.side], finish.point, SIDES[finish.side],
           fanOffset(nth, totals.get(pair)));
         const state = attr(edge, 'data-state');
@@ -770,7 +881,7 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         const modifier = /^\S+$/.test(state) ? ' pjx-graph__edge--' + state : '';
         // The wide transparent twin goes first, underneath, as the press target.
         drawn.push(svg('path', { class: 'pjx-graph__edge-hit', d: d, 'data-edge-id': id }));
-        drawn.push(svg('path', {
+        const visible = {
           class: 'pjx-graph__edge' + modifier,
           id: prefix + index,
           d: d,
@@ -778,7 +889,10 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
           'data-from': from,
           'data-to': to,
           'data-state': state,
-        }));
+        };
+        // An attribute, not a class: pjx-graph__edge--<state> is the app's.
+        if (e.from.group || e.to.group) visible['data-pjx-graph-anchored'] = '';
+        drawn.push(svg('path', visible));
         const label = attr(edge, 'data-label');
         if (label) {
           const text = svg('text', { class: 'pjx-graph__edge-label', 'data-edge-id': id });
@@ -1502,6 +1616,20 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       }, { signal: signal });
     }
 
+    // Delegated, so a button swapped in later needs no rebinding. ownNode
+    // leaves a nested stage's button to that stage, and a button that is not
+    // inside one of this stage's groups does nothing. The click still
+    // selects the group, by the normal rule.
+    function listenForCollapse() {
+      canvas.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-pjx-graph-group-collapse]');
+        const group = button && ownNode(button);
+        if (!group || !group.hasAttribute('data-pjx-graph-group')) return;
+        const id = group.getAttribute('data-node-id');
+        setCollapsed(group, !collapsed.has(id));
+      }, { signal: signal });
+    }
+
     // Capturing, so it runs before the selection listener on the canvas.
     canvas.addEventListener('click', (event) => {
       if (!swallow) return;
@@ -1524,6 +1652,7 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     listenForWire();
     listenForResize();
     listenForKeys();
+    listenForCollapse();
     groupChanges.set(root, changeGroup);
     groupFits.set(root, fitAround);
     return {
