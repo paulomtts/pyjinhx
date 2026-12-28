@@ -40,22 +40,36 @@
         });
     }
 
+    // Attributes htmx takes from the nearest element that has one, and those
+    // it merges from every element up the tree, that change what is sent or
+    // where the answer goes.
+    const NEAREST = [
+        'hx-target', 'hx-swap', 'hx-select', 'hx-params', 'hx-encoding', 'hx-request',
+        'hx-confirm', 'hx-prompt', 'hx-boost', 'hx-push-url', 'hx-replace-url',
+    ];
+    const MERGED = ['hx-vals', 'hx-vars', 'hx-headers', 'hx-ext'];
+
     // What `elt` would send for `verb`: its id, URL, form values (hx-include
-    // too), hx-vals/hx-vars up the tree, target and swap, as one string.
+    // too) and the attributes above, as one string.
     function requestOf(elt, verb) {
         const attr = (el, name) => el.getAttribute(name) ?? el.getAttribute('data-' + name);
-        const inherited = (name) => {
+        const nearest = (name) => {
             const holder = elt.closest('[' + name + '],[data-' + name + ']');
             return holder && attr(holder, name);
         };
-        const vals = [];
-        for (let el = elt; el; el = el.parentElement) vals.push(attr(el, 'hx-vals'), attr(el, 'hx-vars'));
+        const merged = [];
+        for (let el = elt; el; el = el.parentElement) merged.push(MERGED.map((name) => attr(el, name)));
         const values = Array.from(htmx.values(elt, verb), ([name, value]) => [name, value instanceof File ? value.name : value]);
         return JSON.stringify([
             elt.id, elt.tagName, verb,
             attr(elt, 'hx-' + verb) ?? elt.getAttribute('href') ?? elt.getAttribute('action'),
-            values, vals, inherited('hx-target'), inherited('hx-swap'),
+            values, merged, NEAREST.map(nearest),
         ]);
+    }
+
+    // A disabled element, or one under hx-disable, sends nothing itself.
+    function maySend(elt) {
+        return !elt.matches(':disabled') && !elt.closest('[hx-disable],[data-hx-disable]');
     }
 
     // The replacement element a confirmed request is being sent from: its own
@@ -90,7 +104,7 @@
             // took its id sends it instead, but only if it would send exactly
             // what the user agreed to.
             const replacement = elt.id ? document.getElementById(elt.id) : null;
-            if (replacement && requestOf(replacement, verb) === request) {
+            if (replacement && maySend(replacement) && requestOf(replacement, verb) === request) {
                 resending = replacement;
                 try {
                     htmx.ajax(verb, path, { source: replacement });

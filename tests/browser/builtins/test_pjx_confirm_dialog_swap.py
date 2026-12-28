@@ -45,13 +45,19 @@ def _button(**changes: str) -> str:
     return BUTTON.format(**{**SAME, **changes})
 
 
-def _serve(page: Page, session: RenderSession) -> list[str]:
-    """Load the page and return the list every POST body lands in."""
+def _with(attrs: str) -> str:
+    """The button with ``attrs`` added."""
+    return _button().replace(" hx-confirm=", f" {attrs} hx-confirm=")
+
+
+def _serve(page: Page, session: RenderSession, initial: str = "") -> list[str]:
+    """Load the page with ``initial`` (the button by default) in the slot, and
+    return the list every POST body lands in."""
     posts: list[str] = []
     dialog = render(PJXConfirmDialog(id="cd"), session)
     html = (
         f"<script>{read_vendored_htmx()}</script><script>{CONFIRM_JS.read_text()}</script>"
-        f'{FORM.format(note="a")}<div id="slot">{_button()}</div>{dialog}'
+        f'{FORM.format(note="a")}<div id="slot">{initial or _button()}</div>{dialog}'
     )
 
     def fulfill(route: Route) -> None:
@@ -73,9 +79,12 @@ def _serve(page: Page, session: RenderSession) -> list[str]:
     return posts
 
 
-def _confirm_after_swap(page: Page, button: str, note: str = "a") -> None:
-    """Ask, replace the button (and the included form) while the dialog is open, press OK."""
-    page.click("#del")
+def _confirm_after_swap(
+    page: Page, button: str, note: str = "a", ask: str = "#del"
+) -> None:
+    """Click ``ask``, replace the slot (and the included form) while the dialog
+    is open, press OK."""
+    page.click(ask)
     page.wait_for_selector("dialog[open]")
     page.evaluate(
         "([form, button]) => { document.getElementById('f').outerHTML = form;"
@@ -119,3 +128,45 @@ def test_ok_sends_nothing_when_the_request_changed(
     _confirm_after_swap(page, button, note)
     assert posts == []
     assert page.evaluate("stale") == [[stale, "post", "/delete"]]
+
+
+@pytest.mark.parametrize(
+    ("initial", "button"),
+    [
+        pytest.param("", _with('hx-headers=\'{"X-Item": "2"}\''), id="hx-headers"),
+        pytest.param(
+            "", _with('data-hx-headers=\'{"X-Item": "2"}\''), id="data-hx-headers"
+        ),
+        pytest.param("", _with('hx-params="none"'), id="hx-params"),
+        pytest.param("", _with('data-hx-params="none"'), id="data-hx-params"),
+        pytest.param("", _with('hx-encoding="multipart/form-data"'), id="hx-encoding"),
+        pytest.param("", _with("hx-request='{\"timeout\": 1}'"), id="hx-request"),
+        pytest.param("", _with('hx-ext="json-enc"'), id="hx-ext"),
+        pytest.param(
+            "", _button().replace("Sure?", "Delete everything?"), id="question"
+        ),
+        pytest.param("", _with("disabled"), id="disabled"),
+        pytest.param("", _with("hx-disable"), id="hx-disable"),
+        pytest.param(
+            f"<div>{_button()}</div>",
+            f"<div data-hx-disable>{_button()}</div>",
+            id="under-data-hx-disable",
+        ),
+        pytest.param(
+            f"<fieldset>{_button()}</fieldset>",
+            f"<fieldset disabled>{_button()}</fieldset>",
+            id="in-disabled-fieldset",
+        ),
+    ],
+)
+def test_ok_sends_nothing_when_the_replacement_differs_in_how_it_sends(
+    page: Page, session: RenderSession, initial: str, button: str
+):
+    """Fails when the comparison only covers id, verb, URL, values, vals,
+    target and swap: a replacement that would send other headers, other
+    parameters or another encoding, asks another question, or may not send
+    at all is then sent from anyway."""
+    posts = _serve(page, session, initial)
+    _confirm_after_swap(page, button)
+    assert posts == []
+    assert page.evaluate("stale") == [["del", "post", "/delete"]]
