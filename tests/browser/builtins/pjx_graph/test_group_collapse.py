@@ -640,10 +640,14 @@ def test_the_collapse_call_works_like_the_button(page, page_errors, session):
     paths = _paths(page)
     assert sorted(paths) == ["e1", "e2"]
     assert paths["e1"]["anchored"]
-    assert [e["detail"] for e in _events(page, "group:collapse")] == [
-        {"group": "grp", "collapsed": True}
+    assert _events(page, "group:collapse") == [
+        {
+            "type": "group:collapse",
+            "detail": {"group": "grp", "collapsed": True},
+            "target": "g",
+            "cancelable": False,
+        }
     ]
-    assert _events(page, "group:collapse")[0]["cancelable"] is False
     assert _record(page) == {"view": IDENTITY_VIEW, "collapsed": ["grp"]}
     written = _raw(page)
 
