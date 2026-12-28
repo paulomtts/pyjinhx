@@ -16,6 +16,11 @@ _COMMON = {"id", "class_name", "extra_attrs"}
 # The first cell of a prop-table row: | `name` |
 _PROP_ROW = re.compile(r"^\| `([a-z_]+)` \|", re.MULTILINE)
 _NEXT_HEADING = re.compile(r"\n#{1,6} ")
+_GROUP_DIR = _ROOT / "pyjinhx" / "builtins" / "pjx_graph_group"
+# A group class as the template and stylesheet write it, without the dot.
+_GROUP_CLASS = re.compile(r"pjx-graph__group[-a-z]*")
+# One class token in a guide table cell: `.pjx-graph__name`
+_DOC_CLASS = re.compile(r"`\.(pjx-graph__[-a-z]+)`")
 
 
 def _section(heading: str) -> str:
@@ -33,3 +38,29 @@ def test_prop_table_lists_every_group_field():
     documented = _PROP_ROW.findall(_section("### PJXGraphGroup"))
     fields = [name for name in PJXGraphGroup.model_fields if name not in _COMMON]
     assert documented == fields
+
+
+def test_dom_contract_lists_every_group_class():
+    """Fails when a .pjx-graph__group* class that the template or stylesheet
+    defines has no exact entry in the guide's Classes table, or when the table
+    names a group class that neither file defines."""
+    shipped = set()
+    for name in ("pjx_graph_group.pjx", "pjx_graph_group.css"):
+        text = (_GROUP_DIR / name).read_text(encoding="utf-8")
+        shipped |= set(_GROUP_CLASS.findall(text))
+    assert shipped, "found no group classes in the builtin"
+    documented = set(_DOC_CLASS.findall(_section("### Classes")))
+    listed = {name for name in documented if name.startswith("pjx-graph__group")}
+    assert listed == shipped
+
+
+def test_move_event_documents_moves():
+    """Fails when the pjx:graph:move row of the Event list no longer gives its
+    detail as {id, x, y, moves}."""
+    rows = [
+        line
+        for line in _section("### Event list").splitlines()
+        if line.startswith("| `pjx:graph:move` |")
+    ]
+    assert len(rows) == 1
+    assert "`{id, x, y, moves}`" in rows[0]

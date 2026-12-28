@@ -310,7 +310,7 @@ are data fields.
 | `pjx:graph:before-select-edge` | `{id}` | yes | An edge is about to be selected by click. |
 | `pjx:graph:select-edge` | `{id}` | no | An edge was selected. |
 | `pjx:graph:deselect` | `null` | no | The selection was cleared by a background click or `deselect()`. |
-| `pjx:graph:move` | `{id, x, y}` | no | A node was dropped after a drag, or a focused group was moved by an arrow key. `x`/`y` are world pixels. |
+| `pjx:graph:move` | `{id, x, y, moves}` | no | A node was dropped after a drag, a group was dropped after a drag by its tab, or a focused group was moved by an arrow key. `moves` is an array of `{id, x, y}` for every element moved: the node, or the group and each member it carries. Its first entry is repeated as the top-level `id`, `x`, `y`. All are world pixels. |
 | `pjx:graph:group:before-enter` | `{node, group}` | yes | Node `node` was released with its centre inside group `group`'s box and is not its member, or `groups.setMember` asked to put it in `group`. Canceling it puts the node back; no `move` fires. |
 | `pjx:graph:group:enter` | `{node, group}` | no | The drop entered `group`, after its `move` and any `leave`. The engine then sets the node's `data-pjx-graph-group-member`. |
 | `pjx:graph:group:before-leave` | `{node, group}` | yes | Member `node` was released with its centre outside its group `group`'s box, or `groups.setMember` asked to take it out of `group`. Canceling it puts the node back; no `move` fires. |
@@ -531,8 +531,8 @@ engine grows it again on each load.
   node (or its layer) puts it back at the server position, and a reload forgets it.
 
 The engine never sends positions to the server. To persist them, listen for `pjx:graph:move` and post
-`detail.x`/`detail.y` yourself. A broken or full localStorage never breaks the stage; it just
-stops persisting.
+each entry of `detail.moves` yourself: a group move lists the group and every member it carried.
+A broken or full localStorage never breaks the stage; it just stops persisting.
 
 ## Updating the graph
 
@@ -755,6 +755,7 @@ The engine also writes, so do not set them yourself:
 |---|---|---|
 | `--pjx-graph-zoom` | Stage root, inline | The current zoom factor as a plain number (for example `0.5`), written on every pan or zoom. A nested stage writes its own on its own root. Use it to scale something with the zoom. |
 | `--pjx-graph-group-port-y` | Group root, inline | The distance of the group's ports below its top, written when the group first grows. Without it the ports sit at half the group's height. |
+| `--pjx-graph-group-w`, `--pjx-graph-group-h` | Group root, inline | The box's width and height. The template writes the server size; the engine rewrites them for a stored size, a resize and a growth. |
 
 A group's tab reads `--pjx-graph-zoom`: below 84% zoom it grows from its bottom-left corner, by
 `0.84 / zoom`, up to 1.75 times (1.4 at 60%, 1.75 at 48% and below), so its title stays readable.
@@ -779,6 +780,13 @@ These classes, attributes, events and states are versioned API.
 | `.pjx-graph__node` | Node card root |
 | `.pjx-graph__node-icon`, `.pjx-graph__node-body`, `.pjx-graph__node-eyebrow`, `.pjx-graph__node-title`, `.pjx-graph__node-summary`, `.pjx-graph__node-ports` | Node parts |
 | `.pjx-graph__port`, `.pjx-graph__port--in`, `.pjx-graph__port--out` | Port handles |
+| `.pjx-graph__group` | Group root (`<section>`) |
+| `.pjx-graph__group-tab` | The group's title tab (`<header>`), its only drag handle |
+| `.pjx-graph__group-icon`, `.pjx-graph__group-eyebrow`, `.pjx-graph__group-title`, `.pjx-graph__group-summary` | Tab parts |
+| `.pjx-graph__group-body` | The box under the tab: `body` and the drop hint |
+| `.pjx-graph__group-hint` | The drop hint `<p>` |
+| `.pjx-graph__group-port-label` | A group port's label, inside its handle |
+| `.pjx-graph__group-resize` | The resize handle (`<button>`), present when `resizable` |
 | `.pjx-graph__edges` | Edge layer root (hidden) |
 | `.pjx-graph__edge` | A drawn edge path |
 | `.pjx-graph__edge-hit` | The wide, transparent click target under each edge |
@@ -796,8 +804,12 @@ These classes, attributes, events and states are versioned API.
 | `data-pjx-graph-storage-key` | Stage root | Present only with a `storage_key`. |
 | `data-pjx-graph-scale-min`, `data-pjx-graph-scale-max` | Stage root | The zoom range. |
 | `data-pjx-graph-ready` | Stage root | Set by the engine once mounted and its edges are drawn. |
-| `data-node-id`, `data-node-type` | Node root | The node's id and type. |
-| `data-x`, `data-y` | Node root | The server position, in world pixels. |
+| `data-node-id` | Node or group root | The node's or group's id. |
+| `data-node-type` | Node root | The node's type. |
+| `data-x`, `data-y` | Node or group root | The server position, in world pixels. |
+| `data-pjx-graph-group` | Group root | Marks a group. |
+| `data-pjx-graph-group-handle` | Group tab | The only place a group is dragged from. A wire released on it lands on the group's in-port. |
+| `data-state` | Group root | The group's `state`. Present only when set. |
 | `data-w`, `data-h` | Group root | The server size, in world pixels. |
 | `data-min-w`, `data-min-h` | Group root | The smallest size the resize handle allows. |
 | `data-pjx-graph-group-resize` | Resize handle | Marks a group's resize handle, a `<button>` present when `resizable`. |
@@ -808,6 +820,7 @@ These classes, attributes, events and states are versioned API.
 | `data-port` | Port handle | The port key. An in-port's key is what `to_port` names. |
 | `data-side` | Port handle | `top`, `right`, `bottom` or `left`: the side its edges leave or enter by. Defaults to `right` for out-ports and `left` for in-ports. |
 | `data-kind` | Port handle | The kind of wire the port starts or accepts. Defaults to `""`. |
+| `data-inner` | Port handle | Marks a group's inner out-port, drawn inside the box on the left. |
 | `data-pjx-graph-edge` | Edge span | Marks one edge. |
 | `data-edge-id`, `data-from`, `data-to`, `data-port`, `data-to-port`, `data-state`, `data-label` | Edge span | The edge's fields. Drawn paths repeat `data-edge-id`, and the visible path also `data-from`, `data-to`, `data-state`. |
 | `data-pjx-graph-wiring` | Stage root | Present while a wire is held, set to its kind. |
@@ -825,12 +838,15 @@ All `pjx:graph:*` events and their `detail` are listed in [Event list](#event-li
 
 | State | Meaning |
 |---|---|
-| `.pjx-graph__node--selected` | The selected node. |
+| `.pjx-graph__node--selected` | The selected node or group. |
 | `.pjx-graph__edge--selected` | The selected edge's visible path. |
 | `.pjx-graph__edge--<state>` | An edge whose `state` is `<state>`. |
 | `[data-open]` on the panel | `"true"` while the panel shows. |
 | `[hidden]` on the panel's back button | Present while there is no history to go back to. |
 | `[data-pjx-graph-ready]` on the root | The stage is mounted and drawn. |
+| `[data-pjx-graph-group-drop]` on a group | Present while a held node's centre is where a release would enter the group. |
+| `[data-state]` on a group | The group's `state`, for the app's CSS. |
+| `[hidden]` on `.pjx-graph__group-hint` | Present except while the group carries `data-pjx-graph-group-drop`. |
 
 ## Credits
 
