@@ -30,14 +30,15 @@
   drops the confirmed request without a word. The element with the same id sends it when
   it would send the same request (verb, URL, values, question, the `hx-*` attributes and
   `hx-on*` handlers that change what is sent or where the answer goes) and is not
-  disabled. A request made with `htmx.ajax()` options of its own is not sent again.
+  disabled. A request made with `htmx.ajax()` options of its own is not sent again, and
+  neither is one from an element without an id: `pjx:confirm:stale` fires instead.
 
 ### Added
 - `PJXSelect(filter_placeholder="Search…")`: the search box's placeholder and accessible
   name.
 - `pjx:confirm:stale`: fired when a confirmed request is not sent, because its element is
-  gone and no enabled element with the same id would send the same request, or the
-  request carried `htmx.ajax()` options of its own.
+  gone and no enabled element with the same id would send the same request (an element
+  without an id never has one), or the request carried `htmx.ajax()` options of its own.
 
 ### Changed
 - Inside an open modal dialog, a portalled panel, select, list or tooltip is moved into
