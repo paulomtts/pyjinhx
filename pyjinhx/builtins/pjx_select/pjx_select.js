@@ -188,7 +188,8 @@
         root.style.top = '';
         root.style.width = '';
         // Its place swapped away, the root has nowhere to go back to.
-        if (entry.mark.isConnected) keepFocus(root, () => entry.mark.replaceWith(root));
+        // A detached region still has the mark, and may be put back.
+        if (entry.mark.parentNode) keepFocus(root, () => entry.mark.replaceWith(root));
         else root.remove();
     }
 
@@ -487,7 +488,10 @@
     function dismiss(root) {
         const trigger = root.querySelector('[data-pjx-select-trigger]');
         close(root);
-        if (trigger) trigger.focus();
+        // A `change` handler may have sent focus on; only reclaim what closing
+        // the panel would otherwise drop.
+        const held = root.contains(document.activeElement) || document.activeElement === document.body;
+        if (trigger && held) trigger.focus();
     }
 
     function commitOption(root, option) {

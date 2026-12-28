@@ -26,7 +26,8 @@
 - `PJXSelect`'s search box has an accessible name.
 - `PJXSelect(portal=True)`: focus inside the select stays there when it moves on open and
   close, so inside a modal the first Escape closes only its panel. Picking an option of a
-  single select by mouse puts focus on its trigger, portalled or not. A portalled select
+  single select puts focus on its trigger, portalled or not, unless a `change` handler
+  has moved it elsewhere. A portalled select
   whose place an htmx swap replaced while it was open is removed when it closes, instead
   of staying on the page.
 - `PJXTabGroup` selects a tab again after an htmx swap replaces tabs inside it, instead of

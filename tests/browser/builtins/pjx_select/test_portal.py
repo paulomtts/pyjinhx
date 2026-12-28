@@ -279,3 +279,31 @@ def test_a_select_whose_place_was_swapped_away_is_dropped_on_close(
     page.click("#fresh")
     assert page.evaluate("document.querySelectorAll('[data-pjx-select]').length") == 0
     assert page_errors == []
+
+
+@pytest.mark.parametrize("markup", [PORTAL, NO_PORTAL], ids=["portal", "in-place"])
+def test_picking_an_option_leaves_focus_where_a_change_handler_put_it(
+    page: Page, markup: str
+):
+    """Fails when the trigger is focused after a pick whatever has focus: an
+    app that moves focus on ``change`` has it taken back."""
+    _load(page, markup + '<input id="next">')
+    page.evaluate(
+        "() => document.addEventListener('change',"
+        " () => document.getElementById('next').focus())"
+    )
+    page.click("[data-pjx-select-trigger]")
+    page.click('[data-pjx-select-option][data-value="b"]')
+    assert page.evaluate("document.activeElement.id") == "next"
+
+
+def test_a_select_in_a_detached_region_goes_back_to_its_place_on_close(page: Page):
+    """Fails when the root is dropped because its place is off the page rather
+    than gone: an app that detaches a region and puts it back loses the select."""
+    _load(page, '<div id="host">' + PORTAL + '</div><p id="elsewhere">x</p>')
+    page.click("[data-pjx-select-trigger]")
+    page.evaluate(
+        "() => { window.held = document.getElementById('host'); window.held.remove(); }"
+    )
+    page.click("#elsewhere")
+    assert page.evaluate("window.held.querySelectorAll('#root').length") == 1
