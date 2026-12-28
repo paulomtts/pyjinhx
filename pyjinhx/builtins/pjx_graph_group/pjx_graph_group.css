@@ -32,7 +32,8 @@
 /* The tab sits on top of the box's top edge, so the box stays free for members.
    Below 84% zoom it grows, up to 1.75 times, so its title stays readable; it
    grows from its bottom-left corner, so it stays on the edge. The engine
-   writes --pjx-graph-zoom on the stage root; outside a stage the tab is 1. */
+   writes --pjx-graph-zoom on each group root of a stage; outside a stage the
+   tab is 1. */
 .pjx-graph__group-tab {
   position: absolute;
   bottom: 100%;
@@ -123,6 +124,9 @@
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
+  /* The zoom is for this group's tab: what the body holds, a nested stage
+     included, does not inherit it. */
+  --pjx-graph-zoom: initial;
 }
 
 .pjx-graph__group-hint {

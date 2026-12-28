@@ -141,11 +141,20 @@
     }, { signal: signal });
   }
 
-  // The zoom goes on the root as well, so the stage's CSS can follow it. Each
-  // stage writes its own root, so CSS under a nested stage reads that stage.
+  // Only a group's tab reads the zoom, so it goes on this stage's groups and
+  // nowhere else: on the root it would restyle every node at each step, and
+  // a stage without groups gets nothing. A nested stage's groups get its own.
+  function zoomGroups(root, viewport, k) {
+    viewport.querySelectorAll('[data-pjx-graph-group]').forEach((group) => {
+      if (group.closest('[data-pjx-graph]') === root) {
+        group.style.setProperty('--pjx-graph-zoom', String(k));
+      }
+    });
+  }
+
   function paint(root, viewport, t) {
     viewport.style.transform = 'translate(' + t.x + 'px, ' + t.y + 'px) scale(' + t.k + ')';
-    root.style.setProperty('--pjx-graph-zoom', String(t.k));
+    zoomGroups(root, viewport, t.k);
   }
 
   // Storage can throw anywhere, even on reading window.localStorage, and a
@@ -929,6 +938,8 @@
       placeChanged();
       growGroups();
       describeMembers();
+      // A group swapped in or added since the last zoom step reads it now.
+      zoomGroups(root, viewport, d3.zoomTransform(canvas).k);
       // A group or member swapped in again comes back collapsed, silently.
       syncCollapsed();
       watchNodes();

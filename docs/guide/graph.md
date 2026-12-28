@@ -909,11 +909,12 @@ The engine also writes, so do not set them yourself:
 
 | Variable | Where | Holds |
 |---|---|---|
-| `--pjx-graph-zoom` | Stage root, inline | The current zoom factor as a plain number (for example `0.5`), written on every pan or zoom. A nested stage writes its own on its own root. Use it to scale something with the zoom. |
+| `--pjx-graph-zoom` | Group root, inline | The stage's current zoom factor as a plain number (for example `0.5`), written on each of the stage's groups on every pan or zoom, and on a group that arrives later at the next reconcile. A nested stage writes its own zoom on its own groups. It is never written on the stage root or on a node, and a group's body resets it, so nodes and the body's content do not inherit it. A stage without groups gets none. |
 | `--pjx-graph-group-port-y` | Group root, inline | The distance of the group's ports below its top, written when the group first grows. Without it the ports sit at half the group's height. |
 | `--pjx-graph-group-w`, `--pjx-graph-group-h` | Group root, inline | The box's width and height. The template writes the server size; the engine rewrites them for a stored size, a resize and a growth. |
 
-A group's tab reads `--pjx-graph-zoom`: below 84% zoom it grows from its bottom-left corner, by
+A group's tab reads `--pjx-graph-zoom` from its group root: below 84% zoom it grows from its
+bottom-left corner, by
 `0.84 / zoom`, up to 1.75 times (1.4 at 60%, 1.75 at 48% and below), so its title stays readable.
 Outside a mounted stage the tab is never scaled.
 

@@ -23,12 +23,14 @@
   `pjx:graph:group:collapse`.
   `pjx:graph:move` gains `detail.moves`, every element the move carried.
 - `window.pjx.graph.groups`: `setMember`, `members`, `bounds`, `fit` and `collapse`.
-- `--pjx-graph-zoom` on the stage root: the current zoom factor, for CSS that scales with it.
+- `--pjx-graph-zoom` on each group root: the stage's current zoom factor, which the group's
+  tab scales with. It is written on the groups only, never on the stage root or a node.
 
 In a stage that holds a group, its own or a nested stage's, the node layer (`.pjx-graph__nodes`) has `z-index: 2`, so the
 group's ports paint above the edges and still under the nodes.
 
-A stage without groups renders and behaves as before. See
+A stage without groups renders and behaves as before, except that `pjx:graph:move` gains
+`detail.moves`. See
 [Groups](docs/guide/graph.md#groups) in the Graph guide.
 
 ## 1.21.1 — Portals, swaps and tooltips (2026-12-28)
