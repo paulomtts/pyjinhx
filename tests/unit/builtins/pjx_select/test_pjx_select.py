@@ -21,6 +21,7 @@ class TestFields:
         sel = PJXSelect(id="s", name="fruit", options=OPTIONS)
         assert sel.value is None
         assert sel.placeholder == "Select…"
+        assert sel.filter_placeholder == "Search…"
         assert sel.disabled is False
         assert sel.portal is False
         assert sel.required is False

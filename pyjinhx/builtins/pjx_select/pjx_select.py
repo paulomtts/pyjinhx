@@ -37,6 +37,7 @@ class PJXSelect(BaseComponent):
     Panels holding strictly more than ``_FILTER_THRESHOLD`` options open with a
     search input above the list; shorter lists render without one. The input is
     UI-only — it hides option buttons in the browser and never posts.
+    ``filter_placeholder`` is its placeholder and its accessible name.
 
     ``portal=True`` reparents the whole root to ``document.body``, or to the
     open modal dialog that holds it, while open, the same escape hatch
@@ -53,6 +54,7 @@ class PJXSelect(BaseComponent):
     value: str | list[str] | None = None
     multiple: bool = False
     placeholder: str = "Select…"
+    filter_placeholder: str = "Search…"
     disabled: bool = False
     required: bool = False
     portal: bool = False

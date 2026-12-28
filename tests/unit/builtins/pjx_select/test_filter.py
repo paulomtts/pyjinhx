@@ -129,6 +129,23 @@ class TestRender:
         filter_tag = html[html.index("data-pjx-select-filter") :]
         assert " disabled" in filter_tag[: filter_tag.index(">")]
 
+    def test_filter_is_labelled_by_its_placeholder(self, session):
+        """Fails when the box has no accessible name: a placeholder alone is
+        not a reliable label, so it must ride in ``aria-label`` too."""
+        html = _html(session)
+        filter_tag = html[html.index("data-pjx-select-filter") :]
+        filter_tag = filter_tag[: filter_tag.index(">")]
+        assert 'placeholder="Search…"' in filter_tag
+        assert 'aria-label="Search…"' in filter_tag
+
+    def test_filter_placeholder_sets_the_text_and_label(self, session):
+        """Fails while the box's placeholder is hard-coded."""
+        html = _html(session, filter_placeholder="Buscar fruta")
+        filter_tag = html[html.index("data-pjx-select-filter") :]
+        filter_tag = filter_tag[: filter_tag.index(">")]
+        assert 'placeholder="Buscar fruta"' in filter_tag
+        assert 'aria-label="Buscar fruta"' in filter_tag
+
     def test_filter_is_enabled_by_default(self, session):
         html = _html(session)
         filter_tag = html[html.index("data-pjx-select-filter") :]
