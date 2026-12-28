@@ -37,12 +37,24 @@ BODY = (
     "</dialog>"
 )
 
+TYPE_BODY = BODY.replace(
+    "Sure?</p>",
+    "Sure?</p>"
+    '<div class="pjx-confirm-dialog__type">'
+    '<label id="type-label" class="pjx-confirm-dialog__type-label"'
+    ' for="type-input">Type go to confirm</label>'
+    '<input id="type-input" class="pjx-confirm-dialog__type-input" type="text">'
+    "</div>",
+)
 
-def _open(page: Page, head: str = "", html_attrs: str = "", after: str = "") -> None:
+
+def _open(
+    page: Page, head: str = "", html_attrs: str = "", after: str = "", body: str = BODY
+) -> None:
     page.set_content(
         f"<html {html_attrs}><head>{head}"
         f"<style>{CONFIRM_CSS.read_text()}</style>{after}</head>"
-        f"<body>{BODY}</body></html>"
+        f"<body>{body}</body></html>"
     )
     page.evaluate("document.getElementById('d').showModal()")
 
@@ -98,6 +110,14 @@ def test_confirm_dialog_component_token_override_wins(page: Page):
     override = "<style>:root { --pjx-confirm-dialog-bg: rgb(1, 2, 3); }</style>"
     _open(page, head=_theme(), after=override)
     assert _style(page, "d", "backgroundColor") == "rgb(1, 2, 3)"
+
+
+def test_type_box_uses_the_light_fallbacks_without_a_theme(page: Page):
+    """Fails when the box has no rules, or its rules use a theme token with
+    no light fallback."""
+    _open(page, body=TYPE_BODY)
+    assert _style(page, "type-input", "borderTopColor") == "rgb(228, 228, 231)"
+    assert _style(page, "type-label", "color") == "rgb(24, 24, 27)"
 
 
 # ── Typed confirmation ──
@@ -401,3 +421,19 @@ def test_typed_data_confirm_form_submits_only_after_typing(
     with page.expect_navigation():
         page.click(OK)
     assert posts == ["save?n=1"]
+
+
+def test_a_long_text_wraps_inside_the_card(page: Page, session: RenderSession):
+    """Fails when the label does not wrap a long text or the input does not
+    fill the box: the dialog then scrolls sideways or the input sits narrower
+    than the box."""
+    _mount(page, session)
+    _ask(page, type="x" * 300)
+    scroll, client, box, field = page.evaluate(
+        "() => { const d = document.getElementById('cd');"
+        " return [d.scrollWidth, d.clientWidth,"
+        " d.querySelector('.pjx-confirm-dialog__type').clientWidth,"
+        " d.querySelector('.pjx-confirm-dialog__type-input').offsetWidth]; }"
+    )
+    assert scroll <= client
+    assert field == box
