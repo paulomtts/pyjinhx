@@ -61,6 +61,20 @@ DROP = "data-pjx-graph-group-drop"
 # mouse is pointer 1.
 POINTER = """type => window.dispatchEvent(new PointerEvent(type,
     { pointerId: 1, pointerType: 'mouse', buttons: 0, bubbles: true }))"""
+SET_MEMBER = """([node, group]) =>
+    pjx.graph.groups.setMember(document.getElementById('g'), node, group)"""
+
+MEMBERS = "group => pjx.graph.groups.members(document.getElementById('g'), group)"
+
+# The message of what a groups call throws, or null when it returns.
+REFUSAL = """([root, fn, args]) => {
+    try {
+        pjx.graph.groups[fn](document.getElementById(root), ...args);
+        return null;
+    } catch (error) {
+        return error.message;
+    }
+}"""
 
 
 def _group(**kw) -> PJXGraphGroup:
@@ -254,6 +268,32 @@ def _hold(page: Page, element_id: str, at: tuple[int, int]) -> tuple[int, int]:
     page.mouse.move(*start)
     page.mouse.down()
     return _carry(page, element_id, start, at)
+
+
+def _set_member(page: Page, node: str, group: str | None) -> bool:
+    return page.evaluate(SET_MEMBER, [node, group])
+
+
+def _listed(page: Page, group) -> list[str]:
+    return page.evaluate(MEMBERS, group)
+
+
+def _refusal(page: Page, fn: str, *args, root: str = "g") -> str | None:
+    return page.evaluate(REFUSAL, [root, fn, list(args)])
+
+
+def _forget(page: Page) -> None:
+    """Clear the recorded events."""
+    page.evaluate("() => { window.__events = []; }")
+
+
+def _everyone(session) -> str:
+    """Stage with m1 and m2 in grp, n1 free, and grp2 clear of n1."""
+    return _stage(
+        session,
+        nodes=[*_members(), *_free()],
+        group=_groups(session, _group(), _second(x=880)),
+    )
 
 
 # Enter
@@ -663,4 +703,169 @@ def test_an_empty_drop_hint_stays_out_of_sight(page, page_errors, session):
     )
     assert display == "none"
     page.mouse.up()
+    assert page_errors == []
+
+
+# Membership with no drag
+
+
+def test_set_member_fires_the_same_events_without_a_drag(page, page_errors, session):
+    """Fails if setMember fires other events than a drop does, fires a move,
+    moves or stores the node, does not set or remove the member attribute,
+    or if members does not list the node."""
+    _serve(page, _everyone(session))
+    assert _set_member(page, "n1", "grp") is True
+    assert _events(page) == [
+        _group_event("before-enter", "n1", "grp"),
+        _group_event("enter", "n1", "grp"),
+    ]
+    assert _member(page, "g-n1") == "grp"
+    assert _listed(page, "grp") == ["m1", "m2", "n1"]
+    _forget(page)
+    assert _set_member(page, "n1", None) is True
+    assert _events(page) == [
+        _group_event("before-leave", "n1", "grp"),
+        _group_event("leave", "n1", "grp"),
+    ]
+    assert _member(page, "g-n1") is None
+    _forget(page)
+    assert _set_member(page, "m1", "grp2") is True
+    assert _events(page) == [
+        _group_event("before-leave", "m1", "grp"),
+        _group_event("before-enter", "m1", "grp2"),
+        _group_event("leave", "m1", "grp"),
+        _group_event("enter", "m1", "grp2"),
+    ]
+    assert _member(page, "g-m1") == "grp2"
+    assert _listed(page, "grp") == ["m2"]
+    assert _position(page, "g-n1") == ["600px", "100px"]
+    assert _record(page) == {"view": IDENTITY_VIEW}
+    assert page_errors == []
+
+
+def test_a_canceled_set_member_changes_nothing(page, page_errors, session):
+    """Fails if a vetoed before-enter or before-leave still fires leave or
+    enter, asks before-enter after a vetoed leave, sets the attribute, or
+    returns true."""
+    _serve(page, _everyone(session))
+    _cancel(page, "before-enter")
+    assert _set_member(page, "n1", "grp") is False
+    assert _types(page) == ["group:before-enter"]
+    assert _member(page, "g-n1") is None
+    _forget(page)
+    _cancel(page, "before-leave")
+    assert _set_member(page, "m1", "grp2") is False
+    assert _types(page) == ["group:before-leave"]
+    assert _member(page, "g-m1") == "grp"
+    assert page_errors == []
+
+
+def test_set_member_to_the_current_group_fires_nothing(page, page_errors, session):
+    """Fails if an unchanged membership fires events or returns false."""
+    _serve(page, _everyone(session))
+    assert _set_member(page, "m1", "grp") is True
+    assert _set_member(page, "n1", None) is True
+    assert _events(page) == []
+    assert _member(page, "g-m1") == "grp"
+    assert _member(page, "g-n1") is None
+    assert page_errors == []
+
+
+def test_set_member_clears_a_group_the_stage_does_not_show(page, page_errors, session):
+    """Fails if setMember takes the left group from the groups the stage
+    shows, as a drop does, so a stale membership cannot be cleared."""
+    _serve(page, _stage(session, nodes=[_node("n1", 600, 100, group="gone")]))
+    assert _set_member(page, "n1", None) is True
+    assert _events(page) == [
+        _group_event("before-leave", "n1", "gone"),
+        _group_event("leave", "n1", "gone"),
+    ]
+    assert _member(page, "g-n1") is None
+    assert page_errors == []
+
+
+def test_set_member_listeners_read_the_old_value_and_may_call_it_again(
+    page, page_errors, session
+):
+    """Fails if the attribute is set before enter's listeners run, or if a
+    call made from inside a graph event listener breaks the outer one."""
+    _serve(page, _everyone(session))
+    page.evaluate(
+        """member => document.addEventListener('pjx:graph:group:enter', (event) => {
+            if (event.detail.node !== 'n1') return;
+            window.__seen = document.getElementById('g-n1').getAttribute(member);
+            window.__inner = pjx.graph.groups.setMember(
+                document.getElementById('g'), 'm1', null);
+        })""",
+        MEMBER,
+    )
+    assert _set_member(page, "n1", "grp") is True
+    assert page.evaluate("() => [window.__seen, window.__inner]") == [None, True]
+    assert _events(page) == [
+        _group_event("before-enter", "n1", "grp"),
+        _group_event("enter", "n1", "grp"),
+        _group_event("before-leave", "m1", "grp"),
+        _group_event("leave", "m1", "grp"),
+    ]
+    assert _member(page, "g-n1") == "grp"
+    assert _member(page, "g-m1") is None
+    assert page_errors == []
+
+
+def test_set_member_refuses_a_group_an_unknown_node_or_an_unknown_group(
+    page, page_errors, session
+):
+    """Fails if a bad input does not throw, throws another message, or fires
+    an event before throwing."""
+    _serve(page, _everyone(session))
+    prefix = "pjx.graph.groups.setMember: "
+    assert _refusal(page, "setMember", "grp", None) == prefix + '"grp" is a group'
+    assert _refusal(page, "setMember", "nope", "grp") == prefix + 'no node "nope"'
+    assert _refusal(page, "setMember", "n1", "n1") == prefix + 'no group "n1"'
+    assert _refusal(page, "setMember", "n1", "missing") == prefix + 'no group "missing"'
+    assert (
+        _refusal(page, "setMember", "n1", "grp", root="missing")
+        == prefix + "expected a mounted [data-pjx-graph] stage"
+    )
+    assert (
+        _refusal(page, "members", 7)
+        == "pjx.graph.groups.members: expected a string group id"
+    )
+    assert (
+        _refusal(page, "members", "grp", root="missing")
+        == "pjx.graph.groups.members: expected a mounted [data-pjx-graph] stage"
+    )
+    assert _events(page) == []
+    assert _member(page, "g-n1") is None
+    assert page_errors == []
+
+
+def test_members_lists_only_this_stages_nodes_in_document_order(
+    page, page_errors, session
+):
+    """Fails if members lists a nested stage's node or the group itself, if it
+    sorts instead of keeping document order, or if setMember knows a nested
+    stage's node."""
+    inner = render(
+        PJXGraph(
+            id="inner",
+            nodes=PJXGraphNodes(
+                id="i-nodes",
+                nodes_html=render(_node("x1", 20, 20, group="grp"), session),
+            ),
+        ),
+        session,
+    )
+    nodes = [_node("m2", 240, 200, group="grp"), _node("m1", 80, 120, group="grp")]
+    _serve(page, _stage(session, nodes=nodes, group=_group(body=inner)))
+    page.evaluate(
+        "member => document.getElementById('g-grp').setAttribute(member, 'grp')",
+        MEMBER,
+    )
+    assert _listed(page, "grp") == ["m2", "m1"]
+    assert _listed(page, "missing") == []
+    assert (
+        _refusal(page, "setMember", "x1", None)
+        == 'pjx.graph.groups.setMember: no node "x1"'
+    )
     assert page_errors == []

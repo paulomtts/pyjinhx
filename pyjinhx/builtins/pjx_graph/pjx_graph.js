@@ -792,6 +792,31 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       setTimeout(() => { swallow = false; }, 0);
     }
 
+    // Group events go on the stage root, like every other graph event.
+    function reportGroup(name, detail, cancelable) {
+      return root.dispatchEvent(new CustomEvent('pjx:graph:group:' + name,
+        { bubbles: true, cancelable: cancelable, detail: detail }));
+    }
+
+    // One path for a drop and for setMember, so their order and veto rule
+    // cannot drift apart. Both asks come before anything changes, so a veto
+    // of either half leaves the node as it was; between runs after the asks,
+    // which is where a drop reports its move. The attribute is set last, so
+    // leave and enter listeners still read the old value; it is for display
+    // only, until the app re-renders the node.
+    function changeGroup(node, leave, enter, between) {
+      const id = node.getAttribute('data-node-id');
+      const detail = (group) => ({ node: id, group: group });
+      if (leave !== null && !reportGroup('before-leave', detail(leave), true)) return false;
+      if (enter !== null && !reportGroup('before-enter', detail(enter), true)) return false;
+      if (between) between();
+      if (leave !== null) reportGroup('leave', detail(leave), false);
+      if (enter !== null) reportGroup('enter', detail(enter), false);
+      if (enter !== null) node.setAttribute('data-pjx-graph-group-member', enter);
+      else node.removeAttribute('data-pjx-graph-group-member');
+      return true;
+    }
+
     function listenForDrag() {
       let press = null;
 
@@ -835,12 +860,6 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
           if (event.type === 'pointercancel') revert(done); else drop(done);
         }
         endGesture();
-      }
-
-      // Group events go on the stage root, like every other graph event.
-      function reportGroup(name, detail, cancelable) {
-        return root.dispatchEvent(new CustomEvent('pjx:graph:group:' + name,
-          { bubbles: true, cancelable: cancelable, detail: detail }));
       }
 
       // Screen space, so the test holds at any zoom; an edge counts as
@@ -913,20 +932,7 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       // them, so each drop keeps the base the user dragged from. One event
       // reports them all; its top level is the pressed element's, so a
       // listener reading only id, x and y sees the drag it saw before.
-      function drop(done) {
-        swallowClick();
-        // Asked before anything is stored or reported, so a veto of either
-        // half leaves the drop as if it never happened.
-        const node = done.items[0].node;
-        const change = groupChange(node);
-        const detail = (group) => ({ node: node.getAttribute('data-node-id'), group: group });
-        if (change && ((change.leave !== null
-              && !reportGroup('before-leave', detail(change.leave), true))
-            || (change.enter !== null
-              && !reportGroup('before-enter', detail(change.enter), true)))) {
-          revert(done);
-          return;
-        }
+      function storeMoves(done) {
         const moves = done.items.map((item) => {
           const id = item.node.getAttribute('data-node-id');
           const x = item.startX + done.shiftX;
@@ -941,13 +947,19 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         const first = moves[0];
         root.dispatchEvent(new CustomEvent('pjx:graph:move',
           { bubbles: true, detail: { id: first.id, x: first.x, y: first.y, moves: moves } }));
-        if (!change) return;
-        if (change.leave !== null) reportGroup('leave', detail(change.leave), false);
-        if (change.enter !== null) reportGroup('enter', detail(change.enter), false);
-        // Set after both events, so their listeners still read the old
-        // value; for display only, until the app re-renders the node.
-        if (change.enter !== null) node.setAttribute('data-pjx-graph-group-member', change.enter);
-        else node.removeAttribute('data-pjx-graph-group-member');
+      }
+
+      // A veto of either ask puts every carried element back, with nothing
+      // stored or reported.
+      function drop(done) {
+        swallowClick();
+        const node = done.items[0].node;
+        const change = groupChange(node);
+        if (!change) {
+          storeMoves(done);
+          return;
+        }
+        if (!changeGroup(node, change.leave, change.enter, () => storeMoves(done))) revert(done);
       }
 
       function block(event) {
@@ -1178,6 +1190,7 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     return {
       root: root, box: box, inAnchor: inAnchor, outAnchor: outAnchor, fit: fit, zoomBy: zoomBy,
       drawEdges: drawEdges, select: select, deselect: deselect, reconcile: reconcile,
+      changeGroup: changeGroup,
     };
   }
 
@@ -1312,6 +1325,54 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     }, { signal: signal });
   }
 
+  // The stage is looked up on every call, never kept, since htmx may swap it.
+  function groupsStage(root, fn) {
+    const instance = root instanceof Element ? get(root) : null;
+    if (!instance) {
+      throw new Error('pjx.graph.groups.' + fn + ': expected a mounted [data-pjx-graph] stage');
+    }
+    return instance;
+  }
+
+  // Read live, so a node the app has just added or swapped in is found.
+  function stageNodes(root) {
+    const viewport = root.querySelector(':scope > .pjx-graph__canvas > .pjx-graph__viewport');
+    return viewport ? nodesOf(root, viewport) : [];
+  }
+
+  // Moves a node in or out of a group with no drag. leave comes from the
+  // node's attribute as it stands, not from the groups the stage shows as a
+  // drop's does, so an app can clear a membership whose group is gone.
+  function setMember(root, nodeId, groupId) {
+    const instance = groupsStage(root, 'setMember');
+    const fail = (reason) => new Error('pjx.graph.groups.setMember: ' + reason);
+    const nodes = stageNodes(root);
+    const named = (id) => nodes.filter((el) => el.getAttribute('data-node-id') === id);
+    const node = typeof nodeId === 'string' ? named(nodeId)[0] : undefined;
+    if (!node) throw fail('no node "' + nodeId + '"');
+    if (node.hasAttribute('data-pjx-graph-group')) throw fail('"' + nodeId + '" is a group');
+    if (groupId !== null && !(typeof groupId === 'string'
+        && named(groupId).some((el) => el.hasAttribute('data-pjx-graph-group')))) {
+      throw fail('no group "' + groupId + '"');
+    }
+    const current = node.getAttribute('data-pjx-graph-group-member');
+    if (current === groupId) return true;
+    return instance.changeGroup(node, current, groupId);
+  }
+
+  // The app owns membership, so ids naming a group the stage does not show
+  // are listed too; a group is never a member.
+  function members(root, groupId) {
+    groupsStage(root, 'members');
+    if (typeof groupId !== 'string') {
+      throw new Error('pjx.graph.groups.members: expected a string group id');
+    }
+    return stageNodes(root)
+      .filter((node) => !node.hasAttribute('data-pjx-graph-group')
+        && node.getAttribute('data-pjx-graph-group-member') === groupId)
+      .map((node) => node.getAttribute('data-node-id'));
+  }
+
   function mount(root) {
     if (!(root instanceof Element) || !root.hasAttribute('data-pjx-graph')) {
       throw new Error('pjx.graph.mount: expected a [data-pjx-graph] element');
@@ -1428,5 +1489,6 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
   graph.mount = mount;
   graph.get = get;
   graph.panel = { open: openPanel, close: closePanel, back: backPanel };
+  graph.groups = { setMember: setMember, members: members };
 })();
 })();
