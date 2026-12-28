@@ -128,6 +128,42 @@ A non-finite `x`/`y` (`nan`, `inf`), an empty `node_id`, an empty or repeated `o
 `color` that contains `;`, or a `node_id`, `node_type`, `color`, `group` or `out_ports` key that
 contains a double quote (`"`) raises a validation error.
 
+### PJXGraphGroup
+
+A node that contains nodes: a sized box under a title tab, positioned at `(x, y)` in world
+pixels. It goes in the stage's `groups` slot, and its members name it with `group`.
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `group_id` | `str` | required | Non-empty. The id that edges, selection, events and members use (`data-node-id`). |
+| `x` | `float` | required | Finite. Written to `data-x`. |
+| `y` | `float` | required | Finite. Written to `data-y`. |
+| `width` | `float` | required | Finite, at least `min_width`. Written to `data-w`. |
+| `height` | `float` | required | Finite, at least `min_height`. Written to `data-h`. |
+| `min_width` | `float` | `160` | Finite. The narrowest the resize handle and Shift plus the arrow keys make the box. Written to `data-min-w`. |
+| `min_height` | `float` | `96` | Finite. The shortest the resize handle and Shift plus the arrow keys make the box. Written to `data-min-h`. |
+| `title` | `str` | required | The tab's title. Its element has the id `<id>-title`, which members' `aria-describedby` names. |
+| `eyebrow` | `str` | `""` | A small line before the title. Omitted when empty. |
+| `summary` | `Slot` | `""` | Raw HTML in the tab, after the title. Omitted when empty. |
+| `color` | `str` | `""` | Sets `--pjx-graph-node-color`. Must not contain `;`. |
+| `icon` | `Slot` | `""` | Raw HTML at the start of the tab. Omitted when empty. |
+| `in_port` | `bool` | `False` | Renders the in-port handle on the left edge. A wire released on the tab lands on it. |
+| `out_ports` | `tuple[str, ...]` | `()` | One out-port handle per key, on the outer right edge, for edges that leave the group. |
+| `inner_ports` | `tuple[str, ...]` | `()` | One out-port handle per key, drawn inside the box on the left (`data-inner`, `data-side="right"`), for edges that run to the members. |
+| `port_labels` | `dict[str, str]` | `{}` | Text shown in the handle of the port with that key, outer or inner. Escaped. |
+| `body` | `Slot` | `""` | Raw HTML inside the box, before the drop hint. |
+| `drop_hint` | `str` | `""` | Text shown in the box while a held node would enter the group on release. |
+| `resizable` | `bool` | `True` | Renders the resize handle at the bottom-right corner. `False` also stops Shift plus the arrow keys from resizing. |
+| `collapsible` | `bool` | `False` | Declared; changes nothing yet. |
+| `state` | `str` | `""` | Written to `data-state`, for the app's CSS. Omitted when empty. |
+| `aria_label` | `str` | `""` | The root's `aria-label`. `""` uses `title`. The root has `role="group"` and `tabindex="0"`. |
+
+An empty `group_id`; a non-finite `x`, `y`, `width`, `height`, `min_width` or `min_height`; a
+`width` below `min_width` or a `height` below `min_height`; a `color` that contains `;`; an empty
+port key; a key that appears twice across `out_ports` and `inner_ports` together; or a
+`group_id`, `color`, `state` or port key that contains a double quote (`"`) raises a validation
+error. Port keys are unique across both tuples because the engine finds a port by its key alone.
+
 ### PJXGraphEdges
 
 The edge layer: one hidden `<span data-pjx-graph-edge>` per edge. The engine reads the spans and
