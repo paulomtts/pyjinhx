@@ -480,8 +480,10 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       changed.forEach((node) => placedWith.set(node, serverPosition(node)));
     }
 
-    // Before the edges and any fit, so both see where the nodes show.
+    // Before the edges and any fit, so both see where the nodes show and
+    // the groups grown to hold them.
     placeChanged();
+    growGroups();
 
     // A node that grows or hides, or a canvas that is first shown, moves the
     // anchors without a swap, so edges would stay where they were. The first
@@ -770,6 +772,7 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         return;
       }
       placeChanged();
+      growGroups();
       watchNodes();
       drawEdges();
     }
@@ -834,12 +837,16 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     // The box around a group's members as they show, in world pixels:
     // painted positions, so it holds at any zoom, and laid-out sizes. The
     // members are the ones a tab drag carries; null when there are none.
-    function membersBox(group) {
-      const boxes = carried(group).slice(1).map((member) => {
-        const x = painted(member, 'node-x');
-        const y = painted(member, 'node-y');
-        return { left: x, top: y, right: x + member.offsetWidth, bottom: y + member.offsetHeight };
-      });
+    // shownOnly leaves out a member with no layout box, as fit() does, since
+    // its zero box at its painted position would stretch the box.
+    function membersBox(group, shownOnly) {
+      const boxes = carried(group).slice(1)
+        .filter((member) => !shownOnly || member.getClientRects().length > 0)
+        .map((member) => {
+          const x = painted(member, 'node-x');
+          const y = painted(member, 'node-y');
+          return { left: x, top: y, right: x + member.offsetWidth, bottom: y + member.offsetHeight };
+        });
       if (!boxes.length) return null;
       return {
         left: Math.min(...boxes.map((b) => b.left)),
@@ -847,6 +854,38 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         right: Math.max(...boxes.map((b) => b.right)),
         bottom: Math.max(...boxes.map((b) => b.bottom)),
       };
+    }
+
+    // Ports sit at half the box's height until it first grows. From then on
+    // they keep the place they had, so a growth never moves a connection.
+    // Half the padding box, which is where top: 50% put them.
+    function pinPorts(group) {
+      if (group.style.getPropertyValue('--pjx-graph-group-port-y') !== '') return;
+      const height = painted(group, 'group-h');
+      group.style.setProperty('--pjx-graph-group-port-y', (height / 2 - group.clientTop) + 'px');
+    }
+
+    // A box that would cut a member off grows to hold it, on any side, and
+    // never shrinks. It only paints: nothing fires and nothing is stored, so
+    // the next load grows it again from the same inputs. A box that already
+    // holds its members is not written at all.
+    function growGroups() {
+      nodesOf(root, viewport)
+        .filter((el) => el.hasAttribute('data-pjx-graph-group'))
+        .forEach((group) => {
+          const around = membersBox(group, true);
+          if (!around) return;
+          const box = boxOfGroup(group);
+          const left = Math.min(box.x, around.left);
+          const top = Math.min(box.y, around.top);
+          const right = Math.max(box.x + box.width, around.right);
+          const bottom = Math.max(box.y + box.height, around.bottom);
+          if (left === box.x && top === box.y
+              && right === box.x + box.width && bottom === box.y + box.height) return;
+          pinPorts(group);
+          moveTo(group, left, top);
+          sizeTo(group, right - left, bottom - top);
+        });
     }
 
     // Stored like a drop, with the size beside the position. The base stays

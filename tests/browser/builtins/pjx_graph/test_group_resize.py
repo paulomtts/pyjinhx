@@ -180,6 +180,23 @@ def _resize(width: float, height: float) -> dict:
     }
 
 
+# The pin a growth writes on a group; "" while its ports sit at half its height.
+PIN = """() => document.getElementById('g-grp').style
+    .getPropertyValue('--pjx-graph-group-port-y')"""
+
+
+def _pin(page: Page) -> str:
+    return page.evaluate(PIN)
+
+
+def _union(box: list[float], members: list[float]) -> list[float]:
+    """[x, y, w, h] of the box that holds box ([x, y, w, h]) and members ([l, t, r, b])."""
+    x, y, w, h = box
+    left, top = min(x, members[0]), min(y, members[1])
+    right, bottom = max(x + w, members[2]), max(y + h, members[3])
+    return [left, top, right - left, bottom - top]
+
+
 # The handle resizes the group
 
 
@@ -554,4 +571,82 @@ def test_a_fit_during_a_resize_is_overridden_by_the_release(page, page_errors, s
         "h": 280,
         "base": {"x": 40, "y": 80},
     }
+    assert page_errors == []
+
+
+# Growth
+
+
+@pytest.mark.parametrize("source", ["server", "stored", "reconcile"])
+def test_a_group_grows_to_hold_a_member_placed_outside_its_box(
+    page, page_errors, session, source
+):
+    """Fails if the growth pass is removed from either the mount path or
+    reconcile(), if it reads server instead of painted (stored) positions, if
+    it handles only the right and bottom, or if it fires an event or stores."""
+    # m1 above and left of the declared box, m2 below and right of it.
+    outside = {"m1": (0, 20), "m2": (300, 300)}
+    inside = {"m1": (80, 120), "m2": (200, 200)}
+    at = outside if source == "server" else inside
+    nodes = [_node(i, *xy, group="grp") for i, xy in at.items()]
+    record = {"view": IDENTITY_VIEW}
+    if source == "stored":
+        record["nodes"] = {
+            i: {
+                "x": outside[i][0],
+                "y": outside[i][1],
+                "base": {"x": inside[i][0], "y": inside[i][1]},
+            }
+            for i in outside
+        }
+    _serve(page, _stage(session, nodes=nodes), record=record)
+    if source == "reconcile":
+        steps = [
+            rh._set(f"#g-{i}", f"data-{axis}", str(value))
+            for i, xy in outside.items()
+            for axis, value in zip("xy", xy)
+        ]
+        rh._mutate(page, *steps, reconcile="g")
+        rh._frames(page)
+    grown = _union([40, 80, 400, 240], page.evaluate(MEMBERS, ["g-m1", "g-m2"]))
+    assert grown[:2] == [0, 20]
+    assert _box(page, "g-grp") == grown
+    x, y, width, height = grown
+    assert _groups(page, "bounds", "grp") == {
+        "x": x,
+        "y": y,
+        "width": width,
+        "height": height,
+    }
+    assert _events(page, "group:resize", "move") == []
+    assert _record(page) == record
+    assert page_errors == []
+
+
+def test_a_group_does_not_shrink_when_a_member_moves_inward(page, page_errors, session):
+    """Fails if growth takes the members' box instead of its union with the
+    current box (the roomy group would shrink on load, or when m2 moves back),
+    or if a group that already holds its members is written to at all (its
+    ports would be pinned)."""
+    _serve(page, _stage(session))
+    assert _box(page, "g-grp") == [40, 80, 400, 240]
+    assert _pin(page) == ""
+    rh._mutate(page, rh._set("#g-m2", "data-x", "400"), reconcile="g")
+    rh._frames(page)
+    _, _, right, _ = page.evaluate(MEMBERS, ["g-m2"])
+    assert right > 440
+    assert _box(page, "g-grp") == [40, 80, right - 40, 240]
+    rh._mutate(page, rh._set("#g-m2", "data-x", "200"), reconcile="g")
+    rh._frames(page)
+    assert _box(page, "g-grp") == [40, 80, right - 40, 240]
+    assert page_errors == []
+
+
+def test_a_hidden_member_does_not_grow_its_group(page, page_errors, session):
+    """Fails if growth measures members without a layout box: the hidden m9's
+    painted position would pull the box out to it."""
+    nodes = [_node("m1", 80, 120, group="grp"), _node("m9", 1000, 600, group="grp")]
+    hide = "<style>#g-m9 { display: none; }</style>"
+    _serve(page, hide + _stage(session, nodes=nodes))
+    assert _box(page, "g-grp") == [40, 80, 400, 240]
     assert page_errors == []
