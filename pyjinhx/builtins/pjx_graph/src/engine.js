@@ -20,6 +20,9 @@
   // Each stage's panel history, newest id last. Kept by the root, not the
   // panel, so a panel swapped in later carries on where the old one left off.
   const histories = new WeakMap();
+  // Each stage's one path for a membership change. Kept off the instance, which
+  // is public, so an app goes through pjx.graph.groups and its checks.
+  const groupChanges = new WeakMap();
   // Room left around the nodes when a fit frames them.
   const FIT_PAD = 48;
   // A press that moves no further than this, in screen pixels, is a click.
@@ -1129,10 +1132,10 @@
     listenForSelection(root, canvas, viewport, plane, choose, deselect, signal);
     listenForDrag();
     listenForWire();
+    groupChanges.set(root, changeGroup);
     return {
       root: root, box: box, inAnchor: inAnchor, outAnchor: outAnchor, fit: fit, zoomBy: zoomBy,
       drawEdges: drawEdges, select: select, deselect: deselect, reconcile: reconcile,
-      changeGroup: changeGroup,
     };
   }
 
@@ -1269,11 +1272,9 @@
 
   // The stage is looked up on every call, never kept, since htmx may swap it.
   function groupsStage(root, fn) {
-    const instance = root instanceof Element ? get(root) : null;
-    if (!instance) {
+    if (!(root instanceof Element) || !get(root)) {
       throw new Error('pjx.graph.groups.' + fn + ': expected a mounted [data-pjx-graph] stage');
     }
-    return instance;
   }
 
   // Read live, so a node the app has just added or swapped in is found.
@@ -1286,7 +1287,7 @@
   // node's attribute as it stands, not from the groups the stage shows as a
   // drop's does, so an app can clear a membership whose group is gone.
   function setMember(root, nodeId, groupId) {
-    const instance = groupsStage(root, 'setMember');
+    groupsStage(root, 'setMember');
     const fail = (reason) => new Error('pjx.graph.groups.setMember: ' + reason);
     const nodes = stageNodes(root);
     const named = (id) => nodes.filter((el) => el.getAttribute('data-node-id') === id);
@@ -1299,7 +1300,7 @@
     }
     const current = node.getAttribute('data-pjx-graph-group-member');
     if (current === groupId) return true;
-    return instance.changeGroup(node, current, groupId);
+    return groupChanges.get(root)(node, current, groupId);
   }
 
   // The app owns membership, so ids naming a group the stage does not show
