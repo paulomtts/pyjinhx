@@ -22,8 +22,7 @@
 - `PJXSelect`'s search box has an accessible name.
 - `PJXTabGroup` selects a tab again after an htmx swap replaces tabs inside it, instead of
   leaving every panel hidden.
-- `PJXTooltip`: Escape hides the open tip (inside a modal, without closing the dialog), and
-  the pointer can move onto the tip without it disappearing (WCAG 1.4.13).
+- `PJXTooltip`: Escape hides the open tip (inside a modal, without closing the dialog).
 - `PJXConfirmDialog`: a swap that replaced the button while the dialog was open no longer
   drops the confirmed request without a word. The element with the same id sends it when
   it would send the same request (verb, URL, values, question, the `hx-*` attributes and
@@ -44,7 +43,6 @@
 - `PJXModal` slides in and out without a transform, and no longer scales. An app that
   positions the dialog with its own `top` sees a longer slide.
 - A `PJXLazyLoad` that relied on an inherited `hx-target` passes it in `extra_attrs`.
-- A shown tooltip tip takes pointer events, so it catches clicks on what is under it.
 - The `state_hash()` of a component with nested auto ids changes once, so such a region is
   sent once after the upgrade. A `pjx-<n>` id written by hand in slot markup no longer
   counts in the hash either.

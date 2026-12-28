@@ -1,8 +1,8 @@
-"""An open tip can be dismissed with Escape and hovered without vanishing.
+"""An open tip can be dismissed with Escape, and never stands in the pointer's way.
 
-Real Chromium, the shipped stylesheet and controller: the pointer must be able
-to move from the trigger onto the tip, and Escape must hide the tip without
-the pointer or focus moving.
+Real Chromium, the shipped stylesheet and controller: Escape must hide the tip
+without the pointer or focus moving, and a shown tip must not take clicks
+meant for what lies under it.
 """
 
 from __future__ import annotations
@@ -106,26 +106,6 @@ def test_the_first_escape_in_a_modal_closes_only_the_tip(page: Page):
     assert not page.evaluate("document.getElementById('host').open")
 
 
-@pytest.mark.parametrize("portal", [False, True])
-def test_the_pointer_can_move_onto_the_tip(page: Page, portal: bool):
-    """Fails while the tip ignores the pointer, or while leaving the trigger for
-    a portalled tip (no longer inside the tooltip root) hides it."""
-    _load(page, _tooltip(portal))
-    page.hover(".pjx-tooltip__trigger")
-    page.wait_for_selector(VISIBLE)
-    page.wait_for_timeout(150)  # the fade-in
-    box = page.locator("#tip").bounding_box()
-    assert box is not None
-    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, steps=8)
-    _settle(page)
-    assert _tip_is_shown(page)
-
-    # Leaving the tip for the page hides it.
-    page.mouse.move(700, 500, steps=4)
-    _settle(page)
-    assert not _tip_is_shown(page)
-
-
 def test_a_tip_dismissed_while_focused_shows_again_after_focus_leaves(page: Page):
     """Fails when a dismissal outlives the focus it was made under: tabbing
     away and then hovering the trigger shows nothing."""
@@ -137,3 +117,35 @@ def test_a_tip_dismissed_while_focused_shows_again_after_focus_leaves(page: Page
     _settle(page)
     page.hover(".pjx-tooltip__trigger")
     page.wait_for_selector(VISIBLE)
+
+
+def _stacked(portal: bool) -> str:
+    """Two icon buttons, one above the other, each with a tip on top."""
+    flag = " data-pjx-tooltip-portal" if portal else ""
+    return "".join(
+        f'<div><span class="pjx-tooltip" data-pjx-tooltip-placement="top"{flag}>'
+        f'<button id="{name}" class="pjx-tooltip__trigger" style="width: 32px;'
+        f' height: 32px; margin: 2px 0" onclick="window.clicked = this.id">+</button>'
+        f'<span class="pjx-tooltip__tip" role="tooltip" hidden>{name} tip</span>'
+        "</span></div>"
+        for name in ("upper", "lower")
+    )
+
+
+@pytest.mark.parametrize("portal", [False, True])
+def test_a_shown_tip_does_not_block_the_button_under_it(page: Page, portal: bool):
+    """Fails when a shown tip takes pointer events: moving up from the lower
+    button lands on its tip, which stays open over the upper button and takes
+    its click."""
+    _load(page, _stacked(portal))
+    lower = page.locator("#lower").bounding_box()
+    upper = page.locator("#upper").bounding_box()
+    assert lower is not None and upper is not None
+    x = lower["x"] + lower["width"] / 2
+    page.mouse.move(x, lower["y"] + lower["height"] / 2)
+    page.wait_for_selector(VISIBLE)
+    page.wait_for_timeout(150)  # the fade-in
+    page.mouse.move(x, upper["y"] + upper["height"] / 2, steps=10)
+    page.mouse.down()
+    page.mouse.up()
+    assert page.evaluate("window.clicked") == "upper"

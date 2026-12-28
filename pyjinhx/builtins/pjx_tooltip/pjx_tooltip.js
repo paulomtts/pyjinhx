@@ -26,14 +26,6 @@
         return root.querySelector('.pjx-tooltip__tip') || (portalled.get(root) || {}).tip || null;
     }
 
-    // The tooltip root a node belongs to, counting the open tip, which may
-    // have been portalled out of its root.
-    function rootOf(node) {
-        if (!(node instanceof Element)) return null;
-        if (activeTip && activeTip.contains(node)) return activeRoot;
-        return node.closest('.pjx-tooltip');
-    }
-
     /**
      * Reparent the tip to document.body, or to the open modal dialog that
      * holds it, so it escapes a clipping (or fixed-positioning-containing)
@@ -257,18 +249,19 @@
     });
 
     document.addEventListener('mouseover', (e) => {
-        const root = rootOf(e.target);
-        if (root && root !== dismissedRoot) show(root);
+        const root = e.target.closest('.pjx-tooltip');
+        if (!root || root === dismissedRoot) return;
+        show(root);
     });
 
     document.addEventListener('mouseout', (e) => {
-        const root = rootOf(e.target);
-        if (!root || rootOf(e.relatedTarget) === root) return;
+        const root = e.target.closest('.pjx-tooltip');
+        if (!root || root.contains(e.relatedTarget)) return;
         if (dismissedRoot === root) dismissedRoot = null;
         hide(root);
     });
 
-    // Escape dismisses the open tip where it is (WCAG 1.4.13). The press is
+    // Escape dismisses the open tip where it is. The press is
     // spent on the tip: a dialog around it would otherwise close on it too.
     document.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape' || !activeTip || !activeTip.classList.contains('pjx-tooltip__tip--visible')) return;
