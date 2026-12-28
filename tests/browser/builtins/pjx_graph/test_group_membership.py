@@ -43,7 +43,7 @@ GROUP_EVENTS = (
 
 # Recorded at dispatch, from before the asset runs.
 EVENTS = """window.__events = [];
-['move', 'group:before-enter', 'group:enter', 'group:before-leave', 'group:leave'].forEach(
+['move', 'select', 'group:before-enter', 'group:enter', 'group:before-leave', 'group:leave'].forEach(
     (name) => document.addEventListener('pjx:graph:' + name, (event) => window.__events.push({
         type: name, detail: event.detail, target: event.target.id,
         cancelable: event.cancelable, bubbles: event.bubbles})));"""
@@ -230,7 +230,8 @@ def test_a_drop_with_the_centre_inside_fires_before_enter_then_enter(
 
 
 def test_a_canceled_enter_snaps_the_node_back(page, page_errors, session):
-    """Fails if a canceled before-enter is ignored, or if the node is not put back."""
+    """Fails if a canceled before-enter is ignored, if the node is not put back,
+    or if the click that follows the release is no longer swallowed."""
     _serve(page, _stage(session, nodes=_free()))
     _cancel(page, "before-enter")
     _drop_centre_at(page, "g-n1", _center(page, "#g-grp"))
@@ -293,6 +294,18 @@ def test_a_member_dropped_into_another_group_leaves_then_enters(
         _group_event("enter", "m1", "grp2"),
     ]
     assert _member(page, "g-m1") == "grp2"
+    assert page_errors == []
+
+
+def test_a_canceled_enter_into_another_group_fires_no_leave(page, page_errors, session):
+    """Fails if a veto of the enter half still lets the leave half commit."""
+    _serve(page, _stage(session, group=_both(session)))
+    _cancel(page, "before-enter")
+    _drop_centre_at(page, "g-m1", _center(page, "#g-grp2"))
+    assert _types(page) == ["group:before-leave", "group:before-enter"]
+    assert _position(page, "g-m1") == ["80px", "120px"]
+    assert _record(page) == {"view": IDENTITY_VIEW}
+    assert _member(page, "g-m1") == "grp"
     assert page_errors == []
 
 
