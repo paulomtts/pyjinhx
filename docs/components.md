@@ -2768,7 +2768,7 @@ Tag-style multi-value input. Each chip carries its own `<input type="hidden">` s
 
     Root `div.pjx-chip-input[data-pjx-chip-input][data-name][data-remove-label]`; state: `[data-disabled]`.
     Each chip: `span.pjx-chip-input__chip[data-pjx-chip]` containing a `.pjx-chip-input__label`, `input[type=hidden]`, and (when enabled) `button.pjx-chip-input__remove[data-pjx-chip-remove]`.
-    Text field: `input.pjx-chip-input__field`.
+    Text field: `input.pjx-chip-input__field` with id `{{ id }}-field` (only rendered when not disabled), so a `<label for>` such as `PJXFormField(for_id=...)` can name it. The id is derived from the root id; it stays the same across re-renders, and so lets htmx give focus back after a swap, only when you pass an explicit `id=`.
     Events (bubble from root): `pjx:chip-input:before-add`* (detail `{value}`), `pjx:chip-input:add`, `pjx:chip-input:before-remove`* (detail `{value}`), `pjx:chip-input:remove` — `*` = cancelable. Commit triggers: `Enter`, `,`, `focusout`, `submit` (form submit commits pending text); Backspace on empty field removes the last chip.
 
     **Classes:** `pjx-chip-input`, `pjx-chip-input__chip`, `pjx-chip-input__label`, `pjx-chip-input__remove`, `pjx-chip-input__field`.
@@ -2792,6 +2792,14 @@ Labelled control wrapper with help text and error state. **Assets:** `pjx_form_f
 ```html
 <PJXFormField label="Email address" for_id="demo-email" help="We'll never share your email with anyone." required="true">
   <input id="demo-email" type="email" name="email" placeholder="you@example.com">
+</PJXFormField>
+```
+
+To label a builtin's inner control, point `for_id` at its derived id (see each builtin's DOM note) and give the builtin an explicit `id`:
+
+```html
+<PJXFormField label="Tags" for_id="tags-field">
+  <PJXChipInput id="tags" name="tags" placeholder="Add tag…"/>
 </PJXFormField>
 ```
 
@@ -2940,7 +2948,7 @@ Pill-style radio group for mutually exclusive options. **Assets:** `pjx_segmente
 
 ??? note "DOM & classes"
 
-    Root `div.pjx-segmented-control[role="radiogroup"]`. Each option: `label.pjx-segmented-control__segment` > `input[type=radio].pjx-segmented-control__input` (visually hidden, `clip-path: inset(50%)`) + `span.pjx-segmented-control__text`. CSS keys on `:checked + .pjx-segmented-control__text` for the active segment. No JS API.
+    Root `div.pjx-segmented-control[role="radiogroup"]`. Each option: `label.pjx-segmented-control__segment` > `input[type=radio].pjx-segmented-control__input` (visually hidden, `clip-path: inset(50%)`) with id `{{ id }}-option-{n}`, where `n` is the 0-based position in `options`, + `span.pjx-segmented-control__text`. The ids are derived from the root id and stay the same across re-renders only when you pass an explicit `id=`; with one, htmx gives focus back to the same radio after a swap. The id follows the position, not the value: if the options change order between renders, focus goes to the radio now at that position. CSS keys on `:checked + .pjx-segmented-control__text` for the active segment. No JS API.
 
     **Classes:** `pjx-segmented-control`, `pjx-segmented-control__segment`, `pjx-segmented-control__input`, `pjx-segmented-control__text`.
 
@@ -3005,7 +3013,7 @@ A styled replacement for a bare `<select>`, single-choice or multi. A hidden nat
 
 ??? note "DOM & classes"
 
-    Root `[data-pjx-select]`, carrying `data-name`, plus `data-multiple` and `data-placeholder` in multi mode, `data-disabled` when disabled, and `data-pjx-select-portal` when `portal=True`. Trigger: `[data-pjx-select-trigger]` with `aria-haspopup="listbox"`, `aria-expanded` synced by JS, `aria-required="true"` when `required=True`, and `aria-invalid`/`pjx-select--invalid` set by JS after a failed constraint check (cleared on the next real selection). Panel: `[data-pjx-select-panel]` with `role="listbox"`, `hidden` when closed; opening always sets its width to match the trigger's rendered width and writes inline `left`/`top` on top of that only when the panel would otherwise overflow the viewport (flip/clamp), removing everything on close. Options: `[data-pjx-select-option]` with `data-value`, `role="option"`, and `aria-selected` as the selection state. Filter: `[data-pjx-select-filter]`, named by `aria-label` (from `filter_placeholder`), presentation-only — it hides option buttons and never changes selection; opening focuses it when present, from either a mouse or a keyboard open. A hidden native `<select name="…">` inside the root is the form's source of truth and is re-derived from the option buttons on every change, dispatching real `change`/`input` events on itself so `hx-trigger="change from:select"` and vanilla listeners still fire; without JS it submits on its own.
+    Root `[data-pjx-select]`, carrying `data-name`, plus `data-multiple` and `data-placeholder` in multi mode, `data-disabled` when disabled, and `data-pjx-select-portal` when `portal=True`. Trigger: `[data-pjx-select-trigger]` with id `{{ id }}-trigger`, `aria-haspopup="listbox"`, `aria-expanded` synced by JS, `aria-required="true"` when `required=True`, and `aria-invalid`/`pjx-select--invalid` set by JS after a failed constraint check (cleared on the next real selection). Panel: `[data-pjx-select-panel]` with `role="listbox"`, `hidden` when closed; opening always sets its width to match the trigger's rendered width and writes inline `left`/`top` on top of that only when the panel would otherwise overflow the viewport (flip/clamp), removing everything on close. Options: `[data-pjx-select-option]` with `data-value`, `role="option"`, and `aria-selected` as the selection state. Filter: `[data-pjx-select-filter]` with id `{{ id }}-filter` (only rendered for more than 8 options), named by `aria-label` (from `filter_placeholder`), presentation-only — it hides option buttons and never changes selection; opening focuses it when present, from either a mouse or a keyboard open. A hidden native `<select name="…">` inside the root is the form's source of truth and is re-derived from the option buttons on every change, dispatching real `change`/`input` events on itself so `hx-trigger="change from:select"` and vanilla listeners still fire; without JS it submits on its own. The trigger and filter ids are derived from the root id and stay the same across re-renders only when you pass an explicit `id=`; with one, htmx gives focus back to the trigger or filter after a swap. With `portal=True` the ids move with the root, so they stay unique.
 
     With `portal=True`, opening reparents the whole root (not just the panel) to `document.body`, fixed at its pre-move screen position so the trigger doesn't visibly jump, and moves it back to its original parent on close — the same escape hatch `PJXTooltip`'s `portal` prop offers for a clipping `overflow: hidden`/`auto` ancestor. Inside an open modal `<dialog>` (`PJXModal`, `PJXDrawer`, or any `showModal()` dialog) the root moves into that dialog instead, because anything on `document.body` sits behind the dialog's top layer.
 
@@ -3061,7 +3069,7 @@ Accessible on/off toggle backed by a visually-hidden checkbox. **Assets:** `pjx_
 
 ??? note "DOM & classes"
 
-    Root `label.pjx-toggle-switch` wrapping a visually-hidden `input[type=checkbox].pjx-toggle-switch__input` (uses `clip-path: inset(50%)`, not `display:none` — keeps focus and click). CSS keys on `:checked + .pjx-toggle-switch__track` for the active state and `:focus-visible + .pjx-toggle-switch__track` for the ring. No JS API.
+    Root `label.pjx-toggle-switch` wrapping a visually-hidden `input[type=checkbox].pjx-toggle-switch__input` with id `{{ id }}-input` (uses `clip-path: inset(50%)`, not `display:none` — keeps focus and click). The id is derived from the root id and stays the same across re-renders only when you pass an explicit `id=`; with one, htmx gives focus back to the checkbox after a swap. CSS keys on `:checked + .pjx-toggle-switch__track` for the active state and `:focus-visible + .pjx-toggle-switch__track` for the ring. No JS API.
 
     **Classes:** `pjx-toggle-switch`, `pjx-toggle-switch__input`, `pjx-toggle-switch__track`, `pjx-toggle-switch__thumb`, `pjx-toggle-switch__label`.
 
