@@ -110,8 +110,8 @@ def _node(node_id: str, x: float, y: float, **kw) -> PJXGraphNode:
 
 
 def _members() -> list[PJXGraphNode]:
-    """m1 at (80, 120) and m2 at (240, 200), both in grp."""
-    return [_node("m1", 80, 120, group="grp"), _node("m2", 240, 200, group="grp")]
+    """m1 at (80, 120) and m2 at (200, 200), both in grp and inside its box."""
+    return [_node("m1", 80, 120, group="grp"), _node("m2", 200, 200, group="grp")]
 
 
 def _free() -> list[PJXGraphNode]:
@@ -881,7 +881,7 @@ def test_members_lists_only_this_stages_nodes_in_document_order(
         ),
         session,
     )
-    nodes = [_node("m2", 240, 200, group="grp"), _node("m1", 80, 120, group="grp")]
+    nodes = [_node("m2", 200, 200, group="grp"), _node("m1", 80, 120, group="grp")]
     _serve(page, _stage(session, nodes=nodes, group=_group(body=inner)))
     page.evaluate(
         "member => document.getElementById('g-grp').setAttribute(member, 'grp')",

@@ -86,8 +86,8 @@ def _node(node_id: str, x: float, y: float, **kw) -> PJXGraphNode:
 
 
 def _members() -> list[PJXGraphNode]:
-    """m1 at (80, 120) and m2 at (240, 200), both in grp."""
-    return [_node("m1", 80, 120, group="grp"), _node("m2", 240, 200, group="grp")]
+    """m1 at (80, 120) and m2 at (200, 200), both in grp and inside its box."""
+    return [_node("m1", 80, 120, group="grp"), _node("m2", 200, 200, group="grp")]
 
 
 def _stage(session, nodes=None, group=None, **graph) -> str:
@@ -190,7 +190,7 @@ def test_the_handle_resizes_and_fires_one_resize_event(page, page_errors, sessio
     _drag(page, _center(page, HANDLE))
     assert _box(page, "g-grp") == [40, 80, 460, 280]
     assert _box(page, "g-m1")[:2] == [80, 120]
-    assert _box(page, "g-m2")[:2] == [240, 200]
+    assert _box(page, "g-m2")[:2] == [200, 200]
     assert _events(page, "group:resize") == [_resize(460, 280)]
     assert _events(page, "move", "before-select", "select", "deselect") == []
     assert _transform(page) == "translate(0px, 0px) scale(1)"
@@ -287,10 +287,16 @@ def test_members_above_or_left_bound_only_the_right_and_bottom(
 ):
     """Fails if the clamp uses a member's left or top, or if the resize moves
     the group's top-left."""
-    _serve(page, _stage(session, nodes=[_node("m0", 0, 20, group="grp")]))
+    _serve(page, _stage(session, nodes=[_node("m0", 60, 100, group="grp")]))
+    # A drag runs no reconcile, so the group keeps its box while m0 pokes out.
+    _drag(page, _center(page, rh._title("g-m0")), dx=-30, dy=-30)
+    assert _box(page, "g-m0")[:2] == [30, 70]
+    assert _box(page, "g-grp") == [40, 80, 400, 240]
     _, _, right, bottom = page.evaluate(MEMBERS, ["g-m0"])
-    _drag(page, _center(page, HANDLE), dx=-380, dy=-300)
+    # Read while held: the release's reconcile grows the group to hold m0.
+    _press(page, _center(page, HANDLE), dx=-380, dy=-300)
     assert _box(page, "g-grp") == [40, 80, max(160, right - 40), max(96, bottom - 80)]
+    page.mouse.up()
     assert page_errors == []
 
 
@@ -302,7 +308,7 @@ def test_a_member_swapped_mid_resize_waits_for_the_release(page, page_errors, se
     _press(page, _center(page, HANDLE))
     rh._mutate(
         page,
-        rh._replace("#g-m2", rh._html(session, _node("m2", 240, 200, group="grp"))),
+        rh._replace("#g-m2", rh._html(session, _node("m2", 200, 200, group="grp"))),
         reconcile="g",
     )
     rh._frames(page, 4)
@@ -311,7 +317,7 @@ def test_a_member_swapped_mid_resize_waits_for_the_release(page, page_errors, se
     rh._settle(page, before)
     assert _box(page, "g-grp") == [40, 80, 460, 280]
     assert _events(page, "group:resize") == [_resize(460, 280)]
-    assert _box(page, "g-m2")[:2] == [240, 200]
+    assert _box(page, "g-m2")[:2] == [200, 200]
     count = page.evaluate("() => document.querySelectorAll('#g-m2').length")
     assert count == 1
     assert page_errors == []
@@ -434,7 +440,7 @@ def test_fit_takes_padding_per_side(page, page_errors, session):
         "base": {"x": 40, "y": 80},
     }
     assert _box(page, "g-m1")[:2] == [80, 120]
-    assert _box(page, "g-m2")[:2] == [240, 200]
+    assert _box(page, "g-m2")[:2] == [200, 200]
     assert _groups(page, "fit", "grp", 10) == grown(10, 10, 10, 10)
     assert _groups(page, "fit", "grp", {"left": 0}) == grown(24, 24, 24, 0)
     assert page_errors == []

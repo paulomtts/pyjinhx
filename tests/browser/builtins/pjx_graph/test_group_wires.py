@@ -107,8 +107,8 @@ def _node(node_id: str, x: float, y: float, **kw) -> PJXGraphNode:
 
 
 def _members() -> list[PJXGraphNode]:
-    """m1 at (80, 120) and m2 at (240, 200), both in grp."""
-    return [_node("m1", 80, 120, group="grp"), _node("m2", 240, 200, group="grp")]
+    """m1 at (80, 120) and m2 at (200, 200), both in grp and inside its box."""
+    return [_node("m1", 80, 120, group="grp"), _node("m2", 200, 200, group="grp")]
 
 
 def _edges(session, *edges: dict) -> Markup:

@@ -64,8 +64,8 @@ def _node(node_id: str, x: float, y: float, **kw) -> PJXGraphNode:
 
 
 def _members() -> list[PJXGraphNode]:
-    """m1 at (80, 120) and m2 at (240, 200), both in grp."""
-    return [_node("m1", 80, 120, group="grp"), _node("m2", 240, 200, group="grp")]
+    """m1 at (80, 120) and m2 at (200, 200), both in grp and inside its box."""
+    return [_node("m1", 80, 120, group="grp"), _node("m2", 200, 200, group="grp")]
 
 
 def _stage(session, nodes=None, group=None, **graph) -> str:
@@ -185,14 +185,14 @@ def test_dragging_the_tab_moves_the_group_and_its_members(page, page_errors, ses
     _drag(page, _center(page, TAB))
     assert _position(page, "g-grp") == ["100px", "120px"]
     assert _position(page, "g-m1") == ["140px", "160px"]
-    assert _position(page, "g-m2") == ["300px", "240px"]
+    assert _position(page, "g-m2") == ["260px", "240px"]
     assert _events(page, "move") == [
-        _move([("grp", 100, 120), ("m1", 140, 160), ("m2", 300, 240)])
+        _move([("grp", 100, 120), ("m1", 140, 160), ("m2", 260, 240)])
     ]
     assert _record(page)["nodes"] == {
         "grp": {"x": 100, "y": 120, "base": {"x": 40, "y": 80}},
         "m1": {"x": 140, "y": 160, "base": {"x": 80, "y": 120}},
-        "m2": {"x": 300, "y": 240, "base": {"x": 240, "y": 200}},
+        "m2": {"x": 260, "y": 240, "base": {"x": 200, "y": 200}},
     }
     assert page_errors == []
 
@@ -216,7 +216,7 @@ def test_a_member_dragged_alone_moves_only_itself(page, page_errors, session):
     _drag(page, _center(page, _title("g-m1")))
     assert _position(page, "g-m1") == ["140px", "160px"]
     assert _position(page, "g-grp") == ["40px", "80px"]
-    assert _position(page, "g-m2") == ["240px", "200px"]
+    assert _position(page, "g-m2") == ["200px", "200px"]
     assert _events(page, "move") == [_move([("m1", 140, 160)])]
     assert set(_record(page)["nodes"]) == {"m1"}
     assert page_errors == []
@@ -228,14 +228,14 @@ def test_a_cancelled_pointer_puts_the_group_and_its_members_back(
     """Fails if pointercancel leaves any element moved, stores a drop or fires move."""
     _serve(page, _stage(session))
     _press(page, _center(page, TAB))
-    assert _position(page, "g-m2") == ["300px", "240px"]
+    assert _position(page, "g-m2") == ["260px", "240px"]
     page.evaluate(
         "() => window.dispatchEvent(new PointerEvent('pointercancel',"
         " { pointerId: 1, bubbles: true }))"
     )
     assert _position(page, "g-grp") == ["40px", "80px"]
     assert _position(page, "g-m1") == ["80px", "120px"]
-    assert _position(page, "g-m2") == ["240px", "200px"]
+    assert _position(page, "g-m2") == ["200px", "200px"]
     page.mouse.up()
     assert _events(page, "move") == []
     assert _record(page) == {"view": IDENTITY_VIEW}
@@ -253,9 +253,9 @@ def test_a_zoomed_stage_moves_every_element_by_the_delta_over_the_scale(
     _drag(page, _center(page, TAB), dx=61, dy=41)
     # 61 / 2 and 41 / 2 round to 31 and 21, once, for every element.
     assert _events(page, "move") == [
-        _move([("grp", 71, 101), ("m1", 111, 141), ("m2", 271, 221)])
+        _move([("grp", 71, 101), ("m1", 111, 141), ("m2", 231, 221)])
     ]
-    assert _position(page, "g-m2") == ["271px", "221px"]
+    assert _position(page, "g-m2") == ["231px", "221px"]
     assert page_errors == []
 
 
@@ -275,7 +275,7 @@ def test_a_member_without_a_server_position_stays_and_is_not_reported(
     _serve(page, _stage(session))
     _unset(page, "g-m2", "data-x")
     _drag(page, _center(page, TAB))
-    assert _position(page, "g-m2") == ["240px", "200px"]
+    assert _position(page, "g-m2") == ["200px", "200px"]
     assert _events(page, "move") == [_move([("grp", 100, 120), ("m1", 140, 160)])]
     assert set(_record(page)["nodes"]) == {"grp", "m1"}
     assert page_errors == []
@@ -353,7 +353,7 @@ def test_dragging_the_empty_area_pans_and_moves_nothing(page, page_errors, sessi
     assert _record(page) == {"view": {"x": 60, "y": 40, "k": 1}}
     assert _position(page, "g-grp") == ["40px", "80px"]
     assert _position(page, "g-m1") == ["80px", "120px"]
-    assert _position(page, "g-m2") == ["240px", "200px"]
+    assert _position(page, "g-m2") == ["200px", "200px"]
     assert _events(page, "move") == []
     assert _events(page, "before-select", "select", "deselect") == []
     assert page_errors == []

@@ -47,8 +47,8 @@ def _group() -> PJXGraphGroup:
 
 
 def _members() -> list:
-    """m1 at (80, 120) and m2 at (240, 200), both in grp."""
-    return [_node("m1", 80, 120, group="grp"), _node("m2", 240, 200, group="grp")]
+    """m1 at (80, 120) and m2 at (200, 200), both in grp and inside its box."""
+    return [_node("m1", 80, 120, group="grp"), _node("m2", 200, 200, group="grp")]
 
 
 def test_a_rerender_keeps_positions_and_duplicates_nothing(page, page_errors, session):
@@ -67,6 +67,6 @@ def test_a_rerender_keeps_positions_and_duplicates_nothing(page, page_errors, se
     _settle(page, before)
     assert _position(page, "g-grp") == ["100px", "120px"]
     assert _position(page, "g-m1") == ["140px", "160px"]
-    assert _position(page, "g-m2") == ["300px", "240px"]
+    assert _position(page, "g-m2") == ["260px", "240px"]
     assert page.evaluate(NODE_IDS) == {"grp": 1, "m1": 1, "m2": 1}
     assert page_errors == []
