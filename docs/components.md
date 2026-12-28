@@ -2546,6 +2546,8 @@ Thin shell that wraps a composed tab layout. Compose with [`PJXTabList`](#pjxtab
 
     When an htmx swap replaces tabs or panels inside a group that stays on the page, the group links the new tabs on `htmx:afterSettle` and selects again: the tab that was selected before if its id is still there, else a tab rendered `selected`, else the first. That fires `pjx:reveal` with `reason: "api"` on the shown panel, unless the same panel element was already shown.
 
+    **Nesting.** A `PJXTabGroup` may sit inside a `PJXTabPanel` of another group; each group selects, roves with the arrow keys and reselects after a swap only among its own tabs and panels.
+
     **Classes:** `pjx-tab-group`.
 
 ??? note "Python"
