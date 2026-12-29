@@ -657,3 +657,20 @@ def test_the_focused_edge_shows_the_focus_stroke(page, page_errors, session):
     page.keyboard.press("Enter")
     assert page.evaluate(STROKE, ["g", "e1"]) == ["rgb(63, 63, 70)", "3px"]
     assert page_errors == []
+
+
+def test_focusable_edges_turned_on_at_runtime_are_exposed(page, session):
+    """Fails when only the template drops the edge plane's aria-hidden: edges
+    made tab stops later would be hidden from a screen reader."""
+    edges = _edges(session, _edge("e1"))
+    _serve(page, _stage(session, _pair(), edges=edges, focusable_edges=False))
+    plane = "#g svg.pjx-graph__edge-plane"
+    assert page.get_attribute(plane, "aria-hidden") == "true"
+
+    page.evaluate(
+        """() => { const root = document.getElementById('g');
+            root.setAttribute('data-pjx-graph-focusable-edges', '');
+            pjx.graph.get(root).drawEdges(); }"""
+    )
+
+    assert page.get_attribute(plane, "aria-hidden") is None

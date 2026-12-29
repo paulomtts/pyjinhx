@@ -517,3 +517,28 @@ def test_has_saved_view_turns_true_after_a_pan(page, page_errors, session):
     page.mouse.up()
     assert _invoke(page, "hasSavedView") == {"value": True}
     assert page_errors == []
+
+
+def test_a_group_with_no_position_of_its_own_leaves_its_members_alone(
+    page, page_errors, session
+):
+    """Fails when members are carried by a distance that is not a number: each
+    would be placed at NaNpx."""
+    group = Markup(
+        '<div id="g-grp" class="pjx-graph__group" data-node-id="grp"'
+        " data-pjx-graph-group></div>"
+    )
+    _serve(page, _stage(session, _members(), group=group))
+    before = page.evaluate(
+        "() => ['g-m1', 'g-m2'].map(id => document.getElementById(id).style.cssText)"
+    )
+
+    _set(page, "{grp: {x: 100, y: 100}}")
+
+    assert (
+        page.evaluate(
+            "() => ['g-m1', 'g-m2'].map(id => document.getElementById(id).style.cssText)"
+        )
+        == before
+    )
+    assert page_errors == []

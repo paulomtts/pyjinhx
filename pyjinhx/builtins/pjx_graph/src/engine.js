@@ -885,6 +885,8 @@
       const horizontal = attr(root, 'data-pjx-graph-edge-labels') === 'horizontal';
       // Read at each draw, like the label mode, so the app may turn it on later.
       const focusable = root.hasAttribute('data-pjx-graph-focusable-edges');
+      // The template hides the plane unless the stage was rendered focusable.
+      if (focusable && plane.hasAttribute('aria-hidden')) plane.removeAttribute('aria-hidden');
       // Once the plane is exposed, only the visible path speaks for an edge.
       const decoration = focusable ? { 'aria-hidden': 'true' } : {};
       // The paths are replaced, so a focused edge is found again by its id below.
@@ -1264,6 +1266,8 @@
           const to = moved.get(group);
           const dx = to.x - painted(group, 'node-x');
           const dy = to.y - painted(group, 'node-y');
+          // A group with no position of its own has no distance to carry by.
+          if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
           carried(group).slice(1).forEach((member) => {
             if (moved.has(member)) return;
             moved.set(member,
