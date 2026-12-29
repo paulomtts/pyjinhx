@@ -3,7 +3,8 @@
 Real Chromium, the shipped stylesheets and controller: with
 data-pjx-tooltip-hoverable the pointer must be able to cross the gap onto the
 shown tip, inline, portalled or inside a modal dialog, and Escape must still
-hide it at once.
+hide it at once. A shown tip without the flag must not stand in the way of a
+graph port.
 """
 
 from __future__ import annotations
@@ -12,6 +13,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+
+from pyjinhx.builtins.pjx_graph import PJXGraph
+from pyjinhx.builtins.pjx_graph_node import PJXGraphNode
+from pyjinhx.builtins.pjx_graph_nodes import PJXGraphNodes
+from pyjinhx.rendering.pipeline import render
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -140,3 +146,77 @@ def test_the_pointer_can_move_onto_a_hoverable_tip_inside_a_modal_dialog(page: P
     assert page.evaluate(
         "document.getElementById('host').contains(document.getElementById('tip'))"
     )
+
+
+GRAPH_CSS = (BUILTINS / "pjx_graph" / "pjx_graph.css").read_text(encoding="utf-8") + (
+    BUILTINS / "pjx_graph_node" / "pjx_graph_node.css"
+).read_text(encoding="utf-8")
+URL = "http://pjx.test/"
+PORT = '#g-n1 [data-pjx-graph-port="out"][data-port="ok"]'
+
+# The ghost wires in stage g's own edge plane.
+GHOSTS = """() => document.querySelectorAll('#g > .pjx-graph__canvas'
+    + ' > .pjx-graph__viewport > svg.pjx-graph__edge-plane'
+    + ' > path.pjx-graph__wire').length"""
+
+
+def _graph(session) -> str:
+    """Stage g with one node holding the out-port ok."""
+    node = PJXGraphNode(
+        id="g-n1", node_id="n1", x=100, y=100, title="Start", out_ports=("ok",)
+    )
+    # join() marks the rendered node safe; a plain str would be escaped.
+    layer = PJXGraphNodes(
+        id="g-nodes", nodes_html=PJXGraphNodes.join([render(node, session)])
+    )
+    return render(PJXGraph(id="g", nodes=layer), session)
+
+
+def _serve_with_graph(page: Page, body: str) -> None:
+    """Serve body with the tooltip and graph assets from a real origin."""
+    graph_js = (BUILTINS / "pjx_graph" / "pjx_graph.js").read_text(encoding="utf-8")
+    tooltip_js = (BUILTINS / "pjx_tooltip" / "pjx_tooltip.js").read_text()
+    html = (
+        f"<html><head>{CSS}<style>{GRAPH_CSS}</style></head>"
+        f'<body style="margin: 0">{body}'
+        f"<script>{graph_js}</script><script>{tooltip_js}</script></body></html>"
+    )
+    page.set_viewport_size({"width": 800, "height": 600})
+    page.route(URL, lambda route: route.fulfill(body=html, content_type="text/html"))
+    page.goto(URL)
+    page.wait_for_function(
+        """() => Array.from(document.querySelectorAll('[data-pjx-graph]'))
+            .every(s => !pjx.graph.get(s) || s.hasAttribute('data-pjx-graph-ready'))""",
+        timeout=5000,
+    )
+
+
+def test_a_graph_port_under_a_shown_tip_still_starts_a_wire(
+    page: Page, page_errors: list[str], session
+):
+    """Fails when a shown tip takes pointer events without the hoverable flag:
+    the press lands on the tip over the out-port, and no wire starts."""
+    tooltip = f'<div style="padding: 20px">{_tooltip(hoverable=False)}</div>'
+    _serve_with_graph(page, tooltip + _graph(session))
+    # Focus, not hover, so the pointer on the port does not hide the tip.
+    page.focus(".pjx-tooltip__trigger")
+    page.wait_for_selector(VISIBLE)
+    page.wait_for_timeout(150)  # the fade-in
+
+    x, y = _center(page, PORT)
+    # !important, not inline left/top: the controller places the tip again on
+    # any scroll, which would move it off the port before the press.
+    page.add_style_tag(
+        content=f"#tip {{ left: {x - 20}px !important; top: {y - 10}px !important; }}"
+    )
+    tip = page.locator("#tip").bounding_box()
+    assert tip is not None
+    assert tip["x"] < x < tip["x"] + tip["width"]
+    assert tip["y"] < y < tip["y"] + tip["height"]
+
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 80, y, steps=6)
+    assert page.evaluate(GHOSTS) == 1
+    page.mouse.up()
+    assert page_errors == []
