@@ -381,7 +381,7 @@ are data fields.
 | `pjx:graph:select` | `{id}` | no | A node was selected. |
 | `pjx:graph:before-select-edge` | `{id}` | yes | An edge is about to be selected by click. |
 | `pjx:graph:select-edge` | `{id}` | no | An edge was selected. |
-| `pjx:graph:deselect` | `null` | no | The selection was cleared by a background click or `deselect()`. |
+| `pjx:graph:deselect` | `{reason}` | no | The selection was cleared. `reason` is `"background"` when a click on the stage background cleared it, and `"api"` when the instance's `deselect()` did. |
 | `pjx:graph:move` | `{id, x, y, moves}` | no | A node was dropped after a drag, a group was dropped after a drag by its tab, or a focused group was moved by an arrow key. `moves` is an array of `{id, x, y}` for every element moved: the node, or the group and each member it carries. Its first entry is repeated as the top-level `id`, `x`, `y`. All are world pixels. |
 | `pjx:graph:group:before-enter` | `{node, group}` | yes | Node `node` was released with its centre inside group `group`'s box and is not its member, or `groups.setMember` asked to put it in `group`. Canceling it puts the node back; no `move` fires. |
 | `pjx:graph:group:enter` | `{node, group}` | no | The drop entered `group`, after its `move` and any `leave`. The engine then sets the node's `data-pjx-graph-group-member`. |
@@ -393,11 +393,15 @@ are data fields.
 | `pjx:graph:wire` | `{from, port, to, kind, to_port}` | no | A wire from `from`'s out-port `port` was released over node `to` (its in-port `to_port`, or `""`). |
 | `pjx:graph:wire-end` | `{from, port, kind, to, to_port, reason, x, y}` | no | A started wire ended, after any `wire`. `reason` and the rest are in [Steering a wire](#steering-a-wire). |
 | `pjx:graph:rendered` | `null` | no | Edges were drawn: on mount, after each reconcile, and on `drawEdges()`. |
+| `pjx:graph:redraw` | `null` | no | Edges were drawn: every time, drags, resizes and `setPositions` included. Before `rendered` when both fire. A listener must not call `drawEdges()` or `reconcile()` from inside it: each draws again and fires `redraw` again, forever. |
 | `pjx:graph:panel:open` | `{id}` | no | `panel.open(root, id)` showed `id`, or `panel.back(root)` went back to `id`. |
 | `pjx:graph:panel:before-close` | `{id}` | yes | The panel is about to close. `id` is the shown id, or `null` when the server rendered the panel open and nothing was opened since. |
 | `pjx:graph:panel:close` | `{id}` | no | The panel closed. `id` as for `before-close`. |
 
 Selecting the item that is already selected changes nothing and fires nothing.
+
+`deselect` used to carry `null` as its `detail`. It now carries `{reason}`, so a listener that tests
+`event.detail === null`, or treats `detail` as falsy, must read `event.detail.reason` instead.
 
 ### `window.pjx.graph`
 
@@ -424,11 +428,13 @@ The instance from `mount()`/`get()` has:
 |---|---|
 | `root` | The stage root element. |
 | `select(id)` | Selects node `id`. Returns `false` if `before-select` was canceled, `true` otherwise. Throws when `id` is not a string or names no node. |
-| `deselect()` | Clears the selection and fires `deselect`. Does nothing when nothing is selected. |
+| `deselect()` | Clears the selection and fires `deselect` with `{reason: "api"}`. Takes no argument: anything passed is ignored. Does nothing when nothing is selected. |
 | `fit()` | Frames every visible node and every visible group, a group larger than its members included. |
 | `zoomBy(dir)` | Zooms `dir` steps of √2 about the canvas center (`1` in, `-1` out). Throws when `dir` is not a finite number. |
 | `drawEdges()` | Redraws every edge and fires `rendered`. |
 | `reconcile()` | Places nodes whose `data-x`/`data-y` changed, grows each group to hold its members, and redraws every edge, as a swap does. Held while a drag, wire or resize is in progress. |
+| `setPositions(positions)` | Places nodes from an object of `{x, y}` by node id, in world pixels, exactly as given, also while a gesture is held. A group carries its members by the same distance, as a tab drag does, except a member with its own entry. Ids that name none of this stage's nodes are skipped. With a `storage_key`, each moved node that has a server position is stored as a drop is, a resized group keeping its size. Membership is not judged and no group grows. Redraws the edges once (one `redraw`) when something moved; fires no `move`, `group:*`, `rendered` or selection event. Returns `undefined`. Throws, changing nothing, when `positions` is not an object or any entry, known or not, lacks a finite `x` and `y`. |
+| `hasSavedView()` | `true` when the stage has a `storage_key` and its browser record holds a usable pan/zoom view now, from an earlier visit or from the end of a pan or zoom; `false` otherwise. Never throws. |
 | `box(id)` | `{x, y, width, height}` of node `id` in world pixels, or `null`. |
 | `inAnchor(id)` | `{x, y}` where edges enter node `id`, or `null`. |
 | `outAnchor(id, port)` | `{x, y}` where edges leave node `id` from `port`, or `null`. |
@@ -705,6 +711,17 @@ engine grows it again on each load.
 - With an empty `storage_key`, nothing is stored. A drop lives only on the node element: it holds
   while that element stays in the page and the server does not move it. A swap that replaces the
   node (or its layer) puts it back at the server position, and a reload forgets it.
+
+An app can arrange the nodes itself with `setPositions`. Each placed node is stored as a drop, so it
+holds across reloads while the server keeps sending the same base, and a server move discards it.
+It fires no `move`, since the app already knows what it asked for. To keep a viewer's own pan and
+zoom, frame the app's layout only when the viewer has none:
+
+```js
+const graph = pjx.graph.get(document.getElementById('flow'));
+graph.setPositions(layout);
+if (!graph.hasSavedView()) graph.fit();
+```
 
 The engine never sends positions to the server. To persist them, listen for `pjx:graph:move` and post
 each entry of `detail.moves` yourself: a group move lists the group and every member it carried.
