@@ -57,7 +57,9 @@
   `.pjx-confirm-dialog__type-input`. An app that already styles an element of its own under
   those names should check it: component CSS is emitted after a page stylesheet linked in
   `<head>`, so at equal specificity the library's rule wins.
-- `PJXSelect` puts `data-placeholder` on every root, not only on `multiple` ones.
+- `PJXSelect` puts `data-placeholder` on every root, not only on `multiple` ones, unless
+  `extra_attrs` passes one (in any letter case): yours is then the only one, also on a
+  `multiple` select.
 - `PJXNotification` and `PJXToastHost` pause the auto-dismiss while the pointer moves over
   the item or it holds focus, then resume with the time that was left. An item that shows
   up under a pointer that does not move counts down as usual.

@@ -188,6 +188,19 @@ class TestRender:
         assert html.count('id="s-trigger"') == 1
 
 
+@pytest.mark.parametrize("name", ["data-placeholder", "Data-Placeholder"])
+@pytest.mark.parametrize("multiple", [False, True], ids=["single", "multiple"])
+def test_a_callers_data_placeholder_is_the_only_one_on_the_root(
+    session, name, multiple
+):
+    """Fails if the root also writes its own data-placeholder: HTML keeps the
+    first of two, so the built-in text then beats the caller's."""
+    html = _html(session, multiple=multiple, extra_attrs={name: "Escolha"})
+    head = html[: html.index(">")]
+    assert head.lower().count("data-placeholder=") == 1
+    assert f'{name}="Escolha"' in head
+
+
 class TestUnmatchedValueNativeState:
     """#1066: a native <select> with no <option selected> silently reports
     the first option's value even when the visible UI shows the

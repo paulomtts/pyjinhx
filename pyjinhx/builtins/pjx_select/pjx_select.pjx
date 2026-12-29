@@ -1,6 +1,6 @@
 {% set selected_values = (value if value is not none else []) if multiple else ([value] if value is not none else []) -%}
 {% set selected_options = options | selectattr("value", "in", selected_values) | list -%}
-<div id="{{ id }}" class="pjx-select{% if class_name %} {{ class_name }}{% endif %}" data-pjx-select data-name="{{ name }}"{% if multiple %} data-multiple{% endif %} data-placeholder="{{ placeholder }}"{% if disabled %} data-disabled{% endif %}{% if portal %} data-pjx-select-portal{% endif %}{% for extra_name, extra_value in extra_attrs.items() %} {{ extra_name }}="{{ extra_value }}"{% endfor %}>
+<div id="{{ id }}" class="pjx-select{% if class_name %} {{ class_name }}{% endif %}" data-pjx-select data-name="{{ name }}"{% if multiple %} data-multiple{% endif %}{% if "data-placeholder" not in extra_attrs | map("lower") %} data-placeholder="{{ placeholder }}"{% endif %}{% if disabled %} data-disabled{% endif %}{% if portal %} data-pjx-select-portal{% endif %}{% for extra_name, extra_value in extra_attrs.items() %} {{ extra_name }}="{{ extra_value }}"{% endfor %}>
   <select name="{{ name }}"{% if multiple %} multiple{% endif %} hidden{% if disabled %} disabled{% endif %}{% if required %} required{% endif %}>
     {#- A value matching no option renders unselected (by design), but a
         native <select> with no option[selected] otherwise defaults its live
