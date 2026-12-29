@@ -104,6 +104,7 @@
         open: open,
         close: close,
         focus: focus,
+        clear: clear,
     };
 
     // Focus this script moves (Escape, a pick or a remove handing it back to
@@ -559,6 +560,35 @@
         if (!input) return false;
         quietFocus(input);
         return true;
+    }
+
+    /**
+     * Remove every chip from a picker and announce the change once.
+     *
+     * Takes the picker root. The removed values' rows show again, the limit
+     * and the validity input follow, and the next open searches afresh. One
+     * pjx:roster-picker:change with no values is fired, and no remove
+     * events; an empty picker changes nothing. Focus moves to the search
+     * box, without opening the list, only when it was in a removed chip.
+     * A disabled picker is emptied too. Throws when root is not a picker
+     * root.
+     */
+    function clear(root) {
+        checkRoot('clear', root);
+        if (chippedValues(root).length === 0) return;
+        const chips = root.querySelector('.pjx-roster-picker__chips');
+        // Read before the chips go: a removed element holds no focus.
+        const focusWasInChip = chips.contains(document.activeElement);
+        chips.replaceChildren();
+        syncSelection(root);
+        const input = searchInput(root);
+        if (input) {
+            // The kept rows were fetched with these values excluded, so only
+            // a fresh search can bring them back.
+            input.removeAttribute('data-last-query');
+            if (focusWasInChip) quietFocus(input);
+        }
+        announceChange(root);
     }
 
     // An event can target document itself, which has no closest or matches.
