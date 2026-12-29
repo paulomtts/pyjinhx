@@ -621,11 +621,21 @@ setup(app, components_root="./components", reactive_dev=True)
     enable_reactive_dev(strict=True)
     ```
 
-One check runs today, `warn_unconsumed_mutations()`: it reports keys this request dirtied
-that nothing in the request loaded under, so dirtying them evicted nothing — usually a
-typo in a key, a key nothing reads any more, or a `dirty()` that fired before the `load()`
-which would have registered the dependency. It is observational: it never evicts, dirties
-or re-renders anything.
+Two checks run today.
+
+`warn_unconsumed_mutations()` reports keys this request dirtied that nothing in the
+request loaded under, so dirtying them evicted nothing — usually a typo in a key, a key
+nothing reads any more, or a `dirty()` that fired before the `load()` which would have
+registered the dependency. It is observational: it never evicts, dirties or re-renders
+anything.
+
+The second check fires when a `<PascalCase/>` tag renders as literal text although a
+template exists for it — `components/card.pjx` is there, but the module that defines
+`Card` was never imported, so `setup()` had no class to register. pyjinhx logs a warning
+that names the template and tells you to import the module that defines the class before
+`setup()`. Each tag is reported once; a new `setup()` or a dev reload can report it again.
+Strict mode does not make this check raise, and the rendered output is the same with or
+without it.
 
 Inspect the dependency graph at startup:
 
