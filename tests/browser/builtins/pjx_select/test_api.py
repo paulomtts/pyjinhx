@@ -39,7 +39,14 @@ FRUITS = [
 # More than 8 options, so the panel renders its filter box.
 MANY = [SelectOption(value=f"v{index}", label=f"Option {index}") for index in range(9)]
 
-NAMES = ["get"]
+# Values that look like other types: a number and the word null.
+NUMBERED = [
+    SelectOption(value="1", label="One"),
+    SelectOption(value="3", label="Three"),
+    SelectOption(value="null", label="Nothing"),
+]
+
+NAMES = ["get", "set"]
 # Each a JS expression evaluated in the page.
 NON_ROOTS = ["null", "undefined", "'s'", "document", "document.body"]
 INSIDE_ROOTS = [
@@ -100,7 +107,10 @@ def _serve(
         f"<body>{body}<script>{CONTROLLER}</script></body></html>"
     )
     page.add_init_script(RECORDER)
-    page.route(URL, lambda route: route.fulfill(body=html, content_type="text/html"))
+    page.route(
+        URL,
+        lambda route: route.fulfill(body=html, content_type="text/html; charset=utf-8"),
+    )
     page.goto(URL)
     if dialog:
         page.evaluate("() => document.getElementById('dialog').showModal()")
@@ -193,3 +203,247 @@ def test_every_call_throws_on_anything_but_a_select_root(
         }}"""
     )
     assert message == MESSAGE.format(name=name)
+
+
+def test_set_updates_every_view_before_one_input_and_one_change(
+    page: Page, session: RenderSession
+):
+    """Fails if set dispatches input/change before updating aria-selected and the label, or dispatches them twice."""
+    _serve(page, session)
+    page.evaluate(
+        f"""() => {{
+            const root = {ROOT};
+            const native = root.querySelector('select');
+            const label = () => root.querySelector('.pjx-select__label').textContent.trim();
+            window.seen = [];
+            native.addEventListener('input', () => window.seen.push(['input', label()]));
+            native.addEventListener('change', () => {{
+                window.seen.push([window.pjx.select.get(root), label(), native.value]);
+            }});
+        }}"""
+    )
+    assert _api(page, "set", "'b'") is None
+    assert page.evaluate("() => window.seen") == [
+        ["input", "Banana"],
+        ["b", "Banana", "b"],
+    ]
+    assert _counts(page) == [1, 1]
+    assert _state(page)["aria"] == ["false", "true", "false"]
+
+
+def test_set_silent_fires_no_events(page: Page, session: RenderSession):
+    """Fails if set ignores { silent: true } and dispatches input/change anyway."""
+    _serve(page, session)
+    _api(page, "set", "'b'", "{ silent: true }")
+    state = _state(page)
+    assert state["aria"] == ["false", "true", "false"]
+    assert state["native"] == ["b"]
+    assert state["value"] == "b"
+    assert state["label"] == "Banana"
+    _settle(page)
+    assert _counts(page) == [0, 0]
+
+
+def test_set_multiple_updates_checkboxes_chips_and_native(
+    page: Page, session: RenderSession
+):
+    """Fails if set leaves the checkboxes unsynced or does not rebuild the trigger's chip row."""
+    _serve(page, session, multiple=True)
+    _api(page, "set", "['a', 'c']")
+    state = _state(page)
+    assert state["aria"] == ["true", "false", "true"]
+    assert state["checked"] == [True, False, True]
+    assert state["native"] == ["a", "c"]
+    assert state["chips"] == 2
+    assert _api(page, "get") == ["a", "c"]
+    _api(page, "set", "['b']")
+    state = _state(page)
+    assert state["aria"] == ["false", "true", "false"]
+    assert state["checked"] == [False, True, False]
+    assert state["native"] == ["b"]
+    assert state["chips"] == 0
+    assert state["label"] == "Banana"
+    assert _counts(page) == [2, 2]
+
+
+def test_set_multiple_to_nothing_shows_the_placeholder(
+    page: Page, session: RenderSession
+):
+    """Fails if set([]) on a multiple select leaves a chip or a checkbox behind, or empties the label instead of showing the placeholder."""
+    _serve(page, session, multiple=True, value=["a", "b"], placeholder="Pick fruit")
+    _api(page, "set", "[]")
+    state = _state(page)
+    assert state["aria"] == ["false", "false", "false"]
+    assert state["checked"] == [False, False, False]
+    assert state["native"] == []
+    assert state["chips"] == 0
+    assert state["label"] == "Pick fruit"
+    assert _api(page, "get") == []
+
+
+def test_set_unknown_value_clears_a_single_select(page: Page, session: RenderSession):
+    """Fails if the native select falls back to its first option, or the label is emptied instead of showing the placeholder."""
+    # Rendered with a match, so the template's synthetic empty option is absent.
+    _serve(page, session, value="a")
+    _api(page, "set", "'nope'")
+    state = _state(page)
+    assert state["aria"] == ["false", "false", "false"]
+    assert state["value"] == ""
+    assert state["index"] == -1
+    assert state["native"] == []
+    assert state["label"] == "Select…"
+    assert _api(page, "get") == ""
+    assert _counts(page) == [1, 1]
+
+
+def test_set_multiple_ignores_values_with_no_option(page: Page, session: RenderSession):
+    """Fails if an unmatched or null item in the list breaks the call or selects something."""
+    _serve(page, session, multiple=True)
+    _api(page, "set", "['a', 'nope', null, undefined]")
+    assert _state(page)["aria"] == ["true", "false", "false"]
+    assert _api(page, "get") == ["a"]
+
+
+def test_set_multiple_treats_a_non_list_as_one_item(page: Page, session: RenderSession):
+    """Fails if set on a multiple select requires an array and drops a plain value."""
+    _serve(page, session, multiple=True, value=["a", "c"])
+    _api(page, "set", "'b'")
+    assert _api(page, "get") == ["b"]
+
+
+def test_set_compares_values_as_strings(page: Page, session: RenderSession):
+    """Fails if set compares without String() (3 never matches "3"), or lets null match an option whose value is "null"."""
+    _serve(page, session, options=NUMBERED)
+    _api(page, "set", "3")
+    assert _state(page)["aria"] == ["false", "true", "false"]
+    assert _api(page, "get") == "3"
+    _api(page, "set", "null")
+    state = _state(page)
+    assert state["aria"] == ["false", "false", "false"]
+    assert state["value"] == ""
+    _api(page, "set", "'3'")
+    _api(page, "set", "undefined")
+    assert _api(page, "get") == ""
+
+
+def test_set_single_select_given_an_array_compares_its_string(
+    page: Page, session: RenderSession
+):
+    """Fails if a single select spreads an array into several picks instead of comparing String(value)."""
+    _serve(page, session)
+    _api(page, "set", "['a']")
+    assert _api(page, "get") == "a"
+    _api(page, "set", "['a', 'b']")
+    assert _state(page)["aria"] == ["false", "false", "false"]
+
+
+def test_set_does_not_move_focus(page: Page, session: RenderSession):
+    """Fails if set calls focus() or dismiss(), taking focus from wherever it was."""
+    _serve(page, session)
+    page.focus("#outside")
+    _api(page, "set", "'b'")
+    _settle(page)
+    assert _focused(page) == "outside"
+    page.focus("#s-trigger")
+    _api(page, "set", "'c'")
+    _settle(page)
+    assert _focused(page) == "s-trigger"
+
+
+def test_set_on_an_open_portalled_select_keeps_it_open_in_place(
+    page: Page, session: RenderSession
+):
+    """Fails if set closes the open single select (as a click pick does), unportals it, or repositions it."""
+    _serve(page, session, portal=True)
+    page.click("#s-trigger")
+    page.focus('#s [data-value="a"]')
+    before = page.evaluate(f"() => [{ROOT}.style.left, {ROOT}.style.top]")
+    _api(page, "set", "'b'")
+    _settle(page)
+    assert _panel(page) == OPEN
+    assert page.evaluate(f"() => {ROOT}.parentElement === document.body")
+    assert page.evaluate(f"() => [{ROOT}.style.left, {ROOT}.style.top]") == before
+    assert _focused(page) == "a"
+    assert _api(page, "get") == "b"
+
+
+def test_set_clears_the_invalid_mark_only_when_something_is_selected(
+    page: Page, session: RenderSession
+):
+    """Fails if set skips clearInvalid after a real selection, or runs it even when nothing ends up selected."""
+    _serve(page, session, required=True)
+    page.evaluate(f"() => {ROOT}.querySelector('select').reportValidity()")
+    invalid = (
+        f"() => {{ const trigger = {ROOT}.querySelector('[data-pjx-select-trigger]');"
+        " return [trigger.getAttribute('aria-invalid'),"
+        " trigger.classList.contains('pjx-select--invalid')]; }"
+    )
+    assert page.evaluate(invalid) == ["true", True]
+    _api(page, "set", "'nope'")
+    assert page.evaluate(invalid) == ["true", True]
+    _api(page, "set", "'a'")
+    assert page.evaluate(invalid) == [None, False]
+
+
+def test_set_changes_a_disabled_select(page: Page, session: RenderSession):
+    """Fails if set refuses a select carrying data-disabled."""
+    _serve(page, session, disabled=True)
+    _api(page, "set", "'b'")
+    state = _state(page)
+    assert state["aria"] == ["false", "true", "false"]
+    assert state["native"] == ["b"]
+    assert state["label"] == "Banana"
+    assert _counts(page) == [1, 1]
+
+
+def test_set_silent_inside_a_change_listener_does_not_recurse(
+    page: Page, session: RenderSession
+):
+    """Fails if { silent: true } still dispatches change, so a listener that calls set calls itself without end."""
+    _serve(page, session)
+    page.evaluate(
+        f"""() => {{
+            const root = {ROOT};
+            root.querySelector('select').addEventListener('change', () => {{
+                window.pjx.select.set(root, 'c', {{ silent: true }});
+            }});
+        }}"""
+    )
+    _api(page, "set", "'b'")
+    _settle(page)
+    assert _api(page, "get") == "c"
+    assert _state(page)["label"] == "Cherry"
+    assert _counts(page) == [1, 1]
+
+
+def test_set_on_a_detached_root_throws_nothing(page: Page, session: RenderSession):
+    """Fails if set on a root an htmx swap removed throws, or touches the page instead of the detached node."""
+    _serve(page, session)
+    result = page.evaluate(
+        f"""() => {{
+            const root = {ROOT};
+            root.remove();
+            window.pjx.select.set(root, 'b');
+            return [window.pjx.select.get(root), document.querySelectorAll('[data-pjx-select]').length];
+        }}"""
+    )
+    assert result == ["b", 0]
+
+
+def test_set_selects_an_option_the_filter_hides_and_keeps_it_hidden(
+    page: Page, session: RenderSession
+):
+    """Fails if set clears or re-applies the filter, or skips options the filter hides."""
+    _serve(page, session, options=MANY)
+    page.click("#s-trigger")
+    page.fill("#s-filter", "Option 1")
+    _api(page, "set", "'v2'")
+    hidden_selected = page.evaluate(
+        f"""() => {{
+            const option = {ROOT}.querySelector('[data-value="v2"]');
+            return [option.hidden, option.getAttribute('aria-selected')];
+        }}"""
+    )
+    assert hidden_selected == [True, "true"]
+    assert page.input_value("#s-filter") == "Option 1"
+    assert _api(page, "get") == "v2"

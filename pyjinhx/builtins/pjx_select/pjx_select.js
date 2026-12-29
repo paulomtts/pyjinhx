@@ -301,12 +301,16 @@
 
     // The native <select> is the form's source of truth in both modes, so it is
     // re-derived from the option buttons rather than patched incrementally.
-    function syncNative(root, parts) {
+    function syncNative(root, parts, silent) {
         if (!parts.native) return;
         const values = selectedValues(root);
         Array.prototype.forEach.call(parts.native.options, function (nativeOption) {
             nativeOption.selected = values.indexOf(nativeOption.value) !== -1;
         });
+        // A single select with every option unselected falls back to its
+        // first one; -1 keeps its value honestly empty.
+        if (!isMultiple(root) && !values.length) parts.native.selectedIndex = -1;
+        if (silent) return;
         // The .selected writes above are silent IDL property sets, unlike a
         // real user pick, so nothing downstream (hx-trigger="change
         // from:select", a vanilla change listener) hears about them otherwise.
@@ -601,5 +605,36 @@
         return values.length ? values[0] : '';
     }
 
-    pjx.select = { get: getValue };
+    /**
+     * Select the options matching value, then fire input and change once.
+     *
+     * Takes the select root, the value (a list for a multiple select; a
+     * non-list counts as one item) and optional { silent: true }, which fires
+     * no events. Values compare as strings; one with no option, or null,
+     * selects nothing. The option states, checkboxes, native <select> and
+     * trigger label are all updated before the events fire. Focus and an
+     * open panel stay as they are, and a disabled select changes too.
+     * Throws when root is not a select root.
+     */
+    function setValue(root, value, options) {
+        checkRoot('set', root);
+        const parts = partsOf(root);
+        const items = isMultiple(root) && Array.isArray(value) ? value : [value];
+        const wanted = items
+            .filter(function (item) { return item !== null && item !== undefined; })
+            .map(String);
+        root.querySelectorAll('[data-pjx-select-option]').forEach(function (option) {
+            const on = wanted.indexOf(option.getAttribute('data-value')) !== -1;
+            option.setAttribute('aria-selected', on ? 'true' : 'false');
+            const box = option.querySelector('.pjx-select__checkbox');
+            if (box) box.checked = on;
+        });
+        renderTrigger(root, parts);
+        // A required select set to nothing is still invalid.
+        if (selectedOptions(root).length) clearInvalid(parts);
+        // Last, so a change listener already sees the new value and label.
+        syncNative(root, parts, options && options.silent);
+    }
+
+    pjx.select = { get: getValue, set: setValue };
 }());
