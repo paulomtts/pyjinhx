@@ -8,6 +8,7 @@ wires a request's session.
 import dataclasses
 import logging
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -16,6 +17,7 @@ import pytest
 from pyjinhx import dev
 from pyjinhx.components import discovery
 from pyjinhx.components.base import BaseComponent, ClassDescriptor
+from pyjinhx.reactive import root_attrs
 from pyjinhx.reactive.component import ReactiveComponent
 from pyjinhx.reactive.fanout import walk_manifest
 from pyjinhx.reactive.root_attrs import (
@@ -347,10 +349,24 @@ def test_plain_component_does_not_warn(
     assert pjx_warnings(caplog) == []
 
 
+class _SlowLookupSet(set):
+    """A set whose membership check pauses, so racing threads overlap there."""
+
+    def __contains__(self, item: object) -> bool:
+        found = super().__contains__(item)
+        time.sleep(0.05)
+        return found
+
+
 def test_concurrent_first_renders_of_one_class_warn_once(
-    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ):
-    """Fails if the check-and-add on the warned set is not done under one lock."""
+    """Fails if the check-and-add on the warned set is not done under one lock.
+
+    The slow lookup holds every thread between the check and the add, so without
+    the lock all eight see the class as new and each logs a record.
+    """
+    monkeypatch.setattr(root_attrs, "_minted_id_warned", _SlowLookupSet())
     dev.enable_reactive_dev()
     start = threading.Barrier(8)
 
