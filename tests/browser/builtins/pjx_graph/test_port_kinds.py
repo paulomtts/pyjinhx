@@ -291,6 +291,26 @@ def test_an_edge_with_a_to_port_ends_on_a_port_nested_in_a_row(
     assert page_errors == []
 
 
+def test_an_edge_to_a_nested_port_follows_its_node_when_dragged(
+    page, page_errors, session
+):
+    """Fails if a node drag stops redrawing an edge whose in-end is a nested keyed port."""
+    _rows(page, session, [NESTED])
+    before = _world(page, _handle("rows", "row3"))
+    x, y = _center(page, "#g-rows .pjx-graph__node-title")
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 100, y + 100, steps=6)
+    assert _drawn(page, "r1")[-2:] == pytest.approx(
+        _world(page, _handle("rows", "row3")), abs=0.01
+    )
+    page.mouse.up()
+    after = _world(page, _handle("rows", "row3"))
+    assert _drawn(page, "r1")[-2:] == pytest.approx(after, abs=0.01)
+    assert after == pytest.approx([before[0] + 100, before[1] + 100], abs=1)
+    assert page_errors == []
+
+
 # Kinded wires
 
 
