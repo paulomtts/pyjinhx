@@ -13,7 +13,7 @@
     }
 
     // Arms the auto-dismiss with the time left, unless the notification is
-    // being read (pointer over it or focus inside it), is not on screen, or
+    // being read (pointer moved over it or focus inside it), is not on screen, or
     // has no timeout.
     function arm(el) {
         const state = reading.get(el);
@@ -48,7 +48,11 @@
             if (state.pointer || state.focus) pause(el);
             else arm(el);
         }
-        el.addEventListener('pointerenter', () => { state.pointer = true; update(); });
+        // Only a move counts: Chromium sends pointerenter, but no pointermove,
+        // to a notification that shows up under a resting pointer.
+        el.addEventListener('pointermove', () => {
+            if (!state.pointer) { state.pointer = true; update(); }
+        });
         el.addEventListener('pointerleave', () => { state.pointer = false; update(); });
         el.addEventListener('focusin', () => { state.focus = true; update(); });
         el.addEventListener('focusout', (e) => {

@@ -65,12 +65,12 @@ def _load(page: Page, body: str) -> Page:
 
 
 def _point_at(page: Page, selector: str) -> None:
-    """Move the pointer onto ``selector`` and wait until its ``pointerenter`` ran: under
+    """Move the pointer onto ``selector`` and wait until a ``pointermove`` on it ran: under
     load the first move can be handled before the element is on screen, and miss it."""
     target = page.locator(selector)
     target.evaluate(
         "el => { window.arrived = false;"
-        " el.addEventListener('pointerenter', () => { arrived = true; }, { once: true }); }"
+        " el.addEventListener('pointermove', () => { arrived = true; }, { once: true }); }"
     )
     for nudge in range(40):
         box = target.bounding_box()
@@ -82,6 +82,24 @@ def _point_at(page: Page, selector: str) -> None:
             return
         time.sleep(0.05)
     raise AssertionError(f"the pointer never reached {selector}")
+
+
+def _record_pointerenter(page: Page) -> None:
+    """Record every element that gets ``pointerenter`` from here on in ``window.entered``."""
+    page.evaluate(
+        "window.entered = []; document.addEventListener('pointerenter',"
+        " (e) => entered.push(e.target), true)"
+    )
+
+
+def _wait_for_pointerenter(page: Page, selector: str) -> None:
+    """Wait until ``selector``, shown under a resting pointer, got the
+    ``pointerenter`` Chromium sends it without any pointermove."""
+    for _ in range(40):
+        if page.locator(selector).evaluate("el => entered.includes(el)"):
+            return
+        time.sleep(0.05)
+    raise AssertionError(f"{selector} never got pointerenter")
 
 
 def test_hovered_notification_waits_then_hides_after_the_time_that_was_left(
@@ -211,3 +229,29 @@ def test_pointer_leaving_a_hidden_notification_arms_no_timer(page: Page):
     assert page.locator("#n.pjx-notification--visible").count() == 0
     page.mouse.move(0, 0)
     assert page.evaluate("live.size") == 0
+
+
+def test_notification_appearing_under_a_resting_pointer_hides_on_time(page: Page):
+    """Fails if a notification that shows up under a pointer that never moves
+    is held forever: Chromium sends it pointerenter but no pointermove."""
+    # No slide-in: the hover test must find the notification where it lands.
+    _load(
+        page, _notification().replace(" data-pjx-autoshow", ' style="animation: none"')
+    )
+    page.evaluate("pjx.notification.show('n')")
+    # Chromium sends no pointerenter to an element first shown under a pointer
+    # resting on the bare page, but does after it was hovered and hidden and
+    # the hover went back to the body.
+    _point_at(page, "#n")
+    page.locator("#n").evaluate(
+        "el => { window.left = false;"
+        " el.addEventListener('pointerleave', () => { left = true; }, { once: true }); }"
+    )
+    page.evaluate("pjx.notification.hide('n')")
+    page.clock.run_for(1000)
+    page.wait_for_function("left")
+    _record_pointerenter(page)
+    page.evaluate("pjx.notification.show('n')")
+    _wait_for_pointerenter(page, "#n")
+    page.clock.run_for(1001)
+    assert page.evaluate("log") == ["n", "n"]

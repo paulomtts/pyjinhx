@@ -126,12 +126,12 @@ def _toast_page(page: Page) -> Page:
 
 
 def _point_at(page: Page, selector: str) -> None:
-    """Move the pointer onto ``selector`` and wait until its ``pointerenter`` ran: under
+    """Move the pointer onto ``selector`` and wait until a ``pointermove`` on it ran: under
     load the first move can be handled before the element is on screen, and miss it."""
     target = page.locator(selector)
     target.evaluate(
         "el => { window.arrived = false;"
-        " el.addEventListener('pointerenter', () => { arrived = true; }, { once: true }); }"
+        " el.addEventListener('pointermove', () => { arrived = true; }, { once: true }); }"
     )
     for nudge in range(40):
         box = target.bounding_box()
@@ -143,6 +143,24 @@ def _point_at(page: Page, selector: str) -> None:
             return
         time.sleep(0.05)
     raise AssertionError(f"the pointer never reached {selector}")
+
+
+def _record_pointerenter(page: Page) -> None:
+    """Record every element that gets ``pointerenter`` from here on in ``window.entered``."""
+    page.evaluate(
+        "window.entered = []; document.addEventListener('pointerenter',"
+        " (e) => entered.push(e.target), true)"
+    )
+
+
+def _wait_for_pointerenter(page: Page, selector: str) -> None:
+    """Wait until ``selector``, shown under a resting pointer, got the
+    ``pointerenter`` Chromium sends it without any pointermove."""
+    for _ in range(40):
+        if page.locator(selector).evaluate("el => entered.includes(el)"):
+            return
+        time.sleep(0.05)
+    raise AssertionError(f"{selector} never got pointerenter")
 
 
 def test_hovered_toast_waits_then_dismisses_after_the_time_that_was_left(page: Page):
@@ -254,3 +272,15 @@ def test_dismissing_a_toast_that_is_not_held_clears_its_timer(page: Page):
     page.clock.run_for(1000)
     assert page.evaluate("live.size") == 0
     assert page.evaluate("hides") == 1
+
+
+def test_toast_appearing_under_a_resting_pointer_dismisses_on_time(page: Page):
+    """Fails if a toast that shows up under a pointer that never moves is held
+    forever: Chromium sends it pointerenter but no pointermove."""
+    _toast_page(page)
+    page.mouse.move(page.viewport_size["width"] - 40, 40)
+    _record_pointerenter(page)
+    page.evaluate("pjx.toast('a', { timeout: 1000 })")
+    _wait_for_pointerenter(page, ".pjx-toast")
+    page.clock.run_for(1001)
+    assert page.evaluate("hiding") == ["a"]

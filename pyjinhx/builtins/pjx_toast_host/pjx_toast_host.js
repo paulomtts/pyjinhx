@@ -32,7 +32,7 @@
         }, 600);
     }
 
-    // Holds a toast's auto-dismiss while the pointer is over it or focus is
+    // Holds a toast's auto-dismiss while the pointer moves over it or focus is
     // inside it, so it cannot vanish while being read, then runs out the time
     // that was left. Returns a function that cancels the pending timer.
     function autoDismiss(toast, timeout, dismiss) {
@@ -58,7 +58,11 @@
             }
         }
 
-        toast.addEventListener('pointerenter', () => { pointerInside = true; update(); });
+        // Only a move counts: Chromium sends pointerenter, but no pointermove,
+        // to a toast that shows up under a resting pointer.
+        toast.addEventListener('pointermove', () => {
+            if (!pointerInside) { pointerInside = true; update(); }
+        });
         toast.addEventListener('pointerleave', () => { pointerInside = false; update(); });
         toast.addEventListener('focusin', () => { focusInside = true; update(); });
         toast.addEventListener('focusout', (e) => {
