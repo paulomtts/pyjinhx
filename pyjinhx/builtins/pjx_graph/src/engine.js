@@ -786,10 +786,17 @@
         && el.getAttribute('data-edge-id') === selected.id);
     }
 
+    // aria-pressed follows the class only on an edge drawn focusable; a node,
+    // or an edge drawn without the marker, never gains it.
     function mark(on) {
       if (selected === null) return;
       const name = 'pjx-graph__' + selected.kind + '--selected';
-      selectedElements().forEach((el) => el.classList.toggle(name, on));
+      selectedElements().forEach((el) => {
+        el.classList.toggle(name, on);
+        if (selected.kind === 'edge' && el.hasAttribute('aria-pressed')) {
+          el.setAttribute('aria-pressed', String(on));
+        }
+      });
     }
 
     // The before- event can veto the change; the plain one reports it once
@@ -865,6 +872,10 @@
     function drawAll() {
       // Only the exact word: any other value keeps labels along their paths.
       const horizontal = attr(root, 'data-pjx-graph-edge-labels') === 'horizontal';
+      // Read at each draw, like the label mode, so the app may turn it on later.
+      const focusable = root.hasAttribute('data-pjx-graph-focusable-edges');
+      // Once the plane is exposed, only the visible path speaks for an edge.
+      const decoration = focusable ? { 'aria-hidden': 'true' } : {};
       drawn.forEach((el) => el.remove());
       drawn = [];
       // A span with no edge id at all is not an edge; an empty one still is.
@@ -907,7 +918,9 @@
         // A state is the app's word; only a single token can become a class.
         const modifier = /^\S+$/.test(state) ? ' pjx-graph__edge--' + state : '';
         // The wide transparent twin goes first, underneath, as the press target.
-        drawn.push(svg('path', { class: 'pjx-graph__edge-hit', d: d, 'data-edge-id': id }));
+        drawn.push(svg('path', {
+          class: 'pjx-graph__edge-hit', d: d, 'data-edge-id': id, ...decoration,
+        }));
         const visible = {
           class: 'pjx-graph__edge' + modifier,
           id: prefix + index,
@@ -919,20 +932,31 @@
         };
         // An attribute, not a class: pjx-graph__edge--<state> is the app's.
         if (e.from.group || e.to.group) visible['data-pjx-graph-anchored'] = '';
-        drawn.push(svg('path', visible));
         const label = attr(edge, 'data-label');
+        // An empty id cannot be selected, so it is no tab stop either.
+        if (focusable && id) {
+          visible.tabindex = '0';
+          visible.role = 'button';
+          visible['aria-label'] = attr(edge, 'data-aria-label') || label
+            || 'Edge from ' + from + ' to ' + to;
+          // mark() turns it on for the selected edge once the draw is done.
+          visible['aria-pressed'] = 'false';
+        }
+        drawn.push(svg('path', visible));
         if (label && horizontal) {
           // Upright on the middle of the curve, so a right-to-left edge still
           // reads left to right. Text, never markup.
           const middle = middleOf(curve);
           const text = svg('text', {
             class: 'pjx-graph__edge-label', 'data-edge-id': id, x: middle.x, y: middle.y,
-            'text-anchor': 'middle', 'dominant-baseline': 'central',
+            'text-anchor': 'middle', 'dominant-baseline': 'central', ...decoration,
           });
           text.textContent = label;
           drawn.push(text);
         } else if (label) {
-          const text = svg('text', { class: 'pjx-graph__edge-label', 'data-edge-id': id });
+          const text = svg('text', {
+            class: 'pjx-graph__edge-label', 'data-edge-id': id, ...decoration,
+          });
           const along = svg('textPath', {
             href: '#' + prefix + index, startOffset: '50%', 'text-anchor': 'middle',
           });
@@ -1460,6 +1484,10 @@
         if (!wire.ghost) {
           // Outside drawn, so a redraw during the gesture keeps it.
           wire.ghost = svg('path', { class: 'pjx-graph__wire' });
+          // Read here: the ghost is drawn outside drawAll.
+          if (root.hasAttribute('data-pjx-graph-focusable-edges')) {
+            wire.ghost.setAttribute('aria-hidden', 'true');
+          }
           plane.append(wire.ghost);
         }
         wire.ghost.setAttribute('d', edgePath(start.point, SIDES[start.side],
@@ -1784,7 +1812,7 @@
   // An edge or a node is drawn from these. style stays unwatched, since
   // placing a node writes it.
   const WATCHED = ['data-x', 'data-y', 'data-from', 'data-to', 'data-port', 'data-state',
-    'data-label', 'data-to-port'];
+    'data-label', 'data-to-port', 'data-aria-label'];
 
   // The edge planes hold drawing only, the engine's own and a nested stage's,
   // so their changes are skipped; otherwise every redraw would schedule the

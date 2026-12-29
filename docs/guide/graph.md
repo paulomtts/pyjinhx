@@ -1001,6 +1001,7 @@ These classes, attributes, events and states are versioned API.
 | `data-pjx-graph` | Stage root | Marks a stage. The engine mounts every one. |
 | `data-pjx-graph-storage-key` | Stage root | Present only with a `storage_key`. |
 | `data-pjx-graph-scale-min`, `data-pjx-graph-scale-max` | Stage root | The zoom range. |
+| `data-pjx-graph-focusable-edges` | Stage root | Present only with `focusable_edges=True`. The engine reads it at each draw. The edge plane then has no `aria-hidden`. |
 | `data-pjx-graph-ready` | Stage root | Set by the engine once mounted and its edges are drawn. |
 | `data-node-id` | Node or group root | The node's or group's id. |
 | `data-node-type` | Node root | The node's type. |
@@ -1022,6 +1023,9 @@ These classes, attributes, events and states are versioned API.
 | `data-inner` | Port handle | Marks a group's inner out-port, drawn inside the box on the left. |
 | `data-pjx-graph-edge` | Edge span | Marks one edge. |
 | `data-edge-id`, `data-from`, `data-to`, `data-port`, `data-to-port`, `data-state`, `data-label` | Edge span | The edge's fields. Drawn paths repeat `data-edge-id`, and the visible path also `data-from`, `data-to`, `data-state`. |
+| `data-aria-label` | Edge span | The edge's `aria_label`. Present only when set. |
+| `tabindex="0"`, `role="button"`, `aria-label`, `aria-pressed` | Visible edge path | Written by the engine when the stage root has `data-pjx-graph-focusable-edges` and the edge id is not empty. `aria-label` is the span's `data-aria-label`, else its `data-label`, else `Edge from <from> to <to>`. `aria-pressed` is `"true"` while the edge is selected and `"false"` otherwise. |
+| `aria-hidden="true"` | Hit path, edge label, wire | Written by the engine when the stage root has `data-pjx-graph-focusable-edges`, so only the visible path is announced. |
 | `data-pjx-graph-wiring` | Stage root | Present while a wire is held, set to its kind. |
 | `data-pjx-graph-controls` | Controls root | Marks the controls group. |
 | `data-pjx-graph-zoom="in"` / `"out"`, `data-pjx-graph-fit` | Control button | What the button does. Any element in the canvas with these attributes works as a control. |
