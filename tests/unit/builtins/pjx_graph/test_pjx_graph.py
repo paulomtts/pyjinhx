@@ -54,6 +54,14 @@ class TestFields:
         assert graph.aria_label == "Graph"
         assert graph.class_name == ""
         assert graph.extra_attrs == {}
+        assert graph.edge_labels == "path"
+
+    @pytest.mark.parametrize("value", ["vertical", "", "Horizontal", None])
+    def test_edge_labels_rejects_unknown_values(self, value):
+        """Fails if ``edge_labels`` is typed ``str`` (or optional) instead of
+        ``Literal["path", "horizontal"]``."""
+        with pytest.raises(ValidationError):
+            PJXGraph(id="g", nodes=NODES, edge_labels=value)
 
     def test_nodes_is_required(self):
         with pytest.raises(ValidationError):
@@ -286,6 +294,41 @@ class TestAttributes:
             "hx-get" not in element.attrs and "data-x" not in element.attrs
             for element in root.descendants()
         )
+
+    def test_edge_labels_attribute_only_when_horizontal(self, session, parse_html):
+        """Fails if the template emits ``data-pjx-graph-edge-labels`` always,
+        never, with another value, or anywhere but after the scale bounds."""
+        html = _html(session, edge_labels="horizontal")
+        assert (
+            'data-pjx-graph-scale-max="2.0" data-pjx-graph-edge-labels="horizontal">'
+        ) in html
+        root = _root(parse_html, html)
+        assert root.attrs["data-pjx-graph-edge-labels"] == "horizontal"
+        assert _html(session, edge_labels="path") == _html(session)
+
+    def test_focusable_edges_defaults_to_false_and_leaves_the_markup_alone(
+        self, session
+    ):
+        """Fails if ``focusable_edges`` is missing or not ``False`` by default, or
+        if the template writes the marker or drops the plane's ``aria-hidden``
+        when it is off."""
+        assert PJXGraph(id="g", nodes=NODES).focusable_edges is False
+        html = _html(session, focusable_edges=False)
+        assert html == _html(session)
+        assert "data-pjx-graph-focusable-edges" not in html
+        assert '<svg class="pjx-graph__edge-plane" aria-hidden="true"></svg>' in html
+
+    def test_focusable_edges_marks_the_root_and_unhides_the_plane(
+        self, session, parse_html
+    ):
+        """Fails if the template does not write a valueless
+        ``data-pjx-graph-focusable-edges`` after the scale bounds when on, or
+        keeps ``aria-hidden`` on the edge plane."""
+        html = _html(session, focusable_edges=True)
+        assert 'data-pjx-graph-scale-max="2.0" data-pjx-graph-focusable-edges>' in html
+        assert '<svg class="pjx-graph__edge-plane"></svg>' in html
+        root = _root(parse_html, html)
+        assert root.attrs["data-pjx-graph-focusable-edges"] is None
 
 
 def _rule_block(css: str, selector: str) -> str:

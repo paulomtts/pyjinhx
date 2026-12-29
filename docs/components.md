@@ -2013,6 +2013,15 @@ PJXGraph(
 )
 ```
 
+The stage also offers:
+
+- `edge_labels="horizontal"` draws each label upright on the middle of its edge; the stage root then carries `data-pjx-graph-edge-labels` ([PJXGraph](guide/graph.md#pjxgraph)).
+- `focusable_edges=True` makes each edge a keyboard button named by its edge `aria_label` (written on the edge span as `data-aria-label`); the stage root carries `data-pjx-graph-focusable-edges`, and the focus stroke uses `--pjx-graph-edge-focus` and `--pjx-graph-edge-focus-width` ([Interaction](guide/graph.md#interaction), [Theming](guide/graph.md#theming)).
+- `PJXGraphControls` takes `zoom_in_icon`, `zoom_out_icon`, `fit_icon` and `extra`; `PJXGraphSidePanel` takes `back_icon` and `close_icon` ([PJXGraphControls](guide/graph.md#pjxgraphcontrols), [PJXGraphSidePanel](guide/graph.md#pjxgraphsidepanel)).
+- `data-pjx-graph-no-select` on a control inside a node keeps a click on it from selecting the node ([Interaction](guide/graph.md#interaction)).
+- `pjx:graph:redraw` fires after each drawing of the edges, and `pjx:graph:deselect` carries `{reason}` ([Event list](guide/graph.md#event-list)).
+- Instances have `selectEdge(id)`, `setPositions(positions)` and `hasSavedView()` ([`window.pjx.graph`](guide/graph.md#windowpjxgraph)).
+
 Every prop, event, persistence rule and update shape is in the [Graph guide](guide/graph.md).
 
 ### PJXGraphGroup
@@ -2031,7 +2040,9 @@ group = PJXGraphGroup(
     in_port=True,
     drop_hint="Drop a node here",
 )
-member = PJXGraphNode(id="node-a", node_id="a", x=60, y=100, title="Fetch", group="batch")
+member = PJXGraphNode(
+    id="node-a", node_id="a", x=60, y=100, title="Fetch", group="batch"
+)
 PJXGraph(
     id="flow",
     groups=group,

@@ -59,6 +59,14 @@ BUTTONS = {
 }
 
 
+def _glyph(icon_id: str) -> str:
+    """A 16px SVG icon whose path fills it, so a click at its centre lands on the path."""
+    return (
+        f'<svg id="{icon_id}" width="16" height="16" viewBox="0 0 16 16"'
+        ' aria-hidden="true"><path d="M0 0h16v16H0z"/></svg>'
+    )
+
+
 def _stage(session, stage_id: str = "g", **graph) -> str:
     node = PJXGraphNode(id=f"{stage_id}-n1", node_id="n1", x=100, y=100, title="Start")
     nodes = PJXGraphNodes(id=f"{stage_id}-nodes", nodes_html=node)
@@ -463,6 +471,68 @@ def test_a_click_inside_a_control_acts_on_it(page, page_errors, session):
     )
     page.click("#glyph")
     _wait_for_k(page, STEP)
+    assert page_errors == []
+
+
+def test_clicking_a_slotted_icon_zooms_and_fits(page, page_errors, session):
+    """Fails if the icon is not rendered inside its button, the engine stops
+    finding the button with ``closest``, or the icon takes the accessible name."""
+    controls = PJXGraphControls(
+        id="g-controls",
+        zoom_in_icon=_glyph("zoom-in-icon"),
+        zoom_out_icon=_glyph("zoom-out-icon"),
+        fit_icon=_glyph("fit-icon"),
+    )
+    # A wide range, so neither the fit nor one step in sits at the top of it.
+    _serve(page, _stage(session, scale_max=64, controls=controls))
+    for name, selector in (
+        ("Zoom in", BUTTONS["in"]),
+        ("Zoom out", BUTTONS["out"]),
+        ("Fit", BUTTONS["fit"]),
+    ):
+        button = page.get_by_role("button", name=name, exact=True)
+        assert button.evaluate("(el, sel) => el.matches(sel)", selector) is True
+    fitted = _view(page)
+    page.click("#zoom-in-icon path")
+    _wait_for_k(page, fitted["k"] * STEP)
+    page.click("#fit-icon path")
+    assert _view(page) == pytest.approx(fitted, abs=0.05)
+    assert page_errors == []
+
+
+def test_an_icon_button_steps_once_on_enter_and_space(page, page_errors, session):
+    """Fails if the icon is made the focus target or given a handler of its own."""
+    controls = PJXGraphControls(id="g-controls", zoom_in_icon=_glyph("zoom-in-icon"))
+    _serve(page, _at_identity(page, session, scale_max=4, controls=controls))
+    page.focus(_button("in"))
+    page.keyboard.press("Enter")
+    _wait_for_k(page, STEP)
+    page.keyboard.press("Space")
+    _wait_for_k(page, 2)
+    page.wait_for_timeout(100)
+    assert _view(page)["k"] == pytest.approx(2, abs=1e-3)
+    assert page.evaluate(
+        "sel => document.activeElement === document.querySelector(sel)", _button("in")
+    )
+    assert page_errors == []
+
+
+def test_an_extra_button_follows_fit_in_tab_order_and_does_not_move_the_view(
+    page, page_errors, session
+):
+    """Fails if ``extra`` renders outside the group or before fit, or if the
+    engine treats a plain extra button as a control."""
+    controls = PJXGraphControls(
+        id="g-controls",
+        extra='<button type="button" id="more" class="pjx-graph__control">More</button>',
+    )
+    _serve(page, _at_identity(page, session, controls=controls))
+    page.focus(_button("fit"))
+    page.keyboard.press("Tab")
+    assert page.evaluate("() => document.activeElement.id") == "more"
+    page.click("#more")
+    page.wait_for_timeout(100)
+    assert _identity(_view(page))
     assert page_errors == []
 
 

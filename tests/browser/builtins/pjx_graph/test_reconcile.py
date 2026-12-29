@@ -55,6 +55,13 @@ from tests.browser.builtins.pjx_graph._reconcile_helpers import (
     _visible,
 )
 
+# Recorded at dispatch, from before the asset runs. Kept apart from the shared
+# EVENTS list, so exact-list assertions elsewhere keep their meaning.
+DRAWN = """window.__drawn = [];
+['redraw', 'rendered'].forEach((name) => document.addEventListener('pjx:graph:' + name,
+    (event) => window.__drawn.push({type: name, target: event.target.id,
+        detail: event.detail, bubbles: event.bubbles, cancelable: event.cancelable})));"""
+
 # Calling reconcile
 
 
@@ -94,10 +101,64 @@ def test_mount_still_returns_the_same_instance(page, page_errors, session):
             "zoomBy",
             "drawEdges",
             "select",
+            "selectEdge",
             "deselect",
             "reconcile",
+            "setPositions",
+            "hasSavedView",
         ]
     )
+    assert page_errors == []
+
+
+def test_redraw_fires_before_rendered_on_reconcile_and_draw_edges(
+    page, page_errors, session
+):
+    """Fails until the shared draw step dispatches pjx:graph:redraw; also fails if
+    it comes after rendered, or is not a bubbling, non-cancelable event with a
+    null detail on the stage root."""
+    page.add_init_script(DRAWN)
+    _serve(page, _stage(session))
+    _frames(page, 4)
+    mount = [e["type"] for e in page.evaluate("() => window.__drawn")]
+    # A ResizeObserver pass may draw again after the mount, always as a pair.
+    assert mount[:2] == ["redraw", "rendered"]
+    assert mount == ["redraw", "rendered"] * (len(mount) // 2)
+    page.evaluate("() => { window.__drawn = []; }")
+    page.evaluate(RECONCILE, "g")
+    page.evaluate("() => pjx.graph.get(document.getElementById('g')).drawEdges()")
+    shape = {"target": "g", "detail": None, "bubbles": True, "cancelable": False}
+    assert page.evaluate("() => window.__drawn") == [
+        {"type": "redraw", **shape},
+        {"type": "rendered", **shape},
+        {"type": "redraw", **shape},
+        {"type": "rendered", **shape},
+    ]
+    assert page_errors == []
+
+
+def test_a_drawing_that_throws_fires_no_redraw(page, page_errors, session):
+    """Fails if pjx:graph:redraw is dispatched even when drawing the edges throws."""
+    page.add_init_script(DRAWN)
+    _serve(page, _stage(session))
+    _frames(page, 4)
+    result = page.evaluate(
+        """() => {
+            window.__drawn = [];
+            const append = Element.prototype.append;
+            Element.prototype.append = () => { throw new Error('boom'); };
+            try {
+                pjx.graph.get(document.getElementById('g')).drawEdges();
+                return null;
+            } catch (error) {
+                return error.message;
+            } finally {
+                Element.prototype.append = append;
+            }
+        }"""
+    )
+    assert result == "boom"
+    assert page.evaluate("() => window.__drawn") == []
     assert page_errors == []
 
 

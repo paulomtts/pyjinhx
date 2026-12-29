@@ -519,6 +519,24 @@ def test_an_edge_follows_the_dragged_node_without_a_rendered_event(
     assert page_errors == []
 
 
+def test_a_drag_fires_redraw_on_every_move(page, page_errors, session):
+    """Fails until the drag's per-move edge redraw dispatches pjx:graph:redraw."""
+    page.add_init_script(
+        "window.__redraws = 0; document.addEventListener('pjx:graph:redraw',"
+        " () => { window.__redraws += 1; });"
+    )
+    _serve(page, _linked(session))
+    x, y = _center(page, _title())
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.evaluate("() => { window.__redraws = 0; }")
+    # Each of the four steps is 18 px, past the 4 px slop from the first one.
+    page.mouse.move(x + 60, y + 40, steps=4)
+    assert page.evaluate("() => window.__redraws") >= 4
+    page.mouse.up()
+    assert page_errors == []
+
+
 def test_a_selected_edge_stays_marked_through_a_drag(page, page_errors, session):
     _serve(page, _linked(session))
     page.mouse.click(*page.evaluate(EDGE_POINT))

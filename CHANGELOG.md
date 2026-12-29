@@ -1,5 +1,55 @@
 # Changelog
 
+## 1.24.0 — Graph keyboard edges and icons (2026-12-29)
+
+### Added
+- `PJXGraph(edge_labels="horizontal")` draws each edge label upright, centred on the middle
+  of its curve, and the stage root carries `data-pjx-graph-edge-labels="horizontal"`. The
+  default `"path"` writes each label along its curve. Any other value raises a
+  `pydantic.ValidationError`.
+- `PJXGraph(focusable_edges=True)`: the stage root carries `data-pjx-graph-focusable-edges`
+  and the edge plane has no `aria-hidden`. Each drawn edge with a non-empty id is a tab stop
+  with `role="button"`, an `aria-label` and an `aria-pressed` that follows the selection.
+  The name is the edge's `aria_label`, else its `label`, else `Edge from <from> to <to>`.
+  Enter or Space selects the focused edge as a click does, and fires
+  `pjx:graph:before-select-edge` and `pjx:graph:select-edge`. Focus stays on the edge
+  across a redraw. The arrow keys and Escape are left alone. The default is `False`.
+- `PJXGraphEdges` edges take an `aria_label` key, written on the edge span as
+  `data-aria-label` only when set.
+- A keyboard-focused edge shows a focus stroke (`.pjx-graph__edge:focus-visible`), themed
+  by `--pjx-graph-edge-focus` (default `var(--pjx-color-border-focus, #3f3f46)`) and
+  `--pjx-graph-edge-focus-width` (default `3px`).
+- `PJXGraphControls(zoom_in_icon=..., zoom_out_icon=..., fit_icon=..., extra=...)` and
+  `PJXGraphSidePanel(back_icon=..., close_icon=...)`, all raw HTML (`Slot`). A non-empty
+  icon replaces its button's label text; the label stays the button's `aria-label`.
+  `extra` renders after the fit button, inside the controls group.
+- `data-pjx-graph-no-select` on any element inside a node or group: a click on or inside it
+  does not select the node.
+- The `pjx:graph:redraw` event (detail `null`) fires every time the edges are drawn, drags,
+  resizes and `setPositions` included. It does not fire when drawing throws.
+- `window.pjx.graph` instances get `selectEdge(id)`, `setPositions(positions)` and
+  `hasSavedView()`.
+
+### Changed
+- `pjx.rosterPicker.clear()` also empties the search box and the result rows and closes the
+  list, on a picker with no chips too. A search still waiting is never sent, and the answer
+  to one in flight is ignored. Focus on a result row moves to the search box.
+  Before, the rows of an earlier search could show again after the candidates had changed.
+  An app that counted on the typed text staying sees it go.
+- `pjx:graph:deselect` carried `detail: null`. It now carries `{reason}`: `"background"`
+  when a click on the stage background cleared the selection, `"api"` when the instance's
+  `deselect()` did. `deselect()` ignores any argument. A listener that tests
+  `event.detail === null`, or treats a falsy `detail` as "deselected", must read
+  `event.detail.reason` instead.
+
+An app that uses none of the new props, attributes, events or calls sees only the Changed
+items. See [the Graph guide](docs/guide/graph.md): [PJXGraph](docs/guide/graph.md#pjxgraph),
+[Interaction](docs/guide/graph.md#interaction),
+[Event list](docs/guide/graph.md#event-list),
+[`window.pjx.graph`](docs/guide/graph.md#windowpjxgraph),
+[Positions and persistence](docs/guide/graph.md#positions-and-persistence) and
+[Theming](docs/guide/graph.md#theming); and [PJXGraph](docs/components.md#pjxgraph).
+
 ## 1.23.0 — Typed confirms and control APIs (2026-12-29)
 
 ### Added

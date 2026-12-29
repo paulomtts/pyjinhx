@@ -88,6 +88,8 @@ The stage: canvas, viewport, edge plane, and the slots for the layers, the contr
 | `scale_min` | `float` | `0.2` | Smallest zoom. Must be finite and greater than 0. |
 | `scale_max` | `float` | `2.0` | Largest zoom. Must be finite and greater than 0. |
 | `aria_label` | `str` | `"Graph"` | The root's `aria-label`. The root has `role="group"`. |
+| `edge_labels` | `"path"` or `"horizontal"` | `"path"` | How edge labels are drawn. `"path"` writes each label along its curve. `"horizontal"` writes it upright, centred on the middle of the curve, so a right-to-left edge still reads left to right. Any other value raises a `pydantic.ValidationError`. |
+| `focusable_edges` | `bool` | `False` | Makes each drawn edge with a non-empty id a tab stop: Enter or Space selects the focused edge as a click does. The edge plane is then exposed to assistive technology, and each edge is named by its `aria_label`, else its `label`, else `Edge from <from> to <to>`. Off, the markup and behaviour are unchanged. See [Interaction](#interaction). |
 
 `PJXGraph(id="g", nodes=layer, scale_min=3, scale_max=1)` raises a `pydantic.ValidationError`
 (a `ValueError`): `scale_min` must not exceed `scale_max`.
@@ -183,9 +185,12 @@ draws the visible edges in the SVG edge plane. Nothing in this layer is visible 
 | `to_port` | no | The target's in-port key. With none, or no matching port, the edge enters at the middle of the target's left edge. Written as `data-to-port` only when set. |
 | `state` | no | A single class token. The drawn edge gets `pjx-graph__edge--<state>`. A state with whitespace in it gets no class. |
 | `label` | no | Text drawn along the edge. Always shown as text, never markup. |
+| `aria_label` | no | The edge's accessible name on a stage with `focusable_edges=True`. Free text like `label`: shown as text, never markup, and it may contain a double quote. Written as `data-aria-label` only when set. |
+
+To draw labels upright on the middle of each edge instead of along it, pass `edge_labels="horizontal"` to the `PJXGraph`.
 
 An edge dict raises a validation error when `id`, `from` or `to` is missing or empty, when it has a
-key outside the seven above, when its `id` repeats another edge's, or when `id`, `from`, `to`, `port`,
+key outside the eight above, when its `id` repeats another edge's, or when `id`, `from`, `to`, `port`,
 `to_port` or `state` contains a double quote (`"`). An edge whose `from` or `to` node is missing, or hidden with
 `display: none`, is not an error. It is skipped silently and drawn at the next reconcile after both ends show. If you reveal a node
 by changing its class or style rather than by a swap, call `drawEdges()`. Edges between
@@ -198,10 +203,18 @@ Zoom in, zoom out and fit buttons that float over the canvas. They work only ins
 
 | Prop | Type | Default | Notes |
 |---|---|---|---|
-| `zoom_in_label` | `str` | `"Zoom in"` | Button text, and its `aria-label`. |
-| `zoom_out_label` | `str` | `"Zoom out"` | Button text, and its `aria-label`. |
-| `fit_label` | `str` | `"Fit"` | Button text, and its `aria-label`. |
+| `zoom_in_label` | `str` | `"Zoom in"` | The button's `aria-label`, and its text unless `zoom_in_icon` is set. |
+| `zoom_out_label` | `str` | `"Zoom out"` | The button's `aria-label`, and its text unless `zoom_out_icon` is set. |
+| `fit_label` | `str` | `"Fit"` | The button's `aria-label`, and its text unless `fit_icon` is set. |
+| `zoom_in_icon` | `Slot` | `""` | Raw HTML shown in place of the label text; the label stays the button's `aria-label`. |
+| `zoom_out_icon` | `Slot` | `""` | Raw HTML shown in place of the label text; the label stays the button's `aria-label`. |
+| `fit_icon` | `Slot` | `""` | Raw HTML shown in place of the label text; the label stays the button's `aria-label`. |
+| `extra` | `Slot` | `""` | Raw HTML after the fit button, inside the group. Give a button `type="button"` and `class="pjx-graph__control"` to match. A button here with `data-pjx-graph-zoom` or `data-pjx-graph-fit` acts as that control. |
 | `aria_label` | `str` | `"Graph controls"` | The group's `aria-label`. |
+
+Any non-empty icon value replaces the label text, and it is raw HTML, so escaping it is the app's job.
+The icon needs no text alternative of its own, because `aria-label` names the button. Mark a
+decorative SVG `aria-hidden="true"`.
 
 ### PJXGraphSidePanel
 
@@ -214,12 +227,15 @@ A floating card beside the canvas: a header and one content region.
 | `marker` | `bool` | `False` | Shows a dot in the accent color before the title. |
 | `accent_color` | `str` | `""` | Sets `--pjx-graph-panel-accent`. Must not contain `;`. |
 | `badge` | `Slot` | `""` | Raw HTML after the title. |
-| `back_label` | `str` | `"Back"` | Back button text, and its `aria-label`. The button always renders `hidden`. The engine shows it when there is history to go back to. |
-| `close_label` | `str` | `"Close"` | Close button text, and its `aria-label`. |
+| `back_label` | `str` | `"Back"` | The back button's `aria-label`, and its text unless `back_icon` is set. The button always renders `hidden`. The engine shows it when there is history to go back to. |
+| `close_label` | `str` | `"Close"` | The close button's `aria-label`, and its text unless `close_icon` is set. |
+| `back_icon` | `Slot` | `""` | Raw HTML shown in place of the label text; the label stays the button's `aria-label`. |
+| `close_icon` | `Slot` | `""` | Raw HTML shown in place of the label text; the label stays the button's `aria-label`. |
 | `open` | `bool` | `False` | Sets `data-open`. A closed panel is hidden by the stylesheet. |
 | `content` | children | `""` | The content region, raw HTML. It renders whether the panel is open or not. |
 
 An `accent_color` that contains `;` or a double quote (`"`) raises a validation error.
+As on `PJXGraphControls`, any non-empty icon replaces the label text, and the app escapes it.
 Opening the panel is the app's job; see [Events and JavaScript API](#events-and-javascript-api).
 
 ## Interaction
@@ -286,10 +302,21 @@ Opening the panel is the app's job; see [Events and JavaScript API](#events-and-
 - **Clicking a node** selects it. **Clicking an edge** selects the edge. **Clicking empty canvas**
   clears the selection. One node or one edge is selected at a time. The click that ends a drag
   does not select.
+- **A control that should not select its node**: give it, or any element around it inside the
+  node or group, `data-pjx-graph-no-select`. A click on or inside it, by pointer or by Enter or
+  Space on a focused button, runs the control's own handlers and leaves the selection as it is:
+  no `before-select`, `select` or `deselect` fires, and focus stays where it is. Only a marked
+  element inside the node counts; a marker on the stage root or on a wrapper around the node
+  changes nothing. The attribute's value is ignored. It does not change dragging, and
+  `select(id)` still selects the node.
 - **Controls**: zoom in and zoom out step by a factor of √2 about the canvas center. Fit frames
   every visible node and group.
-- Nodes and edges are not keyboard-focusable, so selection is pointer-only. For keyboard use, drive
-  `select(id)` and `pjx.graph.panel.open` from your own controls. A group is focusable, and
+- Nodes are not keyboard-focusable. For keyboard use, drive `select(id)` and
+  `pjx.graph.panel.open` from your own controls. With `focusable_edges=True`, each drawn edge
+  with a non-empty id is a tab stop, in the order of the edge spans. Enter or Space on it selects
+  it as a click does, and the key is prevented so Space does not scroll; with Ctrl or Meta held
+  the key is left alone. Focus stays on the edge, also across a redraw. The arrow keys and Escape
+  are not taken, so a dialog around the stage still closes on Escape. A group is focusable, and
   moves and resizes by the keyboard (see above).
 - Zoom always stays within `scale_min..scale_max`. A fresh stage frames its nodes once it is laid
   out, unless it restores a stored view.
@@ -358,9 +385,9 @@ are data fields.
 |---|---|---|---|
 | `pjx:graph:before-select` | `{id}` | yes | A node is about to be selected, by click or `select(id)`. |
 | `pjx:graph:select` | `{id}` | no | A node was selected. |
-| `pjx:graph:before-select-edge` | `{id}` | yes | An edge is about to be selected by click. |
-| `pjx:graph:select-edge` | `{id}` | no | An edge was selected. |
-| `pjx:graph:deselect` | `null` | no | The selection was cleared by a background click or `deselect()`. |
+| `pjx:graph:before-select-edge` | `{id}` | yes | An edge is about to be selected: by click, by Enter or Space on the focused edge (`focusable_edges=True`), or by `selectEdge(id)`. |
+| `pjx:graph:select-edge` | `{id}` | no | An edge was selected, in any of those ways. |
+| `pjx:graph:deselect` | `{reason}` | no | The selection was cleared. `reason` is `"background"` when a click on the stage background cleared it, and `"api"` when the instance's `deselect()` did. |
 | `pjx:graph:move` | `{id, x, y, moves}` | no | A node was dropped after a drag, a group was dropped after a drag by its tab, or a focused group was moved by an arrow key. `moves` is an array of `{id, x, y}` for every element moved: the node, or the group and each member it carries. Its first entry is repeated as the top-level `id`, `x`, `y`. All are world pixels. |
 | `pjx:graph:group:before-enter` | `{node, group}` | yes | Node `node` was released with its centre inside group `group`'s box and is not its member, or `groups.setMember` asked to put it in `group`. Canceling it puts the node back; no `move` fires. |
 | `pjx:graph:group:enter` | `{node, group}` | no | The drop entered `group`, after its `move` and any `leave`. The engine then sets the node's `data-pjx-graph-group-member`. |
@@ -372,11 +399,15 @@ are data fields.
 | `pjx:graph:wire` | `{from, port, to, kind, to_port}` | no | A wire from `from`'s out-port `port` was released over node `to` (its in-port `to_port`, or `""`). |
 | `pjx:graph:wire-end` | `{from, port, kind, to, to_port, reason, x, y}` | no | A started wire ended, after any `wire`. `reason` and the rest are in [Steering a wire](#steering-a-wire). |
 | `pjx:graph:rendered` | `null` | no | Edges were drawn: on mount, after each reconcile, and on `drawEdges()`. |
+| `pjx:graph:redraw` | `null` | no | Edges were drawn: every time, drags, resizes and `setPositions` included. Before `rendered` when both fire. A listener must not call `drawEdges()` or `reconcile()` from inside it: each draws again and fires `redraw` again, forever. |
 | `pjx:graph:panel:open` | `{id}` | no | `panel.open(root, id)` showed `id`, or `panel.back(root)` went back to `id`. |
 | `pjx:graph:panel:before-close` | `{id}` | yes | The panel is about to close. `id` is the shown id, or `null` when the server rendered the panel open and nothing was opened since. |
 | `pjx:graph:panel:close` | `{id}` | no | The panel closed. `id` as for `before-close`. |
 
 Selecting the item that is already selected changes nothing and fires nothing.
+
+`deselect` used to carry `null` as its `detail`. It now carries `{reason}`, so a listener that tests
+`event.detail === null`, or treats `detail` as falsy, must read `event.detail.reason` instead.
 
 ### `window.pjx.graph`
 
@@ -403,11 +434,14 @@ The instance from `mount()`/`get()` has:
 |---|---|
 | `root` | The stage root element. |
 | `select(id)` | Selects node `id`. Returns `false` if `before-select` was canceled, `true` otherwise. Throws when `id` is not a string or names no node. |
-| `deselect()` | Clears the selection and fires `deselect`. Does nothing when nothing is selected. |
+| `selectEdge(id)` | Selects edge `id` as a click on it does. Returns `false` if `before-select-edge` was canceled, `true` otherwise, also when it is already selected. An edge that is declared but not drawn now, because an end is hidden, can be selected; it shows as selected when it is drawn again. Throws when `id` is not a string, or when no edge span of this stage has that `data-edge-id` (`""` always throws). Works whatever `focusable_edges` is. |
+| `deselect()` | Clears the selection and fires `deselect` with `{reason: "api"}`. Takes no argument: anything passed is ignored. Does nothing when nothing is selected. |
 | `fit()` | Frames every visible node and every visible group, a group larger than its members included. |
 | `zoomBy(dir)` | Zooms `dir` steps of √2 about the canvas center (`1` in, `-1` out). Throws when `dir` is not a finite number. |
 | `drawEdges()` | Redraws every edge and fires `rendered`. |
 | `reconcile()` | Places nodes whose `data-x`/`data-y` changed, grows each group to hold its members, and redraws every edge, as a swap does. Held while a drag, wire or resize is in progress. |
+| `setPositions(positions)` | Places nodes from an object of `{x, y}` by node id, in world pixels, exactly as given, also while a gesture is held. A group carries its members by the same distance, as a tab drag does, except a member with its own entry. Ids that name none of this stage's nodes are skipped. With a `storage_key`, each moved node that has a server position is stored as a drop is, a resized group keeping its size. Membership is not judged and no group grows. Redraws the edges once (one `redraw`) when something moved; fires no `move`, `group:*`, `rendered` or selection event. Returns `undefined`. Throws, changing nothing, when `positions` is not an object or any entry, known or not, lacks a finite `x` and `y`. |
+| `hasSavedView()` | `true` when the stage has a `storage_key` and its browser record holds a usable pan/zoom view now, from an earlier visit or from the end of a pan or zoom; `false` otherwise. Never throws. |
 | `box(id)` | `{x, y, width, height}` of node `id` in world pixels, or `null`. |
 | `inAnchor(id)` | `{x, y}` where edges enter node `id`, or `null`. |
 | `outAnchor(id, port)` | `{x, y}` where edges leave node `id` from `port`, or `null`. |
@@ -457,7 +491,8 @@ kind; an app styles a family of edges through its `state` and the edge tokens.
 
 `PJXGraphNode` renders right-hand out-ports and one left in-port. A node with ports on other sides,
 or with keyed in-ports, writes its own handles; the engine reads any element in the node with
-`data-pjx-graph-port`:
+`data-pjx-graph-port`. A handle may sit at any depth in the node's own markup, such as inside a
+row, and a handle inside a nested stage's node belongs to that inner node:
 
 ```html
 <div class="pjx-graph__node" data-node-id="step" data-x="320" data-y="60">
@@ -685,6 +720,17 @@ engine grows it again on each load.
   while that element stays in the page and the server does not move it. A swap that replaces the
   node (or its layer) puts it back at the server position, and a reload forgets it.
 
+An app can arrange the nodes itself with `setPositions`. Each placed node is stored as a drop, so it
+holds across reloads while the server keeps sending the same base, and a server move discards it.
+It fires no `move`, since the app already knows what it asked for. To keep a viewer's own pan and
+zoom, frame the app's layout only when the viewer has none:
+
+```js
+const graph = pjx.graph.get(document.getElementById('flow'));
+graph.setPositions(layout);
+if (!graph.hasSavedView()) graph.fit();
+```
+
 The engine never sends positions to the server. To persist them, listen for `pjx:graph:move` and post
 each entry of `detail.moves` yourself: a group move lists the group and every member it carried.
 A broken or full localStorage never breaks the stage; it just stops persisting.
@@ -897,6 +943,7 @@ on one stage, as described in [Builtin conventions](builtin-conventions.md#themi
 | Stage | `--pjx-graph-bg`, `--pjx-graph-border`, `--pjx-graph-radius`, `--pjx-graph-grid-color`, `--pjx-graph-grid-size`, `--pjx-graph-min-height` |
 | Edges | `--pjx-graph-edge-stroke`, `--pjx-graph-edge-width`, `--pjx-graph-edge-dash`, `--pjx-graph-edge-anchored-dash`, `--pjx-graph-edge-hit-width`, `--pjx-graph-edge-label-color`, `--pjx-graph-edge-label-size`, `--pjx-graph-wire-stroke`, `--pjx-graph-wire-dash` |
 | Selection | `--pjx-graph-selected` |
+| Focus | `--pjx-graph-edge-focus` (the stroke of a keyboard-focused edge), `--pjx-graph-edge-focus-width` |
 | Nodes | `--pjx-graph-node-bg`, `--pjx-graph-node-border`, `--pjx-graph-node-radius`, `--pjx-graph-node-width`, `--pjx-graph-node-muted`, `--pjx-graph-port-size`, `--pjx-graph-port-bg` |
 | Groups | `--pjx-graph-group-bg`, `--pjx-graph-group-border`, `--pjx-graph-group-radius`, `--pjx-graph-group-muted`, `--pjx-graph-group-tab-bg`, `--pjx-graph-group-resize-size`, `--pjx-graph-group-collapsed-w` (a node's width by default), `--pjx-graph-group-collapsed-h` |
 | Controls | `--pjx-graph-controls-bg`, `--pjx-graph-controls-border`, `--pjx-graph-controls-radius`, `--pjx-graph-controls-color`, `--pjx-graph-controls-inset`, `--pjx-graph-controls-gap` |
@@ -961,12 +1008,15 @@ These classes, attributes, events and states are versioned API.
 | `data-pjx-graph` | Stage root | Marks a stage. The engine mounts every one. |
 | `data-pjx-graph-storage-key` | Stage root | Present only with a `storage_key`. |
 | `data-pjx-graph-scale-min`, `data-pjx-graph-scale-max` | Stage root | The zoom range. |
+| `data-pjx-graph-edge-labels` | Stage root | Present only with `edge_labels="horizontal"`, set to `horizontal`. The engine reads it at each draw. |
+| `data-pjx-graph-focusable-edges` | Stage root | Present only with `focusable_edges=True`. The engine reads it at each draw. The edge plane then has no `aria-hidden`. |
 | `data-pjx-graph-ready` | Stage root | Set by the engine once mounted and its edges are drawn. |
 | `data-node-id` | Node or group root | The node's or group's id. |
 | `data-node-type` | Node root | The node's type. |
 | `data-x`, `data-y` | Node or group root | The server position, in world pixels. |
 | `data-pjx-graph-group` | Group root | Marks a group. |
 | `data-pjx-graph-group-handle` | Group tab | The only place a group is dragged from. A wire released on it lands on the group's in-port. |
+| `data-pjx-graph-no-select` | Any element inside a node or group | A click on or inside it, by pointer or keyboard, does not select the node. |
 | `data-state` | Group root | The group's `state`. Present only when set. |
 | `data-w`, `data-h` | Group root | The server size, in world pixels. |
 | `data-min-w`, `data-min-h` | Group root | The smallest size the resize handle allows. |
@@ -981,6 +1031,9 @@ These classes, attributes, events and states are versioned API.
 | `data-inner` | Port handle | Marks a group's inner out-port, drawn inside the box on the left. |
 | `data-pjx-graph-edge` | Edge span | Marks one edge. |
 | `data-edge-id`, `data-from`, `data-to`, `data-port`, `data-to-port`, `data-state`, `data-label` | Edge span | The edge's fields. Drawn paths repeat `data-edge-id`, and the visible path also `data-from`, `data-to`, `data-state`. |
+| `data-aria-label` | Edge span | The edge's `aria_label`. Present only when set. |
+| `tabindex="0"`, `role="button"`, `aria-label`, `aria-pressed` | Visible edge path | Written by the engine when the stage root has `data-pjx-graph-focusable-edges` and the edge id is not empty. `aria-label` is the span's `data-aria-label`, else its `data-label`, else `Edge from <from> to <to>`. `aria-pressed` is `"true"` while the edge is selected and `"false"` otherwise. |
+| `aria-hidden="true"` | Hit path, edge label, wire | Written by the engine when the stage root has `data-pjx-graph-focusable-edges`, so only the visible path is announced. |
 | `data-pjx-graph-wiring` | Stage root | Present while a wire is held, set to its kind. |
 | `data-pjx-graph-controls` | Controls root | Marks the controls group. |
 | `data-pjx-graph-zoom="in"` / `"out"`, `data-pjx-graph-fit` | Control button | What the button does. Any element in the canvas with these attributes works as a control. |

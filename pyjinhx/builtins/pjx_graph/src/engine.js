@@ -126,7 +126,10 @@
       if (node && viewport.contains(node)) {
         // A group's collapse button only collapses it.
         const button = target.closest('[data-pjx-graph-group-collapse]');
-        if (node.closest('[data-pjx-graph]') === root && !(button && node.contains(button))) {
+        // A marked control does only its own work; a marker around the node is not the node's.
+        const marked = target.closest('[data-pjx-graph-no-select]');
+        if (node.closest('[data-pjx-graph]') === root && !(button && node.contains(button))
+          && !(marked && node.contains(marked))) {
           choose('node', node.getAttribute('data-node-id'));
         }
         return;
@@ -369,20 +372,43 @@
     return Math.max(48, gap * 0.5);
   }
 
-  // A bezier that leaves p1 through side1 and enters p2 through side2; a
-  // right-to-left pair is the classic horizontal curve. The offset moves
-  // only the two control points along the normal, so parallel edges bow
-  // apart while their ends stay on the ports.
-  function edgePath(p1, side1, p2, side2, offset) {
+  // The four points of a bezier that leaves p1 through side1 and enters p2
+  // through side2; a right-to-left pair is the classic horizontal curve. The
+  // offset moves only the two control points along the normal, so parallel
+  // edges bow apart while their ends stay on the ports.
+  function edgeCurve(p1, side1, p2, side2, offset) {
     const reach1 = reach(side1, p1, p2);
     const reach2 = reach(side2, p1, p2);
     const len = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
     const nx = -(p2.y - p1.y) / len * offset;
     const ny = (p2.x - p1.x) / len * offset;
+    return [
+      p1,
+      { x: p1.x + side1.x * reach1 + nx, y: p1.y + side1.y * reach1 + ny },
+      { x: p2.x + side2.x * reach2 + nx, y: p2.y + side2.y * reach2 + ny },
+      p2,
+    ];
+  }
+
+  function pathOf(curve) {
+    const [p1, c1, c2, p2] = curve;
     return 'M ' + p1.x + ' ' + p1.y
-      + ' C ' + (p1.x + side1.x * reach1 + nx) + ' ' + (p1.y + side1.y * reach1 + ny)
-      + ', ' + (p2.x + side2.x * reach2 + nx) + ' ' + (p2.y + side2.y * reach2 + ny)
+      + ' C ' + c1.x + ' ' + c1.y
+      + ', ' + c2.x + ' ' + c2.y
       + ', ' + p2.x + ' ' + p2.y;
+  }
+
+  function edgePath(p1, side1, p2, side2, offset) {
+    return pathOf(edgeCurve(p1, side1, p2, side2, offset));
+  }
+
+  // Where the bezier is at t = 0.5.
+  function middleOf(curve) {
+    const [p1, c1, c2, p2] = curve;
+    return {
+      x: (p1.x + 3 * c1.x + 3 * c2.x + p2.x) / 8,
+      y: (p1.y + 3 * c1.y + 3 * c2.y + p2.y) / 8,
+    };
   }
 
   // A handle's data-side, or the side its direction leaves or enters by
@@ -760,10 +786,17 @@
         && el.getAttribute('data-edge-id') === selected.id);
     }
 
+    // aria-pressed follows the class only on an edge drawn focusable; a node,
+    // or an edge drawn without the marker, never gains it.
     function mark(on) {
       if (selected === null) return;
       const name = 'pjx-graph__' + selected.kind + '--selected';
-      selectedElements().forEach((el) => el.classList.toggle(name, on));
+      selectedElements().forEach((el) => {
+        el.classList.toggle(name, on);
+        if (selected.kind === 'edge' && el.hasAttribute('aria-pressed')) {
+          el.setAttribute('aria-pressed', String(on));
+        }
+      });
     }
 
     // The before- event can veto the change; the plain one reports it once
@@ -788,11 +821,24 @@
       return choose('node', id);
     }
 
-    function deselect() {
+    // Looked up among the declared spans, not the drawn paths, so an edge with
+    // an end hidden is selected for when it shows again, as a click's is kept.
+    // An empty id cannot be named in an event, so it never names an edge.
+    function selectEdge(id) {
+      if (typeof id !== 'string') throw new Error('pjx.graph.selectEdge: expected a string id');
+      const declared = id !== '' && edgesOf(root, viewport)
+        .some((edge) => edge.getAttribute('data-edge-id') === id);
+      if (!declared) throw new Error('pjx.graph.selectEdge: no edge "' + id + '"');
+      return choose('edge', id);
+    }
+
+    // The reason tells a background click from the app's own call.
+    function deselect(reason) {
       if (selected === null) return;
       mark(false);
       selected = null;
-      root.dispatchEvent(new CustomEvent('pjx:graph:deselect', { bubbles: true, detail: null }));
+      root.dispatchEvent(new CustomEvent('pjx:graph:deselect',
+        { bubbles: true, detail: { reason: reason } }));
     }
 
     // An unknown or display:none node has no box to join.
@@ -835,6 +881,17 @@
     }
 
     function drawAll() {
+      // Only the exact word: any other value keeps labels along their paths.
+      const horizontal = attr(root, 'data-pjx-graph-edge-labels') === 'horizontal';
+      // Read at each draw, like the label mode, so the app may turn it on later.
+      const focusable = root.hasAttribute('data-pjx-graph-focusable-edges');
+      // The template hides the plane unless the stage was rendered focusable.
+      if (focusable && plane.hasAttribute('aria-hidden')) plane.removeAttribute('aria-hidden');
+      // Once the plane is exposed, only the visible path speaks for an edge.
+      const decoration = focusable ? { 'aria-hidden': 'true' } : {};
+      // The paths are replaced, so a focused edge is found again by its id below.
+      const active = document.activeElement;
+      const refocus = drawn.includes(active) ? active.getAttribute('data-edge-id') : null;
       drawn.forEach((el) => el.remove());
       drawn = [];
       // A span with no edge id at all is not an edge; an empty one still is.
@@ -870,13 +927,16 @@
           : edgeEnd(from, 'out', attr(edge, 'data-port'));
         const finish = e.to.group ? borderEnd(e.to.group, 'in')
           : edgeEnd(to, 'in', attr(edge, 'data-to-port'));
-        const d = edgePath(start.point, SIDES[start.side], finish.point, SIDES[finish.side],
+        const curve = edgeCurve(start.point, SIDES[start.side], finish.point, SIDES[finish.side],
           fanOffset(nth, totals.get(pair)));
+        const d = pathOf(curve);
         const state = attr(edge, 'data-state');
         // A state is the app's word; only a single token can become a class.
         const modifier = /^\S+$/.test(state) ? ' pjx-graph__edge--' + state : '';
         // The wide transparent twin goes first, underneath, as the press target.
-        drawn.push(svg('path', { class: 'pjx-graph__edge-hit', d: d, 'data-edge-id': id }));
+        drawn.push(svg('path', {
+          class: 'pjx-graph__edge-hit', d: d, 'data-edge-id': id, ...decoration,
+        }));
         const visible = {
           class: 'pjx-graph__edge' + modifier,
           id: prefix + index,
@@ -888,10 +948,31 @@
         };
         // An attribute, not a class: pjx-graph__edge--<state> is the app's.
         if (e.from.group || e.to.group) visible['data-pjx-graph-anchored'] = '';
-        drawn.push(svg('path', visible));
         const label = attr(edge, 'data-label');
-        if (label) {
-          const text = svg('text', { class: 'pjx-graph__edge-label', 'data-edge-id': id });
+        // An empty id cannot be selected, so it is no tab stop either.
+        if (focusable && id) {
+          visible.tabindex = '0';
+          visible.role = 'button';
+          visible['aria-label'] = attr(edge, 'data-aria-label') || label
+            || 'Edge from ' + from + ' to ' + to;
+          // mark() turns it on for the selected edge once the draw is done.
+          visible['aria-pressed'] = 'false';
+        }
+        drawn.push(svg('path', visible));
+        if (label && horizontal) {
+          // Upright on the middle of the curve, so a right-to-left edge still
+          // reads left to right. Text, never markup.
+          const middle = middleOf(curve);
+          const text = svg('text', {
+            class: 'pjx-graph__edge-label', 'data-edge-id': id, x: middle.x, y: middle.y,
+            'text-anchor': 'middle', 'dominant-baseline': 'central', ...decoration,
+          });
+          text.textContent = label;
+          drawn.push(text);
+        } else if (label) {
+          const text = svg('text', {
+            class: 'pjx-graph__edge-label', 'data-edge-id': id, ...decoration,
+          });
           const along = svg('textPath', {
             href: '#' + prefix + index, startOffset: '50%', 'text-anchor': 'middle',
           });
@@ -905,9 +986,16 @@
       // The redrawn paths are new elements, so the selection's class goes
       // back on; a selected edge that is gone keeps its selection for later.
       mark(true);
+      // An edge that is no longer drawn simply loses focus.
+      if (refocus !== null) {
+        const again = drawn.find((el) => el.classList.contains('pjx-graph__edge')
+          && el.getAttribute('data-edge-id') === refocus);
+        if (again) again.focus({ preventScroll: true });
+      }
     }
 
     // Cleared even if drawing throws, so a stale index never outlives it.
+    // Reported after the drawing, so a drawing that throws reports nothing.
     function redraw() {
       index = indexNodes();
       try {
@@ -915,6 +1003,7 @@
       } finally {
         index = null;
       }
+      root.dispatchEvent(new CustomEvent('pjx:graph:redraw', { bubbles: true, detail: null }));
     }
 
     function drawEdges() {
@@ -1115,29 +1204,87 @@
       return true;
     }
 
-    // Shared by a drop and an arrow-key move. Read from the moved elements,
-    // even if the app has since replaced them, so each keeps the base the
-    // user moved it from. One event reports them all; its top level is the
-    // first element's, so a listener reading only id, x and y sees the move
-    // it saw before.
-    function storeMoves(done) {
-      const moves = done.items.map((item) => {
+    // Shared by a drop, an arrow-key move and setPositions, so they store
+    // alike. Read from the moved elements, even if the app has since
+    // replaced them, so each keeps the base the user moved it from. A node
+    // with no server position has no base, so it is not stored.
+    function saveMoves(items) {
+      if (!view.key) return;
+      items.forEach((item) => {
         const id = item.node.getAttribute('data-node-id');
         const baseX = coordinate(item.node, 'x');
         const baseY = coordinate(item.node, 'y');
-        if (view.key && baseX !== null && baseY !== null) {
-          // A resized group keeps its size where it is moved to; a plain
-          // node stores exactly what it always did.
-          const size = item.node.hasAttribute('data-pjx-graph-group')
-            ? storedSize(view.key, id) : null;
-          saveOverride(view.key, id,
-            Object.assign({ x: item.x, y: item.y }, size, { base: { x: baseX, y: baseY } }));
-        }
-        return { id: id, x: item.x, y: item.y };
+        if (baseX === null || baseY === null) return;
+        // A resized group keeps its size where it is moved to; a plain
+        // node stores exactly what it always did.
+        const size = item.node.hasAttribute('data-pjx-graph-group')
+          ? storedSize(view.key, id) : null;
+        saveOverride(view.key, id,
+          Object.assign({ x: item.x, y: item.y }, size, { base: { x: baseX, y: baseY } }));
       });
+    }
+
+    // A drop or an arrow-key move: stored, then one event reports them all.
+    // Its top level is the first element's, so a listener reading only id,
+    // x and y sees the move it saw before.
+    function storeMoves(done) {
+      saveMoves(done.items);
+      const moves = done.items.map((item) => ({
+        id: item.node.getAttribute('data-node-id'), x: item.x, y: item.y,
+      }));
       const first = moves[0];
       root.dispatchEvent(new CustomEvent('pjx:graph:move',
         { bubbles: true, detail: { id: first.id, x: first.x, y: first.y, moves: moves } }));
+    }
+
+    // The app's own placement. Every entry is checked before anything moves,
+    // and nothing but the redraw is reported, since the app knows what it
+    // asked for. Keys are own keys only, so an id like "constructor" is a
+    // plain id. A group carries its members from where it shows now, as a
+    // tab drag does; a member with its own entry keeps it, whatever the
+    // order of the map. Membership is not judged and no group grows here.
+    function setPositions(positions) {
+      if (positions === null || typeof positions !== 'object' || Array.isArray(positions)) {
+        throw new Error('pjx.graph.setPositions: expected an object of {x, y} by node id');
+      }
+      const ids = Object.keys(positions);
+      ids.forEach((id) => {
+        const at = positions[id];
+        if (at === null || typeof at !== 'object'
+            || !Number.isFinite(at.x) || !Number.isFinite(at.y)) {
+          throw new Error('pjx.graph.setPositions: "' + id + '" needs a finite x and y');
+        }
+      });
+      const moved = new Map();
+      ids.forEach((id) => {
+        const node = findNode(id);
+        if (node) moved.set(node, { x: positions[id].x, y: positions[id].y });
+      });
+      Array.from(moved.keys())
+        .filter((node) => node.hasAttribute('data-pjx-graph-group'))
+        .forEach((group) => {
+          const to = moved.get(group);
+          const dx = to.x - painted(group, 'node-x');
+          const dy = to.y - painted(group, 'node-y');
+          // A group with no position of its own has no distance to carry by.
+          if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+          carried(group).slice(1).forEach((member) => {
+            if (moved.has(member)) return;
+            moved.set(member,
+              { x: painted(member, 'node-x') + dx, y: painted(member, 'node-y') + dy });
+          });
+        });
+      if (moved.size === 0) return;
+      const items = Array.from(moved, ([node, to]) => ({ node: node, x: to.x, y: to.y }));
+      items.forEach((item) => moveTo(item.node, item.x, item.y));
+      redraw();
+      saveMoves(items);
+    }
+
+    // Read live, so a view saved at the end of a pan or zoom counts at once.
+    // Usable by the same rule the mount restores a view by.
+    function hasSavedView() {
+      return view.key !== null && storedView(readRecord(view.key), view.extent) !== null;
     }
 
     function listenForDrag() {
@@ -1169,7 +1316,7 @@
           item.y = item === lead ? y : item.startY + (y - lead.startY);
           moveTo(item.node, item.x, item.y);
         });
-        // Silent: rendered follows a reconcile, not every pointer move.
+        // Only redraw is reported: rendered follows a reconcile, not every pointer move.
         redraw();
         // The judgement a release makes, so the hint and the drop never
         // name different groups.
@@ -1361,6 +1508,10 @@
         if (!wire.ghost) {
           // Outside drawn, so a redraw during the gesture keeps it.
           wire.ghost = svg('path', { class: 'pjx-graph__wire' });
+          // Read here: the ghost is drawn outside drawAll.
+          if (root.hasAttribute('data-pjx-graph-focusable-edges')) {
+            wire.ghost.setAttribute('aria-hidden', 'true');
+          }
           plane.append(wire.ghost);
         }
         wire.ghost.setAttribute('d', edgePath(start.point, SIDES[start.side],
@@ -1633,6 +1784,23 @@
       }, { signal: signal });
     }
 
+    // Enter and Space select a focused edge as a click does. Matched on the
+    // target itself, so a nested stage's edge is left to that stage. The arrows
+    // stay the groups', and Escape is left to a dialog around the stage.
+    function listenForEdgeKeys() {
+      canvas.addEventListener('keydown', (event) => {
+        if (event.defaultPrevented || event.ctrlKey || event.metaKey) return;
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        const target = event.target;
+        if (target.parentNode !== plane || !target.classList.contains('pjx-graph__edge')) return;
+        const id = target.getAttribute('data-edge-id');
+        if (!id) return;
+        // Taken even when vetoed or already selected, so Space never scrolls.
+        event.preventDefault();
+        choose('edge', id);
+      }, { signal: signal });
+    }
+
     // Delegated, so a button swapped in later needs no rebinding. ownNode
     // leaves a nested stage's button to that stage, and a button that is not
     // inside one of this stage's groups does nothing. The click does not
@@ -1664,25 +1832,30 @@
       resyncPanel(root, event.target);
     }, { signal: signal });
 
-    listenForSelection(root, canvas, viewport, plane, choose, deselect, signal);
+    listenForSelection(root, canvas, viewport, plane, choose,
+      () => deselect('background'), signal);
     listenForDrag();
     listenForWire();
     listenForResize();
     listenForKeys();
+    listenForEdgeKeys();
     listenForCollapse();
     groupChanges.set(root, changeGroup);
     groupFits.set(root, fitAround);
     groupCollapses.set(root, setCollapsed);
     return {
       root: root, box: box, inAnchor: inAnchor, outAnchor: outAnchor, fit: fit, zoomBy: zoomBy,
-      drawEdges: drawEdges, select: select, deselect: deselect, reconcile: reconcile,
+      // An argument is never a reason: the app's call is always "api".
+      drawEdges: drawEdges, select: select, selectEdge: selectEdge,
+      deselect: () => deselect('api'), reconcile: reconcile,
+      setPositions: setPositions, hasSavedView: hasSavedView,
     };
   }
 
   // An edge or a node is drawn from these. style stays unwatched, since
   // placing a node writes it.
   const WATCHED = ['data-x', 'data-y', 'data-from', 'data-to', 'data-port', 'data-state',
-    'data-label', 'data-to-port'];
+    'data-label', 'data-to-port', 'data-aria-label'];
 
   // The edge planes hold drawing only, the engine's own and a nested stage's,
   // so their changes are skipped; otherwise every redraw would schedule the

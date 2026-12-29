@@ -302,6 +302,28 @@ class TestToPort:
             _edges({**EDGE, "kind": "attach"})
 
 
+class TestAriaLabel:
+    def test_aria_label_is_accepted_and_written_as_data_aria_label(self, session):
+        """Fails if ``aria_label`` is missing from ``_EDGE_KEYS`` (refused as an
+        unknown key) or the template does not write it after ``data-label``."""
+        html = _html(session, {**EDGE, "label": "L", "aria_label": "Retry path"})
+        assert ' data-label="L" data-aria-label="Retry path"></span>' in html
+
+    def test_an_edge_without_aria_label_writes_no_data_aria_label(self, session):
+        """Fails if the template writes ``data-aria-label`` always, even when
+        ``aria_label`` is absent or empty."""
+        assert "data-aria-label" not in _html(session, EDGE)
+        assert _html(session, {**EDGE, "aria_label": ""}) == _html(session, EDGE)
+
+    def test_aria_label_is_escaped(self, session, parse_html):
+        """Fails if ``aria_label`` is checked with ``validate_attr_value`` (which
+        refuses the double quote) or written with ``|safe``."""
+        html = _html(session, {**EDGE, "aria_label": '<b>"x"</b> & y'})
+        assert 'data-aria-label="&lt;b&gt;&#34;x&#34;&lt;/b&gt; &amp; y"' in html
+        (span,) = _root(parse_html, html).children
+        assert span.attrs["data-aria-label"] == '<b>"x"</b> & y'
+
+
 def test_exported_from_the_builtins_namespace():
     from pyjinhx import builtins
 

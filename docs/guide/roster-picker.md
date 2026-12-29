@@ -296,10 +296,10 @@ document.getElementById("team").addEventListener("pjx:roster-picker:before-remov
 | `pjx.rosterPicker.open(root)` | `true`. Opens the list and searches, as a click does. A reopen over the same text sends no request. Focus does not move. |
 | `pjx.rosterPicker.close(root)` | `true`. Closes the list and keeps its rows. Focus does not move. |
 | `pjx.rosterPicker.focus(root)` | `true`. Puts focus in the search box without opening the list or searching. An open list stays open. Afterwards a click or typing opens it, as after Escape. |
-| `pjx.rosterPicker.clear(root)` | `undefined`. Removes every chip and fires `pjx:roster-picker:change` once, with `[]`; no remove events. The removed values' rows show again, the limit and `required` follow, and the next open searches again. Focus moves to the search box only when it was in a removed chip. |
+| `pjx.rosterPicker.clear(root)` | `undefined`. Empties the picker: removes every chip, the typed text and the result rows, and closes the list. A search still waiting is never sent, and the answer to one already in flight is ignored. The next open searches again. Fires `pjx:roster-picker:change` once, with `[]`, when chips were removed; no remove events. The limit and `required` follow. Focus moves to the search box only when it was in a removed chip. |
 
 `open`, `close` and `focus` return `false` and change nothing when the picker is disabled or full.
-`clear` does nothing on an empty picker, and empties a disabled one too: `disabled` stops the user,
+`clear` resets the search of a picker with no chips too, and empties a disabled one: `disabled` stops the user,
 not your code. All five throw
 `Error("pjx.rosterPicker.<name>: expected a roster picker root ([data-pjx-roster-picker])")` when
 `root` is anything but the picker root.
