@@ -98,6 +98,18 @@
         close(dialog.id, 'escape', null);
     }, true);
 
+    // htmx fires HX-Trigger events on the triggering element or body; they
+    // bubble to window. Listening on window catches htmx and manual fires.
+    window.addEventListener('pjx:close', (e) => {
+        const ids = e.detail && e.detail.ids;
+        if (!Array.isArray(ids)) return;
+        ids.forEach((id) => {
+            if (typeof id !== 'string') return;
+            const drawer = document.getElementById(id);
+            if (drawer && drawer.matches('dialog.pjx-drawer')) close(id, 'api', null);
+        });
+    });
+
     // open_on_mount: fragment-delivered drawers (hx-swap="beforeend") open on arrival.
     function openMounted(rootNode) {
         if (rootNode.matches && rootNode.matches('dialog.pjx-drawer[data-pjx-open-on-mount]')) {

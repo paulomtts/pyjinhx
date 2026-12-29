@@ -2,8 +2,34 @@
     window.pjx = window.pjx || {};
     if (pjx.confirm) return;
 
+    // Matches the PJXConfirmDialog.type_label default; the template leaves the
+    // attribute out while the prop has that value.
+    const TYPE_LABEL = 'Type {text} to confirm';
+
     function dialogEl() {
         return document.querySelector('dialog[data-pjx-dialog="confirm"]');
+    }
+
+    // Built the first time a confirm asks for typing and reused after that, so
+    // a dialog that never asks renders exactly as before.
+    function typeBox(dialog) {
+        const found = dialog.querySelector('.pjx-confirm-dialog__type');
+        if (found) return found;
+        const box = document.createElement('div');
+        box.className = 'pjx-confirm-dialog__type';
+        box.hidden = true;
+        const label = document.createElement('label');
+        label.className = 'pjx-confirm-dialog__type-label';
+        const input = document.createElement('input');
+        input.className = 'pjx-confirm-dialog__type-input';
+        input.type = 'text';
+        input.id = (dialog.id || 'pjx-confirm') + '-type';
+        input.setAttribute('autocomplete', 'off');
+        input.setAttribute('spellcheck', 'false');
+        label.htmlFor = input.id;
+        box.append(label, input);
+        dialog.querySelector('.pjx-confirm-dialog__message').after(box);
+        return box;
     }
 
     function confirm(message, options) {
@@ -22,21 +48,52 @@
         if (opts.okLabel) okBtn.textContent = opts.okLabel;
         if (opts.cancelLabel) cancelBtn.textContent = opts.cancelLabel;
 
+        const text = opts.type == null ? '' : String(opts.type);
+        let input = null;
+        if (text) {
+            const box = typeBox(dialog);
+            const template = dialog.getAttribute('data-pjx-type-label') ?? TYPE_LABEL;
+            // A function, so `$&` and the like in the text stay literal.
+            box.querySelector('label').textContent = template.replaceAll('{text}', () => text);
+            input = box.querySelector('input');
+            input.value = '';
+            box.hidden = false;
+            okBtn.disabled = true;
+        }
+
         dialog.showModal();
+        if (input) input.focus();
 
         return new Promise((resolve) => {
             const ac = new AbortController();
             const done = (result) => {
                 okBtn.textContent = prevOk;
                 cancelBtn.textContent = prevCancel;
+                if (input) {
+                    input.value = '';
+                    input.parentElement.hidden = true;
+                    okBtn.disabled = false;
+                }
                 ac.abort();
                 if (dialog.open) dialog.close();
                 resolve(result);
             };
             okBtn.addEventListener('click', () => done(true), { signal: ac.signal });
             cancelBtn.addEventListener('click', () => done(false), { signal: ac.signal });
-            // Esc / programmatic close resolves false.
-            dialog.addEventListener('close', () => done(false), { signal: ac.signal });
+            // Esc / programmatic close resolves false. The close event comes a
+            // task after close(), so the previous confirm's may arrive once the
+            // dialog is open again for this one; that one is not ours.
+            dialog.addEventListener('close', () => {
+                if (!dialog.open) done(false);
+            }, { signal: ac.signal });
+            if (input) {
+                input.addEventListener('input', () => {
+                    okBtn.disabled = input.value !== text;
+                }, { signal: ac.signal });
+                input.addEventListener('keydown', (evt) => {
+                    if (evt.key === 'Enter' && !evt.isComposing && input.value === text) done(true);
+                }, { signal: ac.signal });
+            }
         });
     }
 
@@ -50,8 +107,8 @@
     const MERGED = ['hx-vals', 'hx-vars', 'hx-headers', 'hx-ext'];
 
     // What `elt` would send for `verb`: its id, URL, form values (hx-include
-    // too), the attributes above and every hx-on handler up the tree, as one
-    // string.
+    // too), the attributes above, every hx-on handler up the tree and the
+    // text it asks to type, as one string.
     function requestOf(elt, verb) {
         const attr = (el, name) => el.getAttribute(name) ?? el.getAttribute('data-' + name);
         const nearest = (name) => {
@@ -70,6 +127,8 @@
             elt.id, elt.tagName, verb,
             attr(elt, 'hx-' + verb) ?? elt.getAttribute('href') ?? elt.getAttribute('action'),
             values, merged, NEAREST.map(nearest),
+            // An empty one asks for nothing, the same as none.
+            elt.getAttribute('data-pjx-confirm-type') || '',
         ]);
     }
 
@@ -106,6 +165,7 @@
             danger: Boolean(elt && elt.hasAttribute('data-pjx-confirm-danger')),
             okLabel: elt ? elt.getAttribute('data-pjx-confirm-ok') : null,
             cancelLabel: elt ? elt.getAttribute('data-pjx-confirm-cancel') : null,
+            type: elt ? elt.getAttribute('data-pjx-confirm-type') : null,
         }).then((confirmed) => {
             if (!confirmed) return;
             if (elt.isConnected) {
@@ -144,6 +204,7 @@
             danger: evt.target.hasAttribute('data-pjx-confirm-danger'),
             okLabel: evt.target.getAttribute('data-pjx-confirm-ok'),
             cancelLabel: evt.target.getAttribute('data-pjx-confirm-cancel'),
+            type: evt.target.getAttribute('data-pjx-confirm-type'),
         }).then((confirmed) => {
             if (confirmed) evt.target.submit();
         });
