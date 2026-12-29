@@ -79,9 +79,10 @@ does not parse as a start tag counts as changed, and an explicit id still counts
 A minted id still counts, so the region is sent on every fan-out, in two cases.
 The walk does not reach a held component inside a plain `BaseModel`, a set or
 frozenset, a dict with other keys (such as bool or enum keys), or a field dumped
-by its alias. And a class that declares private attributes or
-`Field(exclude=True)` fields keeps its id on purpose: the dump does not carry
-that state, so the id is what makes a change in it count.
+by its alias. And a class that declares private attributes,
+excluded fields (`exclude` or `exclude_if`) or custom serializers keeps its id on
+purpose: the dump may not carry what its template reads, so the id is what makes a
+change count.
 
 A held component whose output depends on anything else outside its fields — a
 global, request data read in its template, a method — is not sent again when

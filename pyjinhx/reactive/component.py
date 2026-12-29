@@ -117,14 +117,23 @@ def _drop_auto_ids(component: BaseComponent, dumped: dict[str, Any]) -> None:
 
 
 def _has_undumped_state(component: BaseComponent) -> bool:
-    """Whether ``component``'s class declares private attributes or excluded
-    fields, beyond pyjinhx's own, whose values its dump does not carry."""
+    """Whether ``component``'s JSON dump may not carry all its template reads.
+
+    True for private attributes beyond pyjinhx's own, excluded fields, and
+    custom serializers, which can write something else into JSON.
+    """
     cls = type(component)
     private = (
         cls.__private_attributes__.keys()
         - ReactiveComponent.__private_attributes__.keys()
     )
-    return bool(private) or any(field.exclude for field in cls.model_fields.values())
+    decorators = cls.__pydantic_decorators__
+    return bool(
+        private or decorators.field_serializers or decorators.model_serializers
+    ) or any(
+        field.exclude or getattr(field, "exclude_if", None)
+        for field in cls.model_fields.values()
+    )
 
 
 def _drop_nested_auto_ids(value: Any, dumped: Any) -> None:

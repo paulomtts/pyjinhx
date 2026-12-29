@@ -40,15 +40,15 @@
   of the field's declared type, so a change inside it changes the hash. In a slot or a
   component field, in a list, tuple, or string- or int-keyed dict of them, and inside the
   fields of such a component, the hash also records each held component's class and
-  leaves out the `pjx-<n>` id it was minted, unless its class declares private attributes
-  or `Field(exclude=True)` fields. Minted ids are also blanked in the id attributes of
+  leaves out the `pjx-<n>` id it was minted, unless its class declares private attributes,
+  excluded fields (`exclude` or `exclude_if`) or custom serializers. Minted ids are also blanked in the id attributes of
   slot markup. Minted ids inside a plain `BaseModel`, a set or frozenset, a dict with
   other keys (such as bool or enum keys), or a field dumped by its alias still count, so
   such a region is still sent on every fan-out. A field that cannot be serialised to JSON, or a cycle of held
   components, gives a random digest, so the region is sent again. The hash of a region
   that holds components changes once on upgrade, so that region is sent again once.
-- A held component whose output depends on something outside its fields other than a
-  private attribute or an excluded field (a global, request data read in its template, a
+- A held component whose output depends on something outside its fields, and that has
+  no private attribute, excluded field or custom serializer (a global, request data read in its template, a
   method) is no longer sent again just because its minted id changed. Pass that value as
   a field.
 - Builtins give their inner controls ids derived from the root `id`: `{id}-trigger` and

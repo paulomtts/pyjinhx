@@ -1,8 +1,17 @@
 """The state hash counts which class a held component is, and keeps the minted
 id of one whose output depends on state its dump does not carry."""
 
+from typing import Annotated
+
 import pytest
-from pydantic import ConfigDict, Field, PrivateAttr
+from pydantic import (
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    PrivateAttr,
+    field_serializer,
+    model_serializer,
+)
 
 from pyjinhx import builtins
 from pyjinhx.components.base import BaseComponent, Slot
@@ -125,6 +134,38 @@ class Hidden(BaseComponent):
     note: str = Field("", exclude=True)
 
 
+class Masked(BaseComponent):
+    """Dumps to JSON as something other than what the template reads."""
+
+    note: str = ""
+
+    @field_serializer("note", when_used="json")
+    def _mask(self, value: str) -> str:
+        return "***"
+
+
+class Annotatedly(BaseComponent):
+    """The same, declared on the field's type."""
+
+    note: Annotated[str, PlainSerializer(lambda value: "***", when_used="json")] = ""
+
+
+class Sometimes(BaseComponent):
+    """Leaves a field out of the dump for some of its values."""
+
+    note: str = Field("", exclude_if=lambda value: value in ("a", "b"))
+
+
+class Wrapped(BaseComponent):
+    """Rewrites its whole JSON dump."""
+
+    note: str = ""
+
+    @model_serializer(mode="wrap", when_used="json")
+    def _wrap(self, handler):
+        return {"id": self.id}
+
+
 def _secretive(note: str, **kw) -> Secretive:
     held = Secretive(**kw)
     held._note = note
@@ -134,6 +175,12 @@ def _secretive(note: str, **kw) -> Secretive:
 OUTSIDE_STATE = [
     pytest.param(_secretive, id="private-attr"),
     pytest.param(lambda note, **kw: Hidden(note=note, **kw), id="excluded-field"),
+    pytest.param(lambda note, **kw: Masked(note=note, **kw), id="field-serializer"),
+    pytest.param(
+        lambda note, **kw: Annotatedly(note=note, **kw), id="annotated-serializer"
+    ),
+    pytest.param(lambda note, **kw: Sometimes(note=note, **kw), id="exclude-if"),
+    pytest.param(lambda note, **kw: Wrapped(note=note, **kw), id="model-serializer"),
 ]
 
 
