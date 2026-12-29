@@ -295,12 +295,6 @@ class TestAttributes:
             for element in root.descendants()
         )
 
-
-def _rule_block(css: str, selector: str) -> str:
-    match = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", css)
-    assert match, f"no rule for {selector}"
-    return match.group(1)
-
     def test_edge_labels_attribute_only_when_horizontal(self, session, parse_html):
         """Fails if the template emits ``data-pjx-graph-edge-labels`` always,
         never, with another value, or anywhere but after the scale bounds."""
@@ -311,6 +305,12 @@ def _rule_block(css: str, selector: str) -> str:
         root = _root(parse_html, html)
         assert root.attrs["data-pjx-graph-edge-labels"] == "horizontal"
         assert _html(session, edge_labels="path") == _html(session)
+
+
+def _rule_block(css: str, selector: str) -> str:
+    match = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", css)
+    assert match, f"no rule for {selector}"
+    return match.group(1)
 
 
 class TestStylesheet:
