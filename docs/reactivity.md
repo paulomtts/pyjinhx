@@ -62,7 +62,8 @@ keeps the same `data-pjx-id` across renders.
   row. Setting it inside `load()` works only on the tag-mount path — a direct route return
   copies every field *except* `id` off the loaded instance, and OOB fan-out overwrites it
   with the manifest's id — so it is a convenience there, never the thing that makes a
-  region addressable.
+  region addressable. With `reactive_dev=True`, pyjinhx warns when a `react=` region
+  renders without one (see [Development mode](#development-mode)).
 - `state_hash()` — canonical SHA-256 of sorted JSON from `model_dump(mode="json")`
   with `state_hash_exclude` applied (`id` is excluded by default). Held components are
   hashed by their real class at any depth, without the `pjx-<n>` ids they were minted
@@ -621,7 +622,7 @@ setup(app, components_root="./components", reactive_dev=True)
     enable_reactive_dev(strict=True)
     ```
 
-Two checks run today.
+Three checks run today.
 
 `warn_unconsumed_mutations()` reports keys this request dirtied that nothing in the
 request loaded under, so dirtying them evicted nothing — usually a typo in a key, a key
@@ -636,6 +637,16 @@ that names the template and tells you to import the module that defines the clas
 `setup()`. Each tag is reported once; a new `setup()` or a dev reload can report it again.
 Strict mode does not make this check raise, and the rendered output is the same with or
 without it.
+
+The third check fires when a component whose class declares `react=` is rendered as a
+reactive region with a minted `pjx-<n>` id because no `id` was given. That id changes on
+every build, so the client's mounted manifest names a region no later request can rebuild,
+and the region is never updated. pyjinhx logs a warning that names the class and the
+minted id and tells you to pass an explicit `id` where the instance is constructed
+(`<Counter id="counter"/>`, or `id=...` in the route). Each class is reported once per
+process. A region rebuilt by OOB fan-out never triggers it, because the fan-out restores
+the id from the manifest. Strict mode does not make this check raise, and the rendered
+output is the same with or without it.
 
 Inspect the dependency graph at startup:
 
