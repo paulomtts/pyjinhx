@@ -7,12 +7,57 @@ subscriber is exported, not auto-registered: callers append it to
 ``register_rendered_instance``.
 """
 
+import logging
+import threading
+
 from pyjinhx.components.base import BaseComponent, _pascal_to_snake
 from pyjinhx.reactive.component import ReactiveComponent
 from pyjinhx.reactive.keys import coerce_load_key_str
+from pyjinhx.rendering.render_cache import has_auto_id
 from pyjinhx.rendering.root_attrs import stamp_root_attrs
 from pyjinhx.rendering.segments import RenderedLevel
-from pyjinhx.rendering.session import RenderSession
+from pyjinhx.rendering.session import RenderSession, get_dev_enabled
+
+logger = logging.getLogger("pyjinhx")
+
+# Keyed by class object, not a ClassVar flag: a subclass would inherit its
+# parent's flag through attribute lookup and never be warned about itself.
+_minted_id_warned: set[type] = set()
+_minted_id_warned_lock = threading.Lock()
+
+
+def reset_minted_id_warnings() -> None:
+    """Forget which classes were already warned about a minted region id."""
+    with _minted_id_warned_lock:
+        _minted_id_warned.clear()
+
+
+def _warn_minted_region_id(component: ReactiveComponent) -> None:
+    """In dev mode, warn once per class when a ``react=`` region has a minted id.
+
+    A minted ``pjx-<n>`` is new on every build, so the client's mounted manifest
+    names an id no later request can rebuild under and the region never updates.
+    Logged, never raised: strict mode does not apply to this check.
+    """
+    if not get_dev_enabled() or not has_auto_id(component):
+        return
+    cls = type(component)
+    # The abstract base holds pydantic's private-attr placeholder, not a tuple.
+    react_keys = getattr(cls, "_pjx_react_keys", ())
+    if not isinstance(react_keys, tuple) or not react_keys:
+        return
+    with _minted_id_warned_lock:
+        if cls in _minted_id_warned:
+            return
+        _minted_id_warned.add(cls)
+    logger.warning(
+        "%s was rendered as a reactive region with the minted id %r, which changes "
+        "on every build, so this region can never be updated. Pass an explicit id "
+        'where the instance is constructed, e.g. <%s id="..."/>.',
+        cls.__name__,
+        component.id,
+        cls.__name__,
+    )
 
 
 def stamp_reactive_root_attrs(
@@ -37,6 +82,7 @@ def stamp_reactive_root_attrs(
     """
     if not isinstance(component, ReactiveComponent):
         return
+    _warn_minted_region_id(component)
     attrs = {
         "data-pjx-id": component.id,
         "data-pjx-type": _pascal_to_snake(type(component).__name__),
