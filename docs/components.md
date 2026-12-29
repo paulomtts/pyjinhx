@@ -2040,7 +2040,9 @@ group = PJXGraphGroup(
     in_port=True,
     drop_hint="Drop a node here",
 )
-member = PJXGraphNode(id="node-a", node_id="a", x=60, y=100, title="Fetch", group="batch")
+member = PJXGraphNode(
+    id="node-a", node_id="a", x=60, y=100, title="Fetch", group="batch"
+)
 PJXGraph(
     id="flow",
     groups=group,
