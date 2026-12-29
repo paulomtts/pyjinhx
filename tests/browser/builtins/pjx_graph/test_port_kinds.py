@@ -375,6 +375,20 @@ def test_a_kinded_wire_on_a_node_without_its_kind_has_no_to_port(
     assert page_errors == []
 
 
+def test_a_kinded_wire_released_on_a_nested_port_of_another_kind_lands_on_the_nearest_own_kind(
+    page, page_errors, session
+):
+    """Fails if a wire lands on the in-port under the pointer whatever its kind, or on any but the nearest port of its own kind."""
+    _rows(page, session)
+    _wire(
+        page,
+        _center(page, _handle("res", "socket", "out")),
+        _center(page, _handle("rows", "note")),
+    )
+    assert [e["detail"] for e in _events(page, "wire")] == [_attached("rows", "row3")]
+    assert page_errors == []
+
+
 def test_a_ghost_leaves_through_its_port_side(page, page_errors, session):
     _standard(page, session)
     x, y = _center(page, _handle("res", "socket", "out"))
