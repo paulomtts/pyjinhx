@@ -1005,6 +1005,7 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     }
 
     // Cleared even if drawing throws, so a stale index never outlives it.
+    // Reported after the drawing, so a drawing that throws reports nothing.
     function redraw() {
       index = indexNodes();
       try {
@@ -1012,6 +1013,7 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       } finally {
         index = null;
       }
+      root.dispatchEvent(new CustomEvent('pjx:graph:redraw', { bubbles: true, detail: null }));
     }
 
     function drawEdges() {
@@ -1266,7 +1268,7 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
           item.y = item === lead ? y : item.startY + (y - lead.startY);
           moveTo(item.node, item.x, item.y);
         });
-        // Silent: rendered follows a reconcile, not every pointer move.
+        // Only redraw is reported: rendered follows a reconcile, not every pointer move.
         redraw();
         // The judgement a release makes, so the hint and the drop never
         // name different groups.

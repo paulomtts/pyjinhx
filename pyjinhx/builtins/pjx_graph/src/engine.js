@@ -947,6 +947,7 @@
     }
 
     // Cleared even if drawing throws, so a stale index never outlives it.
+    // Reported after the drawing, so a drawing that throws reports nothing.
     function redraw() {
       index = indexNodes();
       try {
@@ -954,6 +955,7 @@
       } finally {
         index = null;
       }
+      root.dispatchEvent(new CustomEvent('pjx:graph:redraw', { bubbles: true, detail: null }));
     }
 
     function drawEdges() {
@@ -1208,7 +1210,7 @@
           item.y = item === lead ? y : item.startY + (y - lead.startY);
           moveTo(item.node, item.x, item.y);
         });
-        // Silent: rendered follows a reconcile, not every pointer move.
+        // Only redraw is reported: rendered follows a reconcile, not every pointer move.
         redraw();
         // The judgement a release makes, so the hint and the drop never
         // name different groups.
