@@ -4,7 +4,13 @@
     // re-running it, or two pickers shipping it) finds it and returns before
     // binding, so the document listeners below exist once per page.
     if (window.pjx.rosterPicker) return;
-    window.pjx.rosterPicker = { placement: placement, values: values, open: open, close: close };
+    window.pjx.rosterPicker = {
+        placement: placement,
+        values: values,
+        open: open,
+        close: close,
+        focus: focus,
+    };
 
     // Focus this script moves (Escape, a pick or a remove handing it back to
     // the box) is not the user arriving, so it must not reopen the list.
@@ -442,6 +448,22 @@
         checkRoot('close', root);
         if (!usableInput(root)) return false;
         setOpen(root, false);
+        return true;
+    }
+
+    /**
+     * Put focus in a picker's search box without opening its list.
+     *
+     * Takes the picker root. An open list stays open; afterwards a click or
+     * typing opens a closed one, as after Escape. Returns false, moving
+     * nothing, when the picker is disabled, has no search box, or is full.
+     * Throws when root is not a picker root.
+     */
+    function focus(root) {
+        checkRoot('focus', root);
+        const input = usableInput(root);
+        if (!input) return false;
+        quietFocus(input);
         return true;
     }
 

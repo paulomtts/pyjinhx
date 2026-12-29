@@ -139,6 +139,18 @@ def _changes(page: Page) -> list[list[str]]:
     return page.evaluate("() => window.changes")
 
 
+def _box_has_focus(page: Page, picker_id: str = "p") -> bool:
+    return page.evaluate(
+        "id => document.activeElement"
+        " === document.querySelector(`#${id} .pjx-roster-picker__input`)",
+        picker_id,
+    )
+
+
+def _active_id(page: Page) -> str:
+    return page.evaluate("() => document.activeElement.id")
+
+
 def _wait_rows(page: Page, picker_id: str = "p") -> None:
     """Wait until the first search's rows are in. Attached: a chipped row is hidden."""
     page.wait_for_selector(
@@ -310,7 +322,7 @@ def test_values_does_not_open_focus_or_announce(
     assert page_errors == []
 
 
-@pytest.mark.parametrize("name", ["values", "open", "close"])
+@pytest.mark.parametrize("name", ["values", "open", "close", "focus"])
 @pytest.mark.parametrize("root_js", NON_PICKER_ROOTS)
 def test_api_throws_for_a_non_picker_root(
     page: Page, session: RenderSession, page_errors: list[str], name: str, root_js: str
@@ -321,7 +333,7 @@ def test_api_throws_for_a_non_picker_root(
     assert page_errors == []
 
 
-@pytest.mark.parametrize("name", ["values", "open", "close"])
+@pytest.mark.parametrize("name", ["values", "open", "close", "focus"])
 @pytest.mark.parametrize("root_js", INSIDE_ROOTS)
 def test_api_throws_for_an_element_inside_a_picker(
     page: Page, session: RenderSession, page_errors: list[str], name: str, root_js: str
@@ -539,7 +551,7 @@ def test_api_works_when_the_script_is_loaded_twice(
     assert page_errors == []
 
 
-@pytest.mark.parametrize("name", ["values", "open", "close"])
+@pytest.mark.parametrize("name", ["values", "open", "close", "focus"])
 def test_api_throws_for_a_portaled_list_on_body(
     page: Page, session: RenderSession, page_errors: list[str], name: str
 ):
@@ -554,4 +566,127 @@ def test_api_throws_for_a_portaled_list_on_body(
     assert page.evaluate(
         "() => document.getElementById('p-results').parentElement === document.body"
     )
+    assert page_errors == []
+
+
+def test_focus_puts_focus_in_the_box_without_opening(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when focus is missing, or calls a plain input.focus(): its
+    focusin opens the list and searches."""
+    requests = _serve(page, session, _picker(session))
+
+    assert _api(page, "focus") is True
+    _settle(page)
+
+    assert _box_has_focus(page)
+    assert _state(page) == CLOSED
+    assert _opens(page) == 0
+    assert requests == []
+    assert page_errors == []
+
+
+@pytest.mark.parametrize("portal", [False, True])
+def test_focus_on_an_open_list_keeps_it_open(
+    page: Page, session: RenderSession, page_errors: list[str], portal: bool
+):
+    """Fails when focus closes the list, or brings a portaled list home from
+    body. The second call pins that a box already focused keeps its focus."""
+    requests = _serve(page, session, _picker(session, portal=portal))
+    _api(page, "open")
+    _wait_rows(page)
+
+    assert _api(page, "focus") is True
+    assert _api(page, "focus") is True
+    _settle(page)
+
+    assert _box_has_focus(page)
+    assert _state(page) == OPEN
+    assert _opens(page) == 1
+    assert len(requests) == 1
+    assert (
+        page.evaluate(
+            "() => document.getElementById('p-results').parentElement === document.body"
+        )
+        is portal
+    )
+    assert page_errors == []
+
+
+@pytest.mark.parametrize("kind", ["disabled", "full"])
+def test_focus_returns_false_and_moves_nothing_for_a_disabled_or_full_picker(
+    page: Page, session: RenderSession, page_errors: list[str], kind: str
+):
+    """Fails when focus skips the usableInput check: a disabled picker has no
+    box to focus, and a full picker's disabled box cannot take focus, so the
+    call would throw or claim a focus it never gave."""
+    props: dict[str, Any] = {
+        "disabled": {"disabled": True, "items": [_item("v0")]},
+        "full": {"max_items": 2, "items": [_item("v0"), _item("v1")]},
+    }[kind]
+    body = '<button id="trigger" type="button">Add</button>' + _picker(session, **props)
+    requests = _serve(page, session, body)
+    page.focus("#trigger")
+
+    assert _api(page, "focus") is False
+    _settle(page)
+
+    assert _active_id(page) == "trigger"
+    assert _opens(page) == 0
+    assert requests == []
+    assert page_errors == []
+
+
+def test_after_focus_a_click_or_a_tab_back_in_opens_the_list(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when focus leaves its quiet mark set after the call: the Tab back
+    into the box would then stay closed. The click pins that the box behaves
+    as after Escape."""
+    body = '<button id="before" type="button">Before</button>' + _picker(session)
+    _serve(page, session, body)
+    _api(page, "focus")
+
+    _input(page).click()
+
+    assert _state(page) == OPEN
+    assert _opens(page) == 1
+
+    page.keyboard.press("Escape")
+    page.keyboard.press("Shift+Tab")
+    assert _active_id(page) == "before"
+    page.keyboard.press("Tab")
+
+    assert _box_has_focus(page)
+    assert _state(page) == OPEN
+    assert _opens(page) == 2
+    assert page_errors == []
+
+
+def test_focus_inside_a_modal_dialog_leaves_escape_to_the_dialog(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when focus opens the list inside the dialog: the next Escape
+    would close the list and stop there, leaving the dialog open."""
+    # showModal focuses the dialog's first focusable, so a button goes first
+    # to keep the box from being focused (and opened) by the dialog itself.
+    body = (
+        '<dialog id="dialog"><button id="first" type="button">First</button>'
+        f"{_picker(session)}</dialog>"
+    )
+    requests = _serve(page, session, body)
+    page.evaluate("() => document.getElementById('dialog').showModal()")
+    assert _active_id(page) == "first"
+
+    assert _api(page, "focus") is True
+    _settle(page)
+
+    assert _box_has_focus(page)
+    assert _state(page) == CLOSED
+    assert _opens(page) == 0
+    assert requests == []
+
+    page.keyboard.press("Escape")
+
+    assert page.evaluate("() => document.getElementById('dialog').open") is False
     assert page_errors == []
