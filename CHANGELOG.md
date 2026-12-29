@@ -18,7 +18,8 @@
   values and fires one `input` and one `change`; `pjx.select.open` and `pjx.select.close`
   open and close the panel and leave focus alone unless it was in the panel.
 - `window.pjx.rosterPicker`: `pjx.rosterPicker.focus` focuses the search box without
-  opening the list; `pjx.rosterPicker.clear` removes every chip with one `change` event.
+  opening the list; `pjx.rosterPicker.clear` removes every chip and fires
+  `pjx:roster-picker:change` once.
 - The `pjx:close` event closes each `PJXModal` and `PJXDrawer` named in `detail.ids`, with
   reason `"api"`. Send it from the server as
   `HX-Trigger-After-Settle: {"pjx:close": {"ids": [...]}}`.
