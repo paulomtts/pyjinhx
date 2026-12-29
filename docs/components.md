@@ -1608,6 +1608,7 @@ Composable tooltip shell. Compose with `PJXTooltipTrigger` and `PJXTooltipConten
     | `placement` | literal | `"top"` | `top`, `bottom`, `start`, `end` → `data-pjx-tooltip-placement`. |
     | `backdrop` | `bool` | `False` | Dim the rest of the page while the tip is open (attention-grabbing hover cards). |
     | `portal` | `bool` | `False` | Reparent the tip to `document.body`, or to the open modal dialog that holds it, while shown, so a clipping ancestor can't cut it off. |
+    | `hoverable` | `bool` | `False` | Let the pointer move from the trigger onto the shown tip, which stays open while the pointer is on either. |
     | `content` | `str \| BaseComponent` | `""` | Children: compose `PJXTooltipTrigger` + `PJXTooltipContent` here. |
 
 ??? note "Style tokens"
