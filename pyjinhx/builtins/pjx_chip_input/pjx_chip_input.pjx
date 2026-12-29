@@ -6,5 +6,5 @@
     {% if not disabled %}<button type="button" class="pjx-chip-input__remove" data-pjx-chip-remove aria-label="{{ remove_label }}">&#x2715;</button>{% endif %}
   </span>
   {% endfor %}
-  {% if not disabled %}<input type="text" class="pjx-chip-input__field" placeholder="{{ placeholder }}" autocomplete="off">{% endif %}
+  {% if not disabled %}<input type="text" class="pjx-chip-input__field" id="{{ id }}-field" placeholder="{{ placeholder }}" autocomplete="off">{% endif %}
 </div>

@@ -221,11 +221,13 @@ def test_updating_snippet_chip_posts_under_the_picker_name():
     assert re.search(r'<input type="hidden"[^>]*name="members"', response.text)
 
 
-def test_api_section_documents_values_open_close_only():
+def test_api_section_documents_every_call():
+    """Fails when the API table leaves out a public call, such as focus or clear."""
     guide = _guide()
     api = _section(guide, "### `window.pjx.rosterPicker`")
 
-    for call in ("values(root)", "open(root)", "close(root)"):
+    calls = ("values(root)", "open(root)", "close(root)", "focus(root)", "clear(root)")
+    for call in calls:
         assert f"pjx.rosterPicker.{call}" in api
     # placement is exposed only for a unit test, never as API.
     assert "placement(" not in guide

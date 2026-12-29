@@ -203,7 +203,9 @@ replaces one still in flight. The answer is swapped into the results list (`inne
 
 - **Open and close.** A click on the search box, or focus arriving on it, opens the list and
   searches for the box's text. Typing into a closed list opens it. A pick, focus leaving the box
-  and its list, or Escape closes it. Closing hides the rows but keeps them.
+  and its list, or Escape closes it. Closing hides the rows but keeps them. When an htmx swap
+  replaces a picker whose search box has focus, htmx gives focus to the new box, which has the
+  same `id`, and its list stays closed.
 - **Pick and remove.** A pick appends the result's chip, or replaces the chip when `max_items=1`.
   It then clears the box and puts focus back in it. Removing a chip moves focus to the next chip's
   remove button, or to the box when there is none.
@@ -277,7 +279,7 @@ Every event is dispatched on the picker root and bubbles. A `before-*` event is 
 | `pjx:roster-picker:pick` | `{value}` | no | The chip was added. |
 | `pjx:roster-picker:before-remove` | `{value}` | yes | A chip is about to be dropped. |
 | `pjx:roster-picker:remove` | `{value}` | no | The chip was dropped. |
-| `pjx:roster-picker:change` | `{values}` | no | After each pick or remove, once, with every chip's value in chip order. |
+| `pjx:roster-picker:change` | `{values}` | no | After each pick or remove, once, with every chip's value in chip order. Once after `clear`, with `[]`. |
 
 ```js
 document.getElementById("team").addEventListener("pjx:roster-picker:before-remove", (event) => {
@@ -293,10 +295,14 @@ document.getElementById("team").addEventListener("pjx:roster-picker:before-remov
 | `pjx.rosterPicker.values(root)` | A new array of the chips' values, in chip order. |
 | `pjx.rosterPicker.open(root)` | `true`. Opens the list and searches, as a click does. A reopen over the same text sends no request. Focus does not move. |
 | `pjx.rosterPicker.close(root)` | `true`. Closes the list and keeps its rows. Focus does not move. |
+| `pjx.rosterPicker.focus(root)` | `true`. Puts focus in the search box without opening the list or searching. An open list stays open. Afterwards a click or typing opens it, as after Escape. |
+| `pjx.rosterPicker.clear(root)` | `undefined`. Removes every chip and fires `pjx:roster-picker:change` once, with `[]`; no remove events. The removed values' rows show again, the limit and `required` follow, and the next open searches again. Focus moves to the search box only when it was in a removed chip. |
 
-`open` and `close` return `false` and change nothing when the picker is disabled or full. All three
-throw `Error("pjx.rosterPicker.<name>: expected a roster picker root ([data-pjx-roster-picker])")`
-when `root` is anything but the picker root.
+`open`, `close` and `focus` return `false` and change nothing when the picker is disabled or full.
+`clear` does nothing on an empty picker, and empties a disabled one too: `disabled` stops the user,
+not your code. All five throw
+`Error("pjx.rosterPicker.<name>: expected a roster picker root ([data-pjx-roster-picker])")` when
+`root` is anything but the picker root.
 
 
 ## Theming
@@ -355,6 +361,7 @@ These classes, attributes, events and states are versioned API.
 | `data-disabled` | Picker root | Present when disabled. |
 | `data-pjx-roster-picker-portal` | Picker root | Present with `portal=True`. |
 | `role="combobox"`, `aria-autocomplete="list"` | Search box | Always. |
+| `id="<id>-input"` | Search box | Derived from the root's `id`, so a `<label for>` can name the box and htmx can give it focus back after a swap. A disabled picker has no search box. |
 | `aria-expanded` | Search box | `"true"` while the list is open. |
 | `aria-controls="<id>-results"` | Search box | Names the results list. |
 | `aria-required="true"` | Search box | Present with `required=True`. |
@@ -365,6 +372,14 @@ These classes, attributes, events and states are versioned API.
 | `data-pjx-roster-pick`, `data-value` | Result row | Marks a row and holds its value. |
 | `data-pjx-roster-chip` | Chip root | Marks a chip. |
 | `data-pjx-roster-remove` | Remove button | Marks the button that drops its chip. |
+
+To label the search box, point `PJXFormField`'s `for_id` at it and give the picker an explicit `id`:
+
+```html
+<PJXFormField label="Team" for_id="team-input">
+  <PJXRosterPicker id="team" name="members" candidates_url="/people"/>
+</PJXFormField>
+```
 
 ### Events
 

@@ -43,6 +43,8 @@ class PJXSelect(BaseComponent):
     open modal dialog that holds it, while open, the same escape hatch
     ``PJXTooltip`` offers, so the panel isn't clipped by an
     ``overflow: hidden``/``auto`` ancestor.
+
+    ``window.pjx.select`` reads, sets, opens and closes a select from app code.
     """
 
     # Below this many options a filter adds more chrome than it saves, so the

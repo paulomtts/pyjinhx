@@ -112,6 +112,15 @@ class TestRender:
         assert 'placeholder="Type here…"' in html
         assert 'type="text"' in html
 
+    def test_text_field_gets_an_id_from_the_root(self, session):
+        """Fails when the text field has no ``id="{{ id }}-field"``: a
+        ``<label for>`` then has nothing to name and htmx cannot give focus
+        back to it after a swap."""
+        html = _html(session, id="tags")
+        assert (
+            '<input type="text" class="pjx-chip-input__field" id="tags-field"' in html
+        )
+
     def test_chip_value_is_escaped(self, session):
         html = _html(session, values=["<script>x</script>"])
         assert "&lt;script&gt;x&lt;/script&gt;" in html

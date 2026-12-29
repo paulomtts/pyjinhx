@@ -113,6 +113,21 @@ class TestRender:
     def test_extra_attrs_surface_on_the_root(self, session):
         assert 'data-test="1"' in _root(_html(session, extra_attrs={"data-test": "1"}))
 
+    def test_checkbox_gets_an_id_from_the_root(self, session):
+        """Fails when the checkbox has no ``id="{{ id }}-input"``: htmx then
+        cannot give focus back to it after a swap."""
+        html = _html(session)
+        assert 'class="pjx-toggle-switch__input" id="ts-input"' in html
+        assert html.startswith('<label id="ts"')
+
+    def test_input_id_follows_an_auto_root_id(self, session):
+        """Fails when the derived id is not built from the root id the
+        component actually renders (an auto ``pjx-<n>`` id here)."""
+        html = render(PJXToggleSwitch(name="notify"), session)
+        root_id = html.split('id="', 1)[1].split('"', 1)[0]
+        assert root_id.startswith("pjx-")
+        assert f'id="{root_id}-input"' in html
+
 
 class TestAssets:
     def test_stylesheet_is_frozen_on_the_descriptor(self):

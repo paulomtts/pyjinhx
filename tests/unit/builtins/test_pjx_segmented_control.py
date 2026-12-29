@@ -111,6 +111,24 @@ class TestRender:
     def test_extra_attrs_surface_on_the_root(self, session):
         assert 'data-test="1"' in _root(_html(session, extra_attrs={"data-test": "1"}))
 
+    def test_each_radio_gets_a_positional_id_from_the_root(self, session):
+        """Fails when the radio has no ``id="{{ id }}-option-{{ loop.index0 }}"``:
+        htmx then cannot give focus back to it after a swap."""
+        html = _html(session)
+        for n in range(len(OPTIONS)):
+            assert f'class="pjx-segmented-control__input" id="sc-option-{n}"' in html
+        assert html.count('id="sc-option-') == len(OPTIONS)
+        positions = [html.index(f'id="sc-option-{n}"') for n in range(len(OPTIONS))]
+        assert positions == sorted(positions)
+        assert html.index('id="sc-option-1"') < html.index('value="b"')
+
+    def test_option_ids_stay_unique_when_values_repeat(self, session):
+        """Fails when the id is built from the option value instead of its
+        position: two options with the same value would share one id."""
+        html = _html(session, options=[("x", "One"), ("x", "Two")])
+        assert 'id="sc-option-0"' in html
+        assert 'id="sc-option-1"' in html
+
 
 class TestAssets:
     def test_stylesheet_is_frozen_on_the_descriptor(self):

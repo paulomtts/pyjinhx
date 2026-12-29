@@ -89,6 +89,12 @@ class TestRender:
         html = _html(session, options=options(9))
         assert "data-pjx-select-filter" in html
 
+    def test_filter_gets_an_id_from_the_root(self, session):
+        """Fails when the filter box has no ``id="{{ id }}-filter"``: htmx then
+        cannot give focus back to it after a swap."""
+        html = _html(session, options=options(9))
+        assert 'class="pjx-select__filter" id="s-filter"' in html
+
     def test_filter_precedes_the_first_option(self, session):
         html = _html(session)
         assert html.index("data-pjx-select-filter") < html.index(
