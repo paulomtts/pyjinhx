@@ -158,13 +158,12 @@ setup(app, context_factory=lambda req: AppLoadContext(db=get_db(req)))
 
 ### Per-Route (manual)
 
-!!! note "Not yet public"
-    `request_scope` lives in `pyjinhx.rendering.session`, which is **not** exported from `pyjinhx`
-    and whose spelling may change. Everything below is an escape hatch for apps that
-    cannot call `setup(app)`.
+!!! note "Escape hatch"
+    Everything below is for apps that cannot call `setup(app)`; prefer `setup(app)`
+    wherever it works.
 
 ```python
-from pyjinhx.rendering.session import request_scope  # not yet public
+from pyjinhx import request_scope
 
 
 @app.get("/", response_class=HTMLResponse)

@@ -63,6 +63,23 @@ SHA-256 of canonical sorted JSON from `model_dump(mode="json")` with
 `state_hash_exclude` applied (`id` excluded by default on `ReactiveComponent`).
 Used by OOB swap gating — override for custom hashing.
 
+A held component also counts with the fields and class of its own type, not only
+those of the field's declared type, so a change inside it, or a swap from
+`OkIcon()` to `FailIcon()`, changes the digest even when its `id` stays the same.
+`state_hash_exclude` applies to the top level only. State a held component's dump
+does not carry — a private attribute, an excluded field, something its template
+reads from a global or the request — does not count; pass it as a field.
+
+A held component nobody gave an `id` gets a new `pjx-<n>` on every build, and that
+id counts, so its region is sent on every fan-out. Pass a stable `id` to have an
+unchanged region skipped.
+
+If a field value cannot be serialised to JSON (for example a held component with
+an `arbitrary_types_allowed` field), or held components form a cycle,
+`state_hash()` does not raise. It returns a
+random digest instead, so the region counts as changed on every call and is
+always sent again.
+
 ```python
 state_hash_exclude: ClassVar[frozenset[str]] = frozenset({"id"})
 ```

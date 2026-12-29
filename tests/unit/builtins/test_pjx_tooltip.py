@@ -106,6 +106,15 @@ def test_portal_rejects_a_non_boolean():
         PJXTooltip(id="tt", portal="yes please")  # type: ignore[arg-type]
 
 
+def test_hoverable_reaches_the_root_as_a_data_attribute(tooltip_session):
+    """Fails when the hoverable prop is missing or does not render its flag on
+    the root, or when the flag leaks into the default render."""
+    assert "data-pjx-tooltip-hoverable" not in _html(tooltip_session)
+    html = _html(tooltip_session, hoverable=True)
+    assert 'data-pjx-tooltip-placement="top" data-pjx-tooltip-hoverable' in html
+    assert "data-pjx-tooltip-hoverable" in html[: html.index(">")]
+
+
 def test_invalid_placement_is_rejected():
     with pytest.raises(ValidationError):
         PJXTooltip(id="tt", placement="middle")  # type: ignore[arg-type]

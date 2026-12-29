@@ -51,11 +51,9 @@ def index():
 
 `setup(app)` installs `PjxScopeMiddleware`, which opens the scope around every request; the handler just returns a component.
 
-!!! note "Not yet public"
+!!! note "Opening the scope by hand"
     On a framework pyjinhx has no backend for, you can open the scope by hand with
-    `from pyjinhx.rendering.session import request_scope`. That module is **not** part of the
-    public API (`pyjinhx.__all__`) and its spelling may change — prefer `setup(app)`
-    wherever it works.
+    `from pyjinhx import request_scope` — but prefer `setup(app)` wherever it works.
 
 **Docs:** [Component Registry](registry.md), [FastAPI integration](../integrations/fastapi.md)
 

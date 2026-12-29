@@ -8,6 +8,7 @@ at registration, never per render.
 import hashlib
 import inspect
 import json
+import secrets
 from collections.abc import Callable, Iterable
 from enum import Enum
 from typing import (
@@ -35,6 +36,39 @@ from pyjinhx.reactive.backend_health import (
 from pyjinhx.reactive.cache import cache_get, cache_has, cache_put
 from pyjinhx.reactive.keys import coerce_load_key_str, coerce_reactive_key
 from pyjinhx.rendering.session import get_load_context
+
+# The key a held component's class is written under in its dump. Field names
+# cannot start with an underscore, so only an alias can reach it.
+_CLASS_KEY = "__pjx_class__"
+
+
+def _canonical_json(dumped: object) -> str:
+    """``dumped`` as JSON that is the same for equal values."""
+    # Sorted, separator-pinned: dict ordering can't perturb an unchanged state.
+    return json.dumps(dumped, sort_keys=True, separators=(",", ":"))
+
+
+def _add_classes(value: Any, dumped: Any) -> None:
+    """Write the class of every held component under ``value`` into ``dumped``.
+
+    ``dumped`` is the JSON dump of ``value``. Two classes can dump the same
+    fields and still render different templates.
+    """
+    if isinstance(value, BaseComponent) and isinstance(dumped, dict):
+        for name, item in dumped.items():
+            _add_classes(getattr(value, name, None), item)
+        cls = type(value)
+        # A field aliased to this key keeps its value beside the class.
+        dumped[_CLASS_KEY] = [
+            f"{cls.__module__}.{cls.__qualname__}",
+            dumped.get(_CLASS_KEY),
+        ]
+    elif isinstance(value, list | tuple) and isinstance(dumped, list):
+        for item, item_dump in zip(value, dumped, strict=False):
+            _add_classes(item, item_dump)
+    elif isinstance(value, dict) and isinstance(dumped, dict):
+        for key, item in value.items():
+            _add_classes(item, dumped.get(str(key)))
 
 
 class ReactiveComponent(BaseComponent):
@@ -85,13 +119,30 @@ class ReactiveComponent(BaseComponent):
         """Return a SHA-256 hex digest of this instance's output-relevant field values.
 
         Reads nothing but the instance's own fields: no cache lookup and no
-        ``load()`` call, so it is safe to call at any point in a render.
+        ``load()`` call, so it is safe to call at any point in a render. A held
+        component is also dumped with the fields and class of its own type. When
+        a field value cannot be serialised to JSON the digest is random, so it
+        never matches another one.
         """
-        exclude = getattr(type(self), "state_hash_exclude", frozenset({"id"}))
-        payload = self.model_dump(mode="json", exclude=set(exclude))
-        # JSON-mode dump plus sorted, separator-pinned encoding so that dict
-        # ordering and non-JSON-native types can't perturb an unchanged state.
-        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+        exclude = set(getattr(type(self), "state_hash_exclude", frozenset({"id"})))
+        try:
+            declared = _canonical_json(self.model_dump(mode="json", exclude=exclude))
+            # Dumped by its declared type (Slot, BaseComponent) a held component
+            # is only its id, so a change inside it would not reach the digest.
+            held = self.model_dump(mode="json", exclude=exclude, serialize_as_any=True)
+            for name, value in held.items():
+                _add_classes(getattr(self, name, None), value)
+            full = _canonical_json(held)
+        # ValueError also covers a cycle among held components, which pydantic
+        # reports as a plain ValueError rather than PydanticSerializationError.
+        except ValueError:
+            # No stable digest exists for this state. A random one makes the
+            # region count as changed, so it is sent again rather than kept stale.
+            return hashlib.sha256(secrets.token_bytes(16)).hexdigest()
+        # The full dump only adds to the declared one, never replaces it: a
+        # held component's own serializer may leave out the minted id that
+        # would have told two states apart.
+        canonical = declared if full == declared else declared + full
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     def __init_subclass__(

@@ -323,6 +323,17 @@ def test_search_input_carries_the_combobox_attributes(parse_html, session):
     assert "aria-required" not in search_input.attrs
 
 
+def test_search_input_id_is_derived_from_the_root_id(parse_html, session):
+    """Fails when the template drops id="{id}-input" from the search box.
+
+    A <label for> needs the id to name the combobox, and htmx needs it to give
+    focus back to the new box after a swap.
+    """
+    root = _picker(parse_html, session, id="team")
+
+    assert _one(root, "pjx-roster-picker__input").attrs["id"] == "team-input"
+
+
 def test_search_input_is_wired_to_htmx(parse_html, session):
     root = _picker(parse_html, session, id="team")
 

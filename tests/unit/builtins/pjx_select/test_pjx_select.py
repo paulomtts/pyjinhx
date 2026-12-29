@@ -98,7 +98,17 @@ class TestRender:
         html = _html(session, placeholder="Pick a fruit")
         assert "Pick a fruit" in html
         assert "Apple" in html  # still listed as an option
-        assert html.count("Pick a fruit") == 1
+        # The root tag carries it as data-placeholder; inside the root it is
+        # the trigger text once, never an option.
+        content = html[html.index(">") + 1 :]
+        assert content.count("Pick a fruit") == 1
+
+    def test_single_select_root_carries_the_placeholder(self, session):
+        """Fails if the template keeps data-placeholder inside the multiple branch of the root tag."""
+        html = _html(session, placeholder="Pick one")
+        head = html[: html.index(">")]
+        assert "data-multiple" not in head
+        assert 'data-placeholder="Pick one"' in head
 
     def test_trigger_shows_the_selected_label(self, session):
         html = _html(session, value="b")
@@ -167,6 +177,28 @@ class TestRender:
     def test_portal_rejects_a_non_boolean(self):
         with pytest.raises(ValidationError):
             PJXSelect(id="s", name="fruit", options=OPTIONS, portal="yes please")  # type: ignore[arg-type]
+
+    def test_trigger_gets_an_id_from_the_root(self, session):
+        """Fails when the trigger has no ``id="{{ id }}-trigger"``: htmx then
+        cannot give focus back to it after a swap, and no label can name it."""
+        html = _html(session)
+        assert (
+            '<button type="button" class="pjx-select__trigger" id="s-trigger"' in html
+        )
+        assert html.count('id="s-trigger"') == 1
+
+
+@pytest.mark.parametrize("name", ["data-placeholder", "Data-Placeholder"])
+@pytest.mark.parametrize("multiple", [False, True], ids=["single", "multiple"])
+def test_a_callers_data_placeholder_is_the_only_one_on_the_root(
+    session, name, multiple
+):
+    """Fails if the root also writes its own data-placeholder: HTML keeps the
+    first of two, so the built-in text then beats the caller's."""
+    html = _html(session, multiple=multiple, extra_attrs={name: "Escolha"})
+    head = html[: html.index(">")]
+    assert head.lower().count("data-placeholder=") == 1
+    assert f'{name}="Escolha"' in head
 
 
 class TestUnmatchedValueNativeState:

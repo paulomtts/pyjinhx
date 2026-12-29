@@ -1,9 +1,11 @@
+import hashlib
+import json
 import re
 from datetime import date
 from enum import Enum
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from pyjinhx.components.base import BaseComponent, Slot
 from pyjinhx.reactive.component import ReactiveComponent
@@ -267,3 +269,273 @@ def test_a_change_inside_a_held_component_changes_the_hash(region):
     """Fails when a held component's minted id is left out of the hash while the
     rest of it is not dumped: the changed region is then never sent again."""
     assert region("Aberto").state_hash() != region("Pago").state_hash()
+
+
+class Maybe(ReactiveComponent):
+    opt: BaseComponent | None = None
+
+
+class ByName(ReactiveComponent):
+    by_name: dict[str, BaseComponent] = {}  # noqa: RUF012 — pydantic copies the default
+
+
+class ModelTyped(ReactiveComponent):
+    m: BaseModel | None = None
+
+
+class Box(BaseComponent):
+    inner: Slot = ""
+
+
+@pytest.mark.parametrize(
+    "region",
+    [
+        pytest.param(lambda label: Held(status=Badge(id="s", label=label)), id="slot"),
+        pytest.param(
+            lambda label: Held(status=[Badge(id="s", label=label)]), id="list-in-slot"
+        ),
+        pytest.param(
+            lambda label: Maybe(opt=Badge(id="o", label=label)), id="optional"
+        ),
+        pytest.param(
+            lambda label: Listed(badges=[Badge(id="l", label=label)]), id="list-field"
+        ),
+        pytest.param(
+            lambda label: ByName(by_name={"k": Badge(id="d", label=label)}),
+            id="dict-field",
+        ),
+        pytest.param(
+            lambda label: ModelTyped(m=Badge(id="m", label=label)),
+            id="model-typed-field",
+        ),
+        pytest.param(
+            lambda label: Held(status=Box(id="b", inner=Badge(id="s", label=label))),
+            id="nested",
+        ),
+    ],
+)
+def test_a_change_inside_a_held_component_with_an_explicit_id_changes_the_hash(
+    region,
+):
+    """Fails without serialize_as_any=True in state_hash(): a held component is
+    then dumped by its declared type, which is only its id, and an explicit id
+    cannot carry the change."""
+    assert region("Aberto").state_hash() != region("Pago").state_hash()
+
+
+def test_an_unchanged_held_component_with_an_explicit_id_keeps_the_hash():
+    """Fails if the random fallback in state_hash() is applied to values that
+    do serialise: the digest would then vary per instance."""
+    first = Held(status=Badge(id="s", label="Aberto"))
+    second = Held(status=Badge(id="s", label="Aberto"))
+    assert first.state_hash() == second.state_hash()
+
+
+def test_mutating_a_held_component_in_place_changes_the_hash():
+    """Fails without serialize_as_any=True in state_hash(): the mutated label
+    lives inside a Slot-typed value, which is dumped as only its id."""
+    badge = Badge(id="s", label="Aberto")
+    region = Held(status=badge)
+    before = region.state_hash()
+    badge.label = "Pago"
+    assert region.state_hash() != before
+
+
+class Tagged(Inner):
+    tag: str = ""
+
+
+def test_a_subclass_extra_field_on_a_model_typed_field_changes_the_hash():
+    """Fails without serialize_as_any=True in state_hash(): an Inner-typed field
+    holding a subclass drops the subclass's own fields."""
+    assert (
+        Collected(inner=Tagged(tag="x")).state_hash()
+        != Collected(inner=Tagged(tag="y")).state_hash()
+    )
+
+
+class Opaque:
+    """A plain class JSON has no encoding for."""
+
+
+class Raw(BaseComponent):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    thing: Opaque
+
+
+def test_a_held_component_json_cannot_serialise_does_not_raise():
+    """Fails without the except PydanticSerializationError in state_hash():
+    dumping the held component by its real class reaches the Opaque field."""
+    region = Held(status=Raw(id="r", thing=Opaque()))
+    assert re.fullmatch(r"[0-9a-f]{64}", region.state_hash())
+
+
+def test_an_unserialisable_value_inside_a_list_in_a_slot_does_not_raise():
+    """Fails without the except PydanticSerializationError in state_hash():
+    the Opaque field is reached at any depth."""
+    region = Held(status=[Badge(id="s"), Raw(id="r", thing=Opaque())])
+    assert re.fullmatch(r"[0-9a-f]{64}", region.state_hash())
+
+
+def test_a_held_component_json_cannot_serialise_never_compares_equal():
+    """Fails if the fallback in state_hash() is deterministic: the region must
+    count as changed on every call, so it is always sent again."""
+    region = Held(status=Raw(id="r", thing=Opaque()))
+    assert region.state_hash() != region.state_hash()
+
+
+def test_an_instance_without_held_components_hashes_exactly_as_before():
+    """Fails if state_hash() changes its canonical encoding or its top-level
+    exclude for an instance that holds no component."""
+    collected = Collected(
+        id="c", tags=["a", "b"], meta={"x": 1}, inner=Inner(label="z"), note="n"
+    )
+    canonical = json.dumps(
+        collected.model_dump(mode="json", exclude={"id"}),
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    expected = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    assert collected.state_hash() == expected
+
+
+MINTED_SHAPES = [
+    pytest.param(lambda label: Held(status=Badge(label=label)), id="slot"),
+    pytest.param(lambda label: Held(status=[Badge(label=label)]), id="list-in-slot"),
+    pytest.param(lambda label: Maybe(opt=Badge(label=label)), id="component-field"),
+    pytest.param(lambda label: Listed(badges=[Badge(label=label)]), id="list-field"),
+    pytest.param(
+        lambda label: ByName(by_name={"k": Badge(label=label)}), id="dict-field"
+    ),
+    pytest.param(lambda label: Held(status=Box(inner=Badge(label=label))), id="nested"),
+]
+
+
+@pytest.mark.parametrize("region", MINTED_SHAPES)
+def test_a_changed_held_component_with_a_minted_id_changes_the_hash(region):
+    """Fails if a held component is left out of the digest: its changed label is
+    then never sent again."""
+    assert region("Aberto").state_hash() != region("Pago").state_hash()
+
+
+def test_an_explicit_id_on_a_held_component_still_counts():
+    """Fails if a held component's id is left out of the digest."""
+    assert (
+        Held(status=Badge(id="a")).state_hash()
+        != Held(status=Badge(id="b")).state_hash()
+    )
+    assert (
+        Held(status=Box(id="b", inner=Badge(id="a"))).state_hash()
+        != Held(status=Box(id="c", inner=Badge(id="a"))).state_hash()
+    )
+
+
+def test_a_region_holding_components_hashes_the_declared_dump_then_the_full_one():
+    """Fails if the full dump replaces the declared one: a held component whose
+    serializer leaves its minted id out could then hide a change."""
+    region = Held(status=Box(id="b", inner=Badge(id="s", label="x")))
+    badge = {"id": "s", "label": "x", "__pjx_class__": [f"{__name__}.Badge", None]}
+    box = {"id": "b", "inner": badge, "__pjx_class__": [f"{__name__}.Box", None]}
+    canonical = "".join(
+        json.dumps({"status": status}, sort_keys=True, separators=(",", ":"))
+        for status in ({"id": "b"}, box)
+    )
+    expected = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    assert region.state_hash() == expected
+
+
+def test_state_hash_leaves_held_ids_untouched():
+    """Fails if hashing edits the held component instead of its dump."""
+    badge = Badge()
+    minted = badge.id
+    Held(status=badge).state_hash()
+    assert badge.id == minted
+    assert "id" not in badge.model_fields_set
+
+
+def test_an_id_minted_for_an_empty_id_still_counts():
+    """Fails if the id a validator minted for id="" is left out of the digest."""
+    assert (
+        Held(status=Badge(id="")).state_hash() != Held(status=Badge(id="")).state_hash()
+    )
+
+
+def test_an_id_assigned_after_construction_still_counts():
+    """Fails if an id set after construction is left out of the digest."""
+    first, second = Badge(), Badge()
+    first.id = "a"
+    second.id = "b"
+    assert Held(status=first).state_hash() != Held(status=second).state_hash()
+
+
+def test_a_region_that_hashes_its_own_minted_id_still_does():
+    """Fails if the top-level id is dropped: state_hash_exclude alone governs it,
+    and a class that excludes nothing hashes it."""
+
+    class Bare(ReactiveComponent):
+        state_hash_exclude = frozenset()
+
+    assert Bare().state_hash() != Bare().state_hash()
+
+
+class ByStatus(ReactiveComponent):
+    by_status: dict[Status, BaseComponent] = {}  # noqa: RUF012 — pydantic copies the default
+
+
+def test_a_dict_key_whose_json_form_is_not_its_str_still_counts():
+    """Fails if a held component under a key whose str() is not its JSON form is
+    left out of the digest."""
+    assert (
+        ByStatus(by_status={Status.OPEN: Badge()}).state_hash()
+        != ByStatus(by_status={Status.OPEN: Badge()}).state_hash()
+    )
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        pytest.param('<input value="pjx-{n}">', id="value"),
+        pytest.param('<a href="pjx-{n}">x</a>', id="href"),
+        pytest.param("<i data-row='pjx-{n}'></i>", id="data-row"),
+        pytest.param('<i title="pjx-{n}"></i>', id="title"),
+    ],
+)
+def test_lookalikes_in_attributes_that_name_no_id_still_count(markup):
+    """Fails if every attribute value is blanked: a real change such as
+    value="pjx-12" to "pjx-13" is then missed."""
+    assert (
+        Held(status=markup.format(n=12)).state_hash()
+        != Held(status=markup.format(n=13)).state_hash()
+    )
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        pytest.param('<code>&lt;div id="pjx-{n}"&gt;</code>', id="code-sample"),
+        pytest.param('<p>Write id="pjx-{n}" here</p>', id="element-text"),
+        pytest.param("""<i title='see id="pjx-{n}"'>x</i>""", id="in-another-value"),
+        pytest.param('<div id="pjx-{n}" class="a', id="unterminated-value"),
+        pytest.param('<div id="pjx-{n}"', id="unclosed-tag"),
+        pytest.param('<b title="a"\xa0id="pjx-{n}">', id="non-ascii-space"),
+        pytest.param("pjx-{n}", id="bare-text"),
+        pytest.param('<i id="pjx-{n}a">', id="word-after-digits"),
+    ],
+)
+def test_lookalikes_outside_a_parsed_start_tag_still_count(markup):
+    """Fails if slot text is searched for id attributes without first parsing a
+    whole start tag: a change that only looks like a minted id is then missed."""
+    assert (
+        Held(status=markup.format(n=1)).state_hash()
+        != Held(status=markup.format(n=2)).state_hash()
+    )
+
+
+def test_a_plain_string_field_is_never_blanked():
+    """Fails if non-slot strings are blanked: a plain str field is text that is
+    escaped on render, never markup."""
+    assert (
+        Card(title='<i id="pjx-1">').state_hash()
+        != Card(title='<i id="pjx-2">').state_hash()
+    )

@@ -1,6 +1,6 @@
 {% set selected_values = (value if value is not none else []) if multiple else ([value] if value is not none else []) -%}
 {% set selected_options = options | selectattr("value", "in", selected_values) | list -%}
-<div id="{{ id }}" class="pjx-select{% if class_name %} {{ class_name }}{% endif %}" data-pjx-select data-name="{{ name }}"{% if multiple %} data-multiple data-placeholder="{{ placeholder }}"{% endif %}{% if disabled %} data-disabled{% endif %}{% if portal %} data-pjx-select-portal{% endif %}{% for extra_name, extra_value in extra_attrs.items() %} {{ extra_name }}="{{ extra_value }}"{% endfor %}>
+<div id="{{ id }}" class="pjx-select{% if class_name %} {{ class_name }}{% endif %}" data-pjx-select data-name="{{ name }}"{% if multiple %} data-multiple{% endif %}{% if "data-placeholder" not in extra_attrs | map("lower") %} data-placeholder="{{ placeholder }}"{% endif %}{% if disabled %} data-disabled{% endif %}{% if portal %} data-pjx-select-portal{% endif %}{% for extra_name, extra_value in extra_attrs.items() %} {{ extra_name }}="{{ extra_value }}"{% endfor %}>
   <select name="{{ name }}"{% if multiple %} multiple{% endif %} hidden{% if disabled %} disabled{% endif %}{% if required %} required{% endif %}>
     {#- A value matching no option renders unselected (by design), but a
         native <select> with no option[selected] otherwise defaults its live
@@ -11,7 +11,7 @@
     {% if not multiple and not selected_options %}<option value="" selected disabled hidden></option>{% endif %}{% for option in options %}<option value="{{ option.value }}"{% if option.value in selected_values %} selected{% endif %}>{{ option.label }}</option>
     {% endfor %}
   </select>
-  <button type="button" class="pjx-select__trigger" data-pjx-select-trigger aria-haspopup="listbox" aria-expanded="false"{% if required %} aria-required="true"{% endif %}{% if disabled %} disabled{% endif %}>
+  <button type="button" class="pjx-select__trigger" id="{{ id }}-trigger" data-pjx-select-trigger aria-haspopup="listbox" aria-expanded="false"{% if required %} aria-required="true"{% endif %}{% if disabled %} disabled{% endif %}>
     {#- The chip row lives *inside* .pjx-select__label rather than replacing it,
         so the JS keeps one node to rewrite in both modes. Chips reuse
         PJXChipInput's classes but deliberately omit its remove button and
@@ -27,7 +27,7 @@
         the contract, and test_filter_threshold_matches_the_template guards
         the two staying in step. Sits outside .pjx-select__options on purpose
         — it must never scroll away with the list it filters. -#}
-    {% if options | length > 8 %}<input type="search" class="pjx-select__filter" data-pjx-select-filter placeholder="{{ filter_placeholder }}" aria-label="{{ filter_placeholder }}" autocomplete="off"{% if disabled %} disabled{% endif %}>
+    {% if options | length > 8 %}<input type="search" class="pjx-select__filter" id="{{ id }}-filter" data-pjx-select-filter placeholder="{{ filter_placeholder }}" aria-label="{{ filter_placeholder }}" autocomplete="off"{% if disabled %} disabled{% endif %}>
     {% endif %}
     <div class="pjx-select__options" role="listbox">
       {% for option in options %}<button type="button" class="pjx-select__option" data-pjx-select-option data-value="{{ option.value }}" aria-selected="{{ 'true' if option.value in selected_values else 'false' }}" role="option">{% if multiple %}<input type="checkbox"{% if disabled %} disabled{% endif %}{% if option.value in selected_values %} checked{% endif %} class="pjx-select__checkbox" tabindex="-1" aria-hidden="true">{% endif %}{{ option.label }}</button>

@@ -73,6 +73,10 @@ _quiet_collisions_except: ContextVar[str | None] = ContextVar(
 # _environment_cache_lock further down this file.
 _dev_strict = False
 _dev_strict_lock = threading.Lock()
+# Same rule as the strict bit above: process-wide dev configuration that the
+# render side reads, held here because the render side may not import dev.
+_dev_enabled = False
+_dev_enabled_lock = threading.Lock()
 
 
 logger = logging.getLogger("pyjinhx")
@@ -415,6 +419,23 @@ def set_dev_strict(strict: bool) -> None:
     global _dev_strict
     with _dev_strict_lock:
         _dev_strict = strict
+
+
+def get_dev_enabled() -> bool:
+    """Return whether reactive dev mode is on, process-wide."""
+    with _dev_enabled_lock:
+        return _dev_enabled
+
+
+def set_dev_enabled(enabled: bool) -> None:
+    """Record whether reactive dev mode is on.
+
+    Args:
+        enabled: True while dev.enable_reactive_dev() is in effect.
+    """
+    global _dev_enabled
+    with _dev_enabled_lock:
+        _dev_enabled = enabled
 
 
 def get_dirtied() -> set[str]:

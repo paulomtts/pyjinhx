@@ -921,7 +921,7 @@ A `<tr>` for either the head or body section. When `selectable=True`, a checkbox
 
 ### PJXConfirmDialog
 
-Styled stand-in for `window.confirm()`. Mount one per page; every `hx-confirm="…"` then asks through it, and `pjx.confirm(message, {danger, okLabel, cancelLabel})` returns a promise of `true`/`false`. **Assets:** `pjx_confirm_dialog.css`, `pjx_confirm_dialog.js`.
+Styled stand-in for `window.confirm()`. Mount one per page; every `hx-confirm="…"` then asks through it, and `pjx.confirm(message, {danger, okLabel, cancelLabel, type})` returns a promise of `true`/`false`. **Assets:** `pjx_confirm_dialog.css`, `pjx_confirm_dialog.js`.
 
 ```html
 <PJXConfirmDialog id="confirm"/>
@@ -934,17 +934,20 @@ Styled stand-in for `window.confirm()`. Mount one per page; every `hx-confirm="�
     | --- | --- | --- | --- |
     | `confirm_label` | `str` | `"Confirm"` | OK button text. `data-pjx-confirm-ok` on the requesting element overrides it for that request. |
     | `cancel_label` | `str` | `"Cancel"` | Cancel button text. `data-pjx-confirm-cancel` overrides it. |
+    | `type_label` | `str` | `"Type {text} to confirm"` | Label of the box shown when a confirm asks for typing. Every `{text}` is replaced by the text to type. |
     | `class_name` | `AttrValue` | `""` | Appended to the root's classes. |
 
     `data-pjx-confirm-danger` on the requesting element styles OK as a destructive action. A `<form data-confirm="…">` without htmx asks the same way before it submits.
 
-    If an htmx swap replaces the requesting element while the dialog is open, OK sends nothing when that element had no id (`pjx:confirm:stale` fires, see below). Otherwise it sends the request from the element that now has the same id, but only when that element would send the same request: same tag, verb, URL, form values (`hx-include` too), question, and the same `hx-vals`, `hx-vars`, `hx-headers`, `hx-ext`, `hx-params`, `hx-encoding`, `hx-request`, `hx-prompt`, `hx-target`, `hx-swap`, `hx-select`, `hx-boost`, `hx-push-url` and `hx-replace-url`, and every `hx-on*` handler on it and its ancestors (also as `data-hx-*`), and only when it is not disabled or under `hx-disable`. A request made with `htmx.ajax()` and options of its own (`values`, `target`, `swap`, `headers`, `select`, `handler`, …) is never sent again, since those options are not on the element. A form submitted with a named button is never sent again, since its replacement cannot add that button's name and value. Otherwise nothing is sent and `pjx:confirm:stale` fires, on that element if there is one, else on `document`, with `detail = {elt, replacement, verb, path}` (`elt` is the removed element, `replacement` the element with its id or `null`).
+    `data-pjx-confirm-type="<text>"` on the requesting element (an `hx-confirm` element or a `<form data-confirm="…">`), or on the element it inherits `hx-confirm` from, or `type` in `pjx.confirm()`, asks the user to type that text before OK works. The dialog shows a labelled text box and moves focus to it. OK stays disabled until the box holds exactly the text: no trimming, no case folding. Enter in the box confirms once it matches and does nothing before. The box is emptied each time the dialog opens. An empty value asks for nothing. Without a mounted dialog, `pjx.confirm` falls back to `window.confirm(message)`, which cannot ask for typing.
+
+    If an htmx swap replaces the requesting element while the dialog is open, OK sends nothing when that element had no id (`pjx:confirm:stale` fires, see below). Otherwise it sends the request from the element that now has the same id, but only when that element would send the same request: same tag, verb, URL, form values (`hx-include` too), question, text to type (`data-pjx-confirm-type`), and the same `hx-vals`, `hx-vars`, `hx-headers`, `hx-ext`, `hx-params`, `hx-encoding`, `hx-request`, `hx-prompt`, `hx-target`, `hx-swap`, `hx-select`, `hx-boost`, `hx-push-url` and `hx-replace-url`, and every `hx-on*` handler on it and its ancestors (also as `data-hx-*`), and only when it is not disabled or under `hx-disable`. A request made with `htmx.ajax()` and options of its own (`values`, `target`, `swap`, `headers`, `select`, `handler`, …) is never sent again, since those options are not on the element. A form submitted with a named button is never sent again, since its replacement cannot add that button's name and value. Otherwise nothing is sent and `pjx:confirm:stale` fires, on that element if there is one, else on `document`, with `detail = {elt, replacement, verb, path}` (`elt` is the removed element, `replacement` the element with its id or `null`).
 
 ??? note "DOM & classes"
 
-    Root `dialog.pjx-confirm-dialog[data-pjx-dialog="confirm"]`, opened with `showModal()`. Escape or Cancel resolves `false`.
+    Root `dialog.pjx-confirm-dialog[data-pjx-dialog="confirm"]`, opened with `showModal()`. Escape or Cancel resolves `false`. The root carries `data-pjx-type-label`, holding `type_label`, only when `type_label` is not the default.
 
-    **Classes:** `pjx-confirm-dialog`, `pjx-confirm-dialog__card`, `pjx-confirm-dialog__message`, `pjx-confirm-dialog__actions`, `pjx-confirm-dialog__ok` (`pjx-confirm-dialog__ok--danger`), `pjx-confirm-dialog__cancel`.
+    **Classes:** `pjx-confirm-dialog`, `pjx-confirm-dialog__card`, `pjx-confirm-dialog__message`, `pjx-confirm-dialog__type`, `pjx-confirm-dialog__type-label`, `pjx-confirm-dialog__type-input`, `pjx-confirm-dialog__actions`, `pjx-confirm-dialog__ok` (`pjx-confirm-dialog__ok--danger`), `pjx-confirm-dialog__cancel`.
 
 ### PJXDrawer
 
@@ -994,6 +997,7 @@ Styled stand-in for `window.confirm()`. Mount one per page; every `hx-confirm="�
     `data-pjx-open-on-mount`, `data-pjx-remove-on-close` reflect lifecycle props.
     Events: `pjx:drawer:before-open`*, `pjx:drawer:open`, `pjx:drawer:before-close`*, `pjx:drawer:close` — `*` = cancelable, `detail = {reason, trigger}`, `reason ∈ escape|backdrop|api|trigger`.
     API: `pjx.drawer.open(id)`, `pjx.drawer.close(id)`.
+    The `pjx:close` event closes drawers the same way it closes modals; see "Closing from the server" under [PJXModal](#pjxmodal). One header can list modal and drawer ids together: `{"pjx:close": {"ids": ["my-modal", "my-drawer"]}}`.
 
     **Classes:** `pjx-drawer`; side modifiers `pjx-drawer--left`, `--right`, `--bottom`; closing state `pjx-drawer--closing`. The inner layout classes (`__header`, `__title`, `__close`, `__body`, `__footer`) belong to the part components — see below.
 
@@ -1216,6 +1220,18 @@ Native `<dialog>` shell. Compose with `PJXModalHeader`, `PJXModalBody`, and `PJX
     `pjx:modal:before-close`*, `pjx:modal:close` — `*` = cancelable, `detail = {reason, trigger}`,
     `reason ∈ escape|backdrop|api|trigger`. API: `pjx.modal.open(id)`, `pjx.modal.close(id)`.
 
+    **Closing from the server.** A response can close the modal once its request succeeds:
+
+    ```python
+    import json
+
+    response.headers["HX-Trigger-After-Settle"] = json.dumps(
+        {"pjx:close": {"ids": ["my-modal"]}}
+    )
+    ```
+
+    htmx fires the `pjx:close` event, and each listed modal closes through `pjx.modal.close(id)`: `pjx:modal:before-close` can refuse, `reason` is `"api"`, and focus returns to the element that opened it. Unknown or closed ids are ignored. Use `HX-Trigger-After-Settle`, not `HX-Trigger`: `HX-Trigger` fires before the swap, so focus would return to the page behind before the response has updated it. From JS: `window.dispatchEvent(new CustomEvent("pjx:close", {detail: {ids: ["my-modal"]}}))`.
+
     **Classes:** `pjx-modal`; closing state `pjx-modal--closing`; `pjx-modal__box`. Part-component classes (`__header`, `__title`, `__close`, `__body`, `__footer`) belong to the respective part components below.
 
     The open and close animations fade and slide the dialog by `0.5rem`. The slide moves the dialog's `top` and `bottom`, never a transform, because a transform makes it the containing block of every `position: fixed` box inside it, and a portalled panel (`PJXPopover`, `PJXDropdown`, `PJXSelect`, `PJXRosterPicker`, `PJXTooltip` with `portal=True`) would then be offset and clipped by the dialog. A panel opened during the slide is placed again next to its trigger when the slide ends. The slide starts from the default centring (`inset: 0`), so an app that places the dialog with its own `top` sees a longer slide. Those components still line up with their trigger when an app puts its own `transform`, `translate`, `filter`, `contain`, `will-change` or anything else that makes the dialog hold fixed boxes on it, but the dialog's `overflow` then clips them like any other content.
@@ -1339,7 +1355,7 @@ Fixed-position toast. **Assets:** `pjx_notification.css`, `pjx_notification.js`.
     | --- | --- | --- | --- |
     | `content` | `str \| BaseComponent` | `""` | Message body. |
     | `corner` | literal | `"top-right"` | `top-right`, `top-left`, `bottom-right`, `bottom-left`. |
-    | `timeout` | `int` | `5000` | Auto-dismiss ms; `0` disables. Rendered as `data-timeout`. |
+    | `timeout` | `int` | `5000` | Auto-dismiss ms; `0` disables. Rendered as `data-timeout`. The timer pauses once the pointer moves over the notification, or while focus is inside it, and continues with the time that was left once both have left. A notification that shows up under a pointer that does not move counts down as usual. |
     | `autoshow` | `bool` | `True` | When `True`, adds `data-pjx-autoshow`; JS shows the notification as soon as it mounts. |
     | `dismiss_label` | `str` | `"Dismiss"` | `aria-label` for the dismiss button. |
 
@@ -1520,7 +1536,7 @@ HX-Trigger-driven toast container singleton. Mount once in the layout. **Assets:
     | Field | Type | Default | Description |
     | --- | --- | --- | --- |
     | `position` | literal | `"bottom-right"` | `top-right`, `top-left`, `bottom-right`, `bottom-left`. |
-    | `timeout` | `int` | `4000` | Default auto-dismiss ms; `0` disables. |
+    | `timeout` | `int` | `4000` | Default auto-dismiss ms; `0` disables. The timer of each toast pauses once the pointer moves over it, or while focus is inside it, and continues with the time that was left once both have left. A toast that shows up under a pointer that does not move counts down as usual. |
     | `dismiss_label` | `str` | `"Dismiss"` | `aria-label` for dismiss buttons on individual toasts. |
     | `event_name` | `str` | `"pjx:toast"` | Custom event name to listen for (wired on mount). |
 
@@ -1592,6 +1608,7 @@ Composable tooltip shell. Compose with `PJXTooltipTrigger` and `PJXTooltipConten
     | `placement` | literal | `"top"` | `top`, `bottom`, `start`, `end` → `data-pjx-tooltip-placement`. |
     | `backdrop` | `bool` | `False` | Dim the rest of the page while the tip is open (attention-grabbing hover cards). |
     | `portal` | `bool` | `False` | Reparent the tip to `document.body`, or to the open modal dialog that holds it, while shown, so a clipping ancestor can't cut it off. |
+    | `hoverable` | `bool` | `False` | Let the pointer move from the trigger onto the shown tip, which stays open while the pointer is on either. |
     | `content` | `str \| BaseComponent` | `""` | Children: compose `PJXTooltipTrigger` + `PJXTooltipContent` here. |
 
 ??? note "Style tokens"
@@ -1615,7 +1632,7 @@ Composable tooltip shell. Compose with `PJXTooltipTrigger` and `PJXTooltipConten
 
     Root `.pjx-tooltip` `<span>`. `data-pjx-tooltip-placement` drives JS positioning. Tip shows on `mouseover` anywhere inside `.pjx-tooltip` root, or on `focusin` of `.pjx-tooltip__trigger`; hides on `mouseout`/`focusout`; repositions on `scroll` and when an animation around the trigger ends (a drawer that slides in after `showModal()` focused a trigger inside it). The JS sets `aria-describedby` at runtime when the tip is shown. No JS API (`pjx._tooltipWired` guard only).
 
-    The tip never takes the pointer, so it does not block what lies under it. `Escape` hides the open tip without moving the pointer or focus; inside a modal dialog that press does not also close the dialog. A dismissed tip stays hidden only while the pointer stays on the tooltip or focus stays on the trigger: leaving either, or focusing the trigger again, ends the dismissal.
+    By default the tip never takes the pointer, so it does not block what lies under it; without `hoverable` the tooltip does not fully meet WCAG 1.4.13 (Content on Hover or Focus: hoverable). With `hoverable=True` the root carries `data-pjx-tooltip-hoverable`, the pointer can cross the gap from the trigger onto the shown tip, portalled or not, and the tip stays open while the pointer is on the tip or the trigger; it hides when the pointer leaves both. A hoverable tip covers what lies under it while shown, so do not use it on stacked controls or over a graph. `Escape` hides the open tip without moving the pointer or focus; inside a modal dialog that press does not also close the dialog. A dismissed tip stays hidden only while the pointer stays on the tooltip or focus stays on the trigger: leaving either, or focusing the trigger again, ends the dismissal.
 
     With `backdrop=True` the root also renders a `.pjx-tooltip__backdrop` `<span>` (`data-pjx-tooltip-backdrop`, `hidden`) that the same show/hide lifecycle fades in and out via `.pjx-tooltip__backdrop--visible`. It is `position: fixed` and `pointer-events: none`, sits below the tip at `--pjx-tooltip-backdrop-z`, and lifts `.pjx-tooltip__trigger` above itself while open.
 
@@ -1653,7 +1670,7 @@ The floating tip body. **Assets:** `pjx_tooltip_content.css`.
 
 ??? note "DOM & classes"
 
-    `<span class="pjx-tooltip__tip" role="tooltip" hidden>`. The JS removes `hidden` and adds `.pjx-tooltip__tip--visible` on show. Place inside a `PJXTooltip` shell.
+    `<span class="pjx-tooltip__tip" role="tooltip" hidden>`. The JS removes `hidden` and adds `.pjx-tooltip__tip--visible` on show. Place inside a `PJXTooltip` shell. The tip ignores the pointer unless its `PJXTooltip` is `hoverable`: then the JS also sets `data-pjx-tooltip-hoverable` on the tip, a shown tip takes pointer events (a hidden one does not), and its `::before` spans the `--pjx-tooltip-gap` around it, so the pointer can cross from the trigger onto the tip.
 
     **Classes:** `pjx-tooltip__tip`.
 
@@ -2546,6 +2563,8 @@ Thin shell that wraps a composed tab layout. Compose with [`PJXTabList`](#pjxtab
 
     When an htmx swap replaces tabs or panels inside a group that stays on the page, the group links the new tabs on `htmx:afterSettle` and selects again: the tab that was selected before if its id is still there, else a tab rendered `selected`, else the first. That fires `pjx:reveal` with `reason: "api"` on the shown panel, unless the same panel element was already shown.
 
+    **Nesting.** A `PJXTabGroup` may sit inside a `PJXTabPanel` of another group; each group selects, roves with the arrow keys and reselects after a swap only among its own tabs and panels.
+
     **Classes:** `pjx-tab-group`.
 
 ??? note "Python"
@@ -2768,7 +2787,7 @@ Tag-style multi-value input. Each chip carries its own `<input type="hidden">` s
 
     Root `div.pjx-chip-input[data-pjx-chip-input][data-name][data-remove-label]`; state: `[data-disabled]`.
     Each chip: `span.pjx-chip-input__chip[data-pjx-chip]` containing a `.pjx-chip-input__label`, `input[type=hidden]`, and (when enabled) `button.pjx-chip-input__remove[data-pjx-chip-remove]`.
-    Text field: `input.pjx-chip-input__field`.
+    Text field: `input.pjx-chip-input__field` with id `{{ id }}-field` (only rendered when not disabled), so a `<label for>` such as `PJXFormField(for_id=...)` can name it. The id is derived from the root id; it stays the same across re-renders, and so lets htmx give focus back after a swap, only when you pass an explicit `id=`.
     Events (bubble from root): `pjx:chip-input:before-add`* (detail `{value}`), `pjx:chip-input:add`, `pjx:chip-input:before-remove`* (detail `{value}`), `pjx:chip-input:remove` — `*` = cancelable. Commit triggers: `Enter`, `,`, `focusout`, `submit` (form submit commits pending text); Backspace on empty field removes the last chip.
 
     **Classes:** `pjx-chip-input`, `pjx-chip-input__chip`, `pjx-chip-input__label`, `pjx-chip-input__remove`, `pjx-chip-input__field`.
@@ -2792,6 +2811,14 @@ Labelled control wrapper with help text and error state. **Assets:** `pjx_form_f
 ```html
 <PJXFormField label="Email address" for_id="demo-email" help="We'll never share your email with anyone." required="true">
   <input id="demo-email" type="email" name="email" placeholder="you@example.com">
+</PJXFormField>
+```
+
+To label a builtin's inner control, point `for_id` at its derived id (see each builtin's DOM note) and give the builtin an explicit `id`:
+
+```html
+<PJXFormField label="Tags" for_id="tags-field">
+  <PJXChipInput id="tags" name="tags" placeholder="Add tag…"/>
 </PJXFormField>
 ```
 
@@ -2940,7 +2967,7 @@ Pill-style radio group for mutually exclusive options. **Assets:** `pjx_segmente
 
 ??? note "DOM & classes"
 
-    Root `div.pjx-segmented-control[role="radiogroup"]`. Each option: `label.pjx-segmented-control__segment` > `input[type=radio].pjx-segmented-control__input` (visually hidden, `clip-path: inset(50%)`) + `span.pjx-segmented-control__text`. CSS keys on `:checked + .pjx-segmented-control__text` for the active segment. No JS API.
+    Root `div.pjx-segmented-control[role="radiogroup"]`. Each option: `label.pjx-segmented-control__segment` > `input[type=radio].pjx-segmented-control__input` (visually hidden, `clip-path: inset(50%)`) with id `{{ id }}-option-{n}`, where `n` is the 0-based position in `options`, + `span.pjx-segmented-control__text`. The ids are derived from the root id and stay the same across re-renders only when you pass an explicit `id=`; with one, htmx gives focus back to the same radio after a swap. The id follows the position, not the value: if the options change order between renders, focus goes to the radio now at that position. CSS keys on `:checked + .pjx-segmented-control__text` for the active segment. No JS API.
 
     **Classes:** `pjx-segmented-control`, `pjx-segmented-control__segment`, `pjx-segmented-control__input`, `pjx-segmented-control__text`.
 
@@ -3005,13 +3032,24 @@ A styled replacement for a bare `<select>`, single-choice or multi. A hidden nat
 
 ??? note "DOM & classes"
 
-    Root `[data-pjx-select]`, carrying `data-name`, plus `data-multiple` and `data-placeholder` in multi mode, `data-disabled` when disabled, and `data-pjx-select-portal` when `portal=True`. Trigger: `[data-pjx-select-trigger]` with `aria-haspopup="listbox"`, `aria-expanded` synced by JS, `aria-required="true"` when `required=True`, and `aria-invalid`/`pjx-select--invalid` set by JS after a failed constraint check (cleared on the next real selection). Panel: `[data-pjx-select-panel]` with `role="listbox"`, `hidden` when closed; opening always sets its width to match the trigger's rendered width and writes inline `left`/`top` on top of that only when the panel would otherwise overflow the viewport (flip/clamp), removing everything on close. Options: `[data-pjx-select-option]` with `data-value`, `role="option"`, and `aria-selected` as the selection state. Filter: `[data-pjx-select-filter]`, named by `aria-label` (from `filter_placeholder`), presentation-only — it hides option buttons and never changes selection; opening focuses it when present, from either a mouse or a keyboard open. A hidden native `<select name="…">` inside the root is the form's source of truth and is re-derived from the option buttons on every change, dispatching real `change`/`input` events on itself so `hx-trigger="change from:select"` and vanilla listeners still fire; without JS it submits on its own.
+    Root `[data-pjx-select]`, carrying `data-name`, `data-placeholder`, plus `data-multiple` in multi mode, `data-disabled` when disabled, and `data-pjx-select-portal` when `portal=True`. Trigger: `[data-pjx-select-trigger]` with id `{{ id }}-trigger`, `aria-haspopup="listbox"`, `aria-expanded` synced by JS, `aria-required="true"` when `required=True`, and `aria-invalid`/`pjx-select--invalid` set by JS after a failed constraint check (cleared on the next selection, by the user or by `pjx.select.set`). Panel: `[data-pjx-select-panel]` with `role="listbox"`, `hidden` when closed; opening always sets its width to match the trigger's rendered width and writes inline `left`/`top` on top of that only when the panel would otherwise overflow the viewport (flip/clamp), removing everything on close. Options: `[data-pjx-select-option]` with `data-value`, `role="option"`, and `aria-selected` as the selection state. Filter: `[data-pjx-select-filter]` with id `{{ id }}-filter` (only rendered for more than 8 options), named by `aria-label` (from `filter_placeholder`), presentation-only — it hides option buttons and never changes selection; opening focuses it when present, from either a mouse or a keyboard open. A hidden native `<select name="…">` inside the root is the form's source of truth and is re-derived from the option buttons on every change, dispatching real `change`/`input` events on itself so `hx-trigger="change from:select"` and vanilla listeners still fire; without JS it submits on its own. The trigger and filter ids are derived from the root id and stay the same across re-renders only when you pass an explicit `id=`; with one, htmx gives focus back to the trigger or filter after a swap. With `portal=True` the ids move with the root, so they stay unique.
 
     With `portal=True`, opening reparents the whole root (not just the panel) to `document.body`, fixed at its pre-move screen position so the trigger doesn't visibly jump, and moves it back to its original parent on close — the same escape hatch `PJXTooltip`'s `portal` prop offers for a clipping `overflow: hidden`/`auto` ancestor. Inside an open modal `<dialog>` (`PJXModal`, `PJXDrawer`, or any `showModal()` dialog) the root moves into that dialog instead, because anything on `document.body` sits behind the dialog's top layer.
 
     Keyboard: ArrowDown/ArrowUp/Home/End move focus among options (wrapping); ArrowDown/ArrowUp/Enter/Space on the trigger open the panel and focus the filter input if present, otherwise an edge option; type-ahead jumps to the next option whose label starts with the typed prefix (case-insensitive, buffer resets after a pause); Enter/Space selects and closes in single mode, toggles and stays open in multi mode; Escape closes and returns focus to the trigger from anywhere inside the root, including the filter input.
 
     **Classes:** `pjx-select`, `pjx-select__trigger`, `pjx-select__label`, `pjx-select__chips`, `pjx-select__panel`, `pjx-select__filter`, `pjx-select__option`, `pjx-select__checkbox`. Chips reuse `pjx-chip-input__chip` / `pjx-chip-input__label`.
+
+??? note "JavaScript API"
+
+    | Call | Returns |
+    | --- | --- |
+    | `pjx.select.get(root)` | The selected option's value as a string, `""` when nothing is selected. With `multiple`, a new array of the selected values in option order, `[]` when none. |
+    | `pjx.select.set(root, value, {silent})` | `undefined`. Selects the option whose value equals `String(value)` and unselects the rest; with `multiple`, `value` is a list. A value with no option, or `null`, selects nothing. The options, checkboxes, native `<select>` and trigger label are updated first, then one `input` and one `change` fire on the native `<select>`. |
+    | `pjx.select.open(root)` | `true`. Opens the panel, as a click on the trigger does, and moves a `portal` select out. Focus does not move. |
+    | `pjx.select.close(root)` | `true`. Closes the panel, clears the filter and puts a `portal` select back. Focus moves to the trigger only when it was in the panel. |
+
+    `open` returns `false` and changes nothing when the select is disabled. `set` never moves focus and leaves an open panel open. `{ silent: true }` sets the value without the `input` and `change` events: a `change` listener that calls `set` needs it, or it calls itself without end. `set` also changes a disabled select: `disabled` stops the user, not your code. After an htmx swap replaces the select, look the root up again; a call on the old, detached root changes nothing on the page. All four throw `Error("pjx.select.<name>: expected a select root ([data-pjx-select])")` when `root` is anything but the select root.
 
 ??? note "Python"
 
@@ -3061,7 +3099,7 @@ Accessible on/off toggle backed by a visually-hidden checkbox. **Assets:** `pjx_
 
 ??? note "DOM & classes"
 
-    Root `label.pjx-toggle-switch` wrapping a visually-hidden `input[type=checkbox].pjx-toggle-switch__input` (uses `clip-path: inset(50%)`, not `display:none` — keeps focus and click). CSS keys on `:checked + .pjx-toggle-switch__track` for the active state and `:focus-visible + .pjx-toggle-switch__track` for the ring. No JS API.
+    Root `label.pjx-toggle-switch` wrapping a visually-hidden `input[type=checkbox].pjx-toggle-switch__input` with id `{{ id }}-input` (uses `clip-path: inset(50%)`, not `display:none` — keeps focus and click). The id is derived from the root id and stays the same across re-renders only when you pass an explicit `id=`; with one, htmx gives focus back to the checkbox after a swap. CSS keys on `:checked + .pjx-toggle-switch__track` for the active state and `:focus-visible + .pjx-toggle-switch__track` for the ring. No JS API.
 
     **Classes:** `pjx-toggle-switch`, `pjx-toggle-switch__input`, `pjx-toggle-switch__track`, `pjx-toggle-switch__thumb`, `pjx-toggle-switch__label`.
 

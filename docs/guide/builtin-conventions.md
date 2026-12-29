@@ -51,7 +51,9 @@ Interactive builtins fire a two-tier event vocabulary on their root element (all
 
 Shared vocabulary: `pjx:before-reveal` / `pjx:reveal` fire on any `[data-pjx-region]`
 (PJXTabPanel bodies) when it is shown — `PJXLazyLoad(when="reveal")` builds on it; `pjx:toast` is the
-input event PJXToastHost listens for (htmx fires it from `HX-Trigger` response headers).
+input event PJXToastHost listens for (htmx fires it from `HX-Trigger` response headers); `pjx:close` is
+the input event PJXModal and PJXDrawer listen for, with `detail = {ids: [...]}`, usually fired from an
+`HX-Trigger-After-Settle` response header.
 
 ```js
 document.getElementById("confirm-del").addEventListener("pjx:modal:before-close", (e) => {
@@ -72,7 +74,7 @@ document.getElementById("confirm-del").addEventListener("pjx:modal:before-close"
 
 ## The `window.pjx` namespace
 
-`pjx.modal` · `pjx.drawer` · `pjx.popover` · `pjx.graph` (mount/get/panel) · `pjx.rosterPicker` (values/open/close) ·
+`pjx.modal` · `pjx.drawer` · `pjx.popover` · `pjx.graph` (mount/get/panel) · `pjx.rosterPicker` (values/open/close) · `pjx.select` (get/set/open/close) ·
 `pjx.notification` · `pjx.loader.region` (region busy-state) ·
 `pjx.pageLoader` (page navigation) · `pjx.toast` · `pjx.popoverPosition` (trigger/panel/viewport
 geometry) · `pjx.buildChip` (a chip's label/hidden-input/remove-button markup). Open/close/show/hide

@@ -229,7 +229,7 @@
         panel.style.top = result.top + 'px';
     }
 
-    function open(root) {
+    function open(root, quiet) {
         const parts = partsOf(root);
         if (!parts.panel || !parts.panel.hidden) return;
         portalRoot(root);
@@ -240,6 +240,8 @@
             // same synchronous block, so the unpositioned panel never paints.
             position(parts.panel, parts.trigger);
         }
+        // App code opening the panel leaves focus where it is.
+        if (quiet) return;
         const filter = root.querySelector('[data-pjx-select-filter]');
         if (filter) filter.focus();
     }
@@ -270,6 +272,12 @@
         );
     }
 
+    function selectedValues(root) {
+        return selectedOptions(root).map(function (option) {
+            return option.getAttribute('data-value');
+        });
+    }
+
     function labelOf(option) {
         return option.textContent.trim();
     }
@@ -295,14 +303,16 @@
 
     // The native <select> is the form's source of truth in both modes, so it is
     // re-derived from the option buttons rather than patched incrementally.
-    function syncNative(root, parts) {
+    function syncNative(root, parts, silent) {
         if (!parts.native) return;
-        const values = selectedOptions(root).map(function (opt) {
-            return opt.getAttribute('data-value');
-        });
+        const values = selectedValues(root);
         Array.prototype.forEach.call(parts.native.options, function (nativeOption) {
             nativeOption.selected = values.indexOf(nativeOption.value) !== -1;
         });
+        // A single select with every option unselected falls back to its
+        // first one; -1 keeps its value honestly empty.
+        if (!isMultiple(root) && !values.length) parts.native.selectedIndex = -1;
+        if (silent) return;
         // The .selected writes above are silent IDL property sets, unlike a
         // real user pick, so nothing downstream (hx-trigger="change
         // from:select", a vanilla change listener) hears about them otherwise.
@@ -571,4 +581,96 @@
             }
         }
     });
+
+    // --- public API ----------------------------------------------------
+
+    // The root itself, never resolved upward from a descendant: a call aimed
+    // at the wrong element fails loudly instead of acting on its select.
+    function checkRoot(name, root) {
+        if (!(root instanceof Element) || !root.matches('[data-pjx-select]')) {
+            throw new Error('pjx.select.' + name + ': expected a select root ([data-pjx-select])');
+        }
+    }
+
+    /**
+     * Return a select's value: the selected option's data-value, or "" when
+     * nothing is selected.
+     *
+     * Takes the select root, the element carrying data-pjx-select. A multiple
+     * select returns a new array of the selected values in option order, []
+     * when none. Throws when root is anything else.
+     */
+    function getValue(root) {
+        checkRoot('get', root);
+        const values = selectedValues(root);
+        if (isMultiple(root)) return values;
+        return values.length ? values[0] : '';
+    }
+
+    /**
+     * Select the options matching value, then fire input and change once.
+     *
+     * Takes the select root, the value (a list for a multiple select; a
+     * non-list counts as one item) and optional { silent: true }, which fires
+     * no events. Values compare as strings; one with no option, or null,
+     * selects nothing. The option states, checkboxes, native <select> and
+     * trigger label are all updated before the events fire. Focus and an
+     * open panel stay as they are, and a disabled select changes too.
+     * Throws when root is not a select root.
+     */
+    function setValue(root, value, options) {
+        checkRoot('set', root);
+        const parts = partsOf(root);
+        const items = isMultiple(root) && Array.isArray(value) ? value : [value];
+        const wanted = items
+            .filter(function (item) { return item !== null && item !== undefined; })
+            .map(String);
+        root.querySelectorAll('[data-pjx-select-option]').forEach(function (option) {
+            const on = wanted.indexOf(option.getAttribute('data-value')) !== -1;
+            option.setAttribute('aria-selected', on ? 'true' : 'false');
+            const box = option.querySelector('.pjx-select__checkbox');
+            if (box) box.checked = on;
+        });
+        renderTrigger(root, parts);
+        // A required select set to nothing is still invalid.
+        if (selectedOptions(root).length) clearInvalid(parts);
+        // Last, so a change listener already sees the new value and label.
+        syncNative(root, parts, options && options.silent);
+    }
+
+    /**
+     * Open a select's panel, as a click on its trigger does.
+     *
+     * Takes the select root. A portal select moves out as on a click; other
+     * open selects stay open, and an open panel is left as it is. Focus does
+     * not move. Returns false, changing nothing, when the select is disabled.
+     * Throws when root is not a select root.
+     */
+    function openPanel(root) {
+        checkRoot('open', root);
+        if (root.hasAttribute('data-disabled')) return false;
+        open(root, true);
+        return true;
+    }
+
+    /**
+     * Close a select's panel, as an outside click does.
+     *
+     * Takes the select root. The filter is cleared and a portal select goes
+     * back to its place; a closed panel is left as it is. Focus in the panel
+     * moves to the trigger, focus anywhere else stays. Returns true, also on
+     * a disabled select. Throws when root is not a select root.
+     */
+    function closePanel(root) {
+        checkRoot('close', root);
+        const parts = partsOf(root);
+        // A hidden panel cannot keep focus, and focus dropped to the page
+        // inside a modal dialog would let Escape close the dialog.
+        const inPanel = parts.panel && parts.panel.contains(document.activeElement);
+        close(root);
+        if (inPanel && parts.trigger) parts.trigger.focus();
+        return true;
+    }
+
+    pjx.select = { get: getValue, set: setValue, open: openPanel, close: closePanel };
 }());

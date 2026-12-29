@@ -65,6 +65,13 @@ def test_cancel_label_renders_on_cancel_button(confirm_session):
     )
 
 
+def test_type_label_renders_on_the_dialog_when_changed(confirm_session):
+    """Fails when PJXConfirmDialog has no type_label field (ValidationError),
+    or when the template does not render it as data-pjx-type-label."""
+    html = _html(confirm_session, type_label="Write {text} here")
+    assert 'data-pjx-type-label="Write {text} here"' in html
+
+
 def test_undeclared_attr_is_rejected():
     """v2 core is strict (extra="forbid"): only extra_attrs may pass extra attributes through."""
     with pytest.raises(ValidationError):

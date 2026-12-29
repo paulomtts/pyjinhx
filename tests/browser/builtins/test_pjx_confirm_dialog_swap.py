@@ -80,10 +80,16 @@ def _serve(page: Page, session: RenderSession, initial: str = "") -> list[str]:
 
 
 def _confirm_after_swap(
-    page: Page, button: str, note: str = "a", ask: str = "#del", ajax: str = ""
+    page: Page,
+    button: str,
+    note: str = "a",
+    ask: str = "#del",
+    ajax: str = "",
+    typed: str = "",
 ) -> None:
     """Click ``ask`` (or run the script ``ajax`` instead), replace the slot (and
-    the included form) while the dialog is open, press OK."""
+    the included form) while the dialog is open, type ``typed`` into the box
+    if given, press OK."""
     if ajax:
         page.evaluate(ajax)
     else:
@@ -95,6 +101,8 @@ def _confirm_after_swap(
         " htmx.process(slot); }",
         [FORM.format(note=note), button],
     )
+    if typed:
+        page.fill(".pjx-confirm-dialog__type-input", typed)
     page.click(".pjx-confirm-dialog__ok")
     # Proving nothing (or nothing more) was sent needs a beat.
     page.wait_for_timeout(300)
@@ -171,6 +179,9 @@ def test_ok_sends_nothing_when_the_request_changed(
             f"<fieldset disabled>{_button()}</fieldset>",
             id="in-disabled-fieldset",
         ),
+        pytest.param(
+            "", _with('data-pjx-confirm-type="delete"'), id="data-pjx-confirm-type"
+        ),
     ],
 )
 def test_ok_sends_nothing_when_the_replacement_differs_in_how_it_sends(
@@ -182,6 +193,41 @@ def test_ok_sends_nothing_when_the_replacement_differs_in_how_it_sends(
     question, or may not send at all is then sent from anyway."""
     posts = _serve(page, session, initial)
     _confirm_after_swap(page, button)
+    assert posts == []
+    assert page.evaluate("stale") == [["del", "post", "/delete"]]
+
+
+@pytest.mark.parametrize(
+    "button",
+    [
+        pytest.param(_with('data-pjx-confirm-type="remove"'), id="other-text"),
+        pytest.param(_button(), id="typing-removed"),
+    ],
+)
+def test_ok_sends_nothing_when_the_replacement_asks_another_text(
+    page: Page, session: RenderSession, button: str
+):
+    """Fails when requestOf leaves out data-pjx-confirm-type: a replacement
+    that asks for another text, or for none, is then sent from anyway."""
+    posts = _serve(page, session, _with('data-pjx-confirm-type="delete"'))
+    _confirm_after_swap(page, button, typed="delete")
+    assert posts == []
+    assert page.evaluate("stale") == [["del", "post", "/delete"]]
+
+
+def test_ok_sends_nothing_when_the_replacement_drops_an_inherited_type(
+    page: Page, session: RenderSession
+):
+    """Fails when requestOf reads data-pjx-confirm-type only from the button:
+    a replacement whose inherited hx-confirm no longer asks for the text is
+    then sent from anyway."""
+    plain = _button().replace(' hx-confirm="Sure?"', "")
+    posts = _serve(
+        page,
+        session,
+        f'<div hx-confirm="Sure?" data-pjx-confirm-type="delete">{plain}</div>',
+    )
+    _confirm_after_swap(page, f'<div hx-confirm="Sure?">{plain}</div>', typed="delete")
     assert posts == []
     assert page.evaluate("stale") == [["del", "post", "/delete"]]
 
@@ -222,3 +268,18 @@ def test_ok_sends_once_when_htmx_ajax_asked_with_only_a_source(
         page, _button(), ajax="htmx.ajax('POST', '/delete', {source: '#del'})"
     )
     assert posts == ["delete?note=a&n=1"]
+
+
+def test_ok_sends_once_from_a_replacement_asking_the_same_text(
+    page: Page, session: RenderSession
+):
+    """Fails when the htmx:confirm handler does not pass
+    data-pjx-confirm-type on (there is no box to type into), or when a
+    replacement asking for the same text opens the dialog again or counts as
+    stale."""
+    asks = _with('data-pjx-confirm-type="delete"')
+    posts = _serve(page, session, asks)
+    _confirm_after_swap(page, asks, typed="delete")
+    assert posts == ["delete?note=a&n=1"]
+    assert not page.evaluate("document.getElementById('cd').open")
+    assert page.evaluate("stale") == []

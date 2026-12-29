@@ -1,5 +1,76 @@
 # Changelog
 
+## 1.23.0 — Typed confirms and control APIs (2026-12-29)
+
+### Added
+- `request_scope` is exported from `pyjinhx`: `from pyjinhx import request_scope`.
+- Typed confirmation: `data-pjx-confirm-type="<text>"` on an `hx-confirm` element (the
+  requesting element or the one it inherits `hx-confirm` from) or a
+  `<form data-confirm="…">`, or `type` in `pjx.confirm()`, asks the user to type that text.
+  OK stays disabled until the box holds exactly that text. `PJXConfirmDialog(type_label=...)`
+  sets the box's label; every `{text}` in it is replaced by the text to type. The root
+  carries `data-pjx-type-label` only when `type_label` is not the default. New classes
+  `pjx-confirm-dialog__type`, `pjx-confirm-dialog__type-label` and
+  `pjx-confirm-dialog__type-input`. A swapped-in replacement that asks for another text
+  counts as stale and is not sent.
+- `PJXTooltip(hoverable=True)`: the root and the tip carry `data-pjx-tooltip-hoverable`,
+  and the pointer can cross the `--pjx-tooltip-gap` onto a shown tip without hiding it.
+- `window.pjx.select`: `pjx.select.get` reads a select's value; `pjx.select.set` selects
+  values and fires one `input` and one `change`; `pjx.select.open` and `pjx.select.close`
+  open and close the panel and leave focus alone unless it was in the panel.
+- `window.pjx.rosterPicker`: `pjx.rosterPicker.focus` focuses the search box without
+  opening the list; `pjx.rosterPicker.clear` removes every chip and fires
+  `pjx:roster-picker:change` once.
+- The `pjx:close` event closes each `PJXModal` and `PJXDrawer` named in `detail.ids`, with
+  reason `"api"`. Send it from the server as
+  `HX-Trigger-After-Settle: {"pjx:close": {"ids": [...]}}`.
+- Two dev-mode warnings with `reactive_dev=True`: a `<PascalCase/>` tag that renders as
+  text although a template exists for it, and a `react=` region rendered with a minted
+  `pjx-<n>` id.
+
+### Fixed
+- `PJXConfirmDialog` ignores the late `close` event of the previous confirm.
+- `PJXFormField(for_id=...)` labels a `PJXChipInput` through its `{id}-field` text field.
+- The render-cache key holds the fields of a held component's own class, not only those
+  of the field's declared type. A component whose props cannot be serialised, or whose
+  held components form a cycle, renders live and is not cached.
+
+### Changed
+- `state_hash()` also covers the fields and class of a held component. A change inside a
+  held component with an explicit `id`, or a swap to another class, now changes the hash,
+  where the region was not sent again before. A held component nobody gave an `id` still
+  changes the hash on every build, so its region is still sent on every fan-out. The hash
+  of a region that holds components, or a model subclass in a base-typed field, changes
+  once on upgrade, so that region is sent again
+  once. A field that cannot be serialised to JSON, or a cycle of held components, gives a
+  random digest, so the region is sent again.
+- Builtins give their inner controls ids derived from the root `id`: `{id}-trigger` and
+  `{id}-filter` on `PJXSelect`, `{id}-option-{n}` on the `PJXSegmentedControl` radios,
+  `{id}-input` on `PJXToggleSwitch`, `{id}-field` on `PJXChipInput`, and `{id}-input` on
+  the `PJXRosterPicker` search box. After a toggle or select replaces itself, htmx's focus
+  restore puts focus on the new control instead of leaving it on the page. An element of
+  your own with one of these ids is then a duplicate: a `PJXFormField(id="size-options-field")`
+  clashes with the `{id}-field` of a `PJXChipInput(id="size-options")`.
+- `PJXRosterPicker`: htmx's focus restore after a swap leaves the list closed, the search
+  box keeps focus across swaps, and focus moves to the search box after a chip is removed.
+- The library now styles `.pjx-confirm-dialog__type`, `.pjx-confirm-dialog__type-label` and
+  `.pjx-confirm-dialog__type-input`. An app that already styles an element of its own under
+  those names should check it: component CSS is emitted after a page stylesheet linked in
+  `<head>`, so at equal specificity the library's rule wins.
+- `PJXSelect` puts `data-placeholder` on every root, not only on `multiple` ones, unless
+  `extra_attrs` passes one (in any letter case): yours is then the only one, also on a
+  `multiple` select.
+- `PJXNotification` and `PJXToastHost` pause the auto-dismiss while the pointer moves over
+  the item or it holds focus, then resume with the time that was left. An item that shows
+  up under a pointer that does not move counts down as usual.
+
+An app that uses none of the new props, attributes, events or calls sees only the Changed
+items, and with `reactive_dev=True` the two new warnings. See
+[PJXConfirmDialog](docs/components.md#pjxconfirmdialog),
+[PJXTooltip](docs/components.md#pjxtooltip), [PJXSelect](docs/components.md#pjxselect),
+[`window.pjx.rosterPicker`](docs/guide/roster-picker.md#windowpjxrosterpicker) and
+[Development mode](docs/reactivity.md#development-mode).
+
 ## 1.22.0 — Graph groups (2026-12-28)
 
 ### Added

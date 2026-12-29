@@ -239,6 +239,26 @@ def test_removing_the_last_chip_empties_the_validity_input(
     assert page_errors == []
 
 
+def test_clear_empties_the_validity_input_and_blocks_submit(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when clear skips the validity sync: the validity input keeps the
+    old values and the emptied form submits."""
+    picker = _picker(session, required=True, items=[_item("a"), _item("b")])
+    _serve(page, session, _form(picker))
+    _record_submits(page)
+
+    page.evaluate("() => window.pjx.rosterPicker.clear(document.getElementById('p'))")
+
+    assert _validity(page) == ""
+    # Before the submit, whose own invalid event is allowed to set the cue.
+    assert _cue(page) == (None, False)
+    _submit(page)
+    _settle(page)
+    assert _submits(page) == []
+    assert page_errors == []
+
+
 def test_the_validity_value_is_current_inside_the_change_event(
     page: Page, session: RenderSession, page_errors: list[str]
 ):

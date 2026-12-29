@@ -306,7 +306,7 @@ setup(
 
 That single call:
 
-- walks `components_root` and, for each `.pjx` it finds, registers the **already-imported** component class whose name snake_cases to that stem under its `<PascalCase/>` tag name — an orphan template (no class, or a class whose module was never imported) claims no tag, and the tag renders as literal text,
+- walks `components_root` and, for each `.pjx` it finds, registers the **already-imported** component class whose name snake_cases to that stem under its `<PascalCase/>` tag name — an orphan template (no class, or a class whose module was never imported) claims no tag, and the tag renders as literal text (with `reactive_dev=True`, pyjinhx logs a warning naming the template; see [Development mode](../reactivity.md#development-mode)),
 - chains a lifespan that configures pyjinhx at startup and tears it down at shutdown,
 - adds `PjxScopeMiddleware`, which opens one request scope per request, parses the pjx headers onto that request's session, and subscribes the three render hooks (asset accumulation, reactive root stamping, instance registration),
 - installs the `IntegrationBackend` for your framework — `FastAPIBackend` here — so handlers can return components directly,

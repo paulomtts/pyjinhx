@@ -15,7 +15,12 @@ import logging
 from dataclasses import dataclass
 
 from pyjinhx.components.base import all_component_classes
-from pyjinhx.rendering.session import get_cache_reverse, get_dirtied, set_dev_strict
+from pyjinhx.rendering.session import (
+    get_cache_reverse,
+    get_dirtied,
+    set_dev_enabled,
+    set_dev_strict,
+)
 
 logger = logging.getLogger("pyjinhx")
 
@@ -40,8 +45,9 @@ def enable_reactive_dev(*, strict: bool = False) -> None:
     """
     global _dev_config
     _dev_config = _DevConfig(enabled=True, strict=strict)
-    # registry sits below dev and cannot import it, so the strict bit is kept
-    # on session, which both modules already import.
+    # Modules below dev cannot import it, so the bits they read are kept on
+    # session, which they already import.
+    set_dev_enabled(True)
     set_dev_strict(strict)
 
 
@@ -49,6 +55,7 @@ def disable_reactive_dev() -> None:
     """Turn the development-time reactive checks off."""
     global _dev_config
     _dev_config = _DevConfig()
+    set_dev_enabled(False)
     set_dev_strict(False)
 
 

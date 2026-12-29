@@ -99,6 +99,18 @@
         close(dialog.id, 'escape', null);
     }, true);
 
+    // htmx fires HX-Trigger events on the triggering element or body; they
+    // bubble to window. Listening on window catches htmx and manual fires.
+    window.addEventListener('pjx:close', (e) => {
+        const ids = e.detail && e.detail.ids;
+        if (!Array.isArray(ids)) return;
+        ids.forEach((id) => {
+            if (typeof id !== 'string') return;
+            const modal = document.getElementById(id);
+            if (modal && modal.matches('dialog.pjx-modal')) close(id, 'api', null);
+        });
+    });
+
     // open_on_mount: fragment-delivered modals (hx-swap="beforeend") open on arrival.
     function openMounted(rootNode) {
         if (rootNode.matches && rootNode.matches('dialog.pjx-modal[data-pjx-open-on-mount]')) {
