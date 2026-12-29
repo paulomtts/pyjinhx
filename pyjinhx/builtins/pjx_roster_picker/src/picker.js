@@ -4,13 +4,27 @@
     // re-running it, or two pickers shipping it) finds it and returns before
     // binding, so the document listeners below exist once per page.
     if (window.pjx.rosterPicker) return;
-    window.pjx.rosterPicker = { placement: placement, values: values, open: open, close: close };
+    window.pjx.rosterPicker = {
+        placement: placement,
+        values: values,
+        open: open,
+        close: close,
+        focus: focus,
+        clear: clear,
+    };
 
     // Focus this script moves (Escape, a pick or a remove handing it back to
     // the box) is not the user arriving, so it must not reopen the list.
     // focus() dispatches focusin synchronously, so the mark only has to
     // outlive that call.
     let quietInput = null;
+
+    // htmx gives focus back after a swap that replaced the focused element,
+    // to the new element with the same id, inside the swap: after
+    // beforeSwap, before afterSwap. A box that gets focus that way is the
+    // one the user was already in, not one they arrived at, so it stays
+    // closed, as a box that kept its focus would.
+    let restoringId = null;
 
     // A portal picker's open list lives on body, or on the modal dialog that
     // holds the picker, outside the picker, so the two find each other here
@@ -438,6 +452,51 @@
         return true;
     }
 
+    /**
+     * Put focus in a picker's search box without opening its list.
+     *
+     * Takes the picker root. An open list stays open; afterwards a click or
+     * typing opens a closed one, as after Escape. Returns false, moving
+     * nothing, when the picker is disabled, has no search box, or is full.
+     * Throws when root is not a picker root.
+     */
+    function focus(root) {
+        checkRoot('focus', root);
+        const input = usableInput(root);
+        if (!input) return false;
+        quietFocus(input);
+        return true;
+    }
+
+    /**
+     * Remove every chip from a picker and announce the change once.
+     *
+     * Takes the picker root. The removed values' rows show again, the limit
+     * and the validity input follow, and the next open searches afresh. One
+     * pjx:roster-picker:change with no values is fired, and no remove
+     * events; an empty picker changes nothing. Focus moves to the search
+     * box, without opening the list, only when it was in a removed chip.
+     * A disabled picker is emptied too. Throws when root is not a picker
+     * root.
+     */
+    function clear(root) {
+        checkRoot('clear', root);
+        if (chippedValues(root).length === 0) return;
+        const chips = root.querySelector('.pjx-roster-picker__chips');
+        // Read before the chips go: a removed element holds no focus.
+        const focusWasInChip = chips.contains(document.activeElement);
+        chips.replaceChildren();
+        syncSelection(root);
+        const input = searchInput(root);
+        if (input) {
+            // The kept rows were fetched with these values excluded, so only
+            // a fresh search can bring them back.
+            input.removeAttribute('data-last-query');
+            if (focusWasInChip) quietFocus(input);
+        }
+        announceChange(root);
+    }
+
     // An event can target document itself, which has no closest or matches.
     function isSearchInput(target) {
         return target instanceof Element && target.matches('.pjx-roster-picker__input');
@@ -478,9 +537,10 @@
     // browser's doing, not the user arriving: a press held while a swap
     // replaces its picker can drop focus into the new box.
     document.addEventListener('focusin', function (event) {
-        if (!isSearchInput(event.target) || event.target === quietInput) return;
-        if (press && press.inside !== searchOf(event.target)) return;
-        openByUser(event.target);
+        const input = event.target;
+        if (!isSearchInput(input) || input === quietInput || input.id === restoringId) return;
+        if (press && press.inside !== searchOf(input)) return;
+        openByUser(input);
     });
 
     function endPress() {
@@ -611,6 +671,8 @@
     document.addEventListener('htmx:beforeSwap', function (event) {
         const target = event.detail.target;
         if (!event.detail.shouldSwap || !(target instanceof Element)) return;
+        const active = document.activeElement;
+        if (isSearchInput(active) && target.contains(active)) restoringId = active.id;
         document.querySelectorAll('[data-pjx-roster-picker-portal]').forEach((picker) => {
             if (portalled.has(picker) && target.contains(picker)) setOpen(picker, false);
         });
@@ -626,6 +688,14 @@
             syncSelection(picker);
         });
         observer.observe(target.parentNode, { childList: true, subtree: true });
+    });
+
+    // Cleared once the swap's own focus is over, and after a swap that threw,
+    // so the next arrival at the box opens it again.
+    ['htmx:afterSwap', 'htmx:swapError'].forEach(function (type) {
+        document.addEventListener(type, function () {
+            restoringId = null;
+        });
     });
 
     function placeOpenPickers() {

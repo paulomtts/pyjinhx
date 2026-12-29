@@ -7,7 +7,7 @@
     {#- form names an id no element carries: that detaches the box from any
         enclosing form, so the query never posts with it. hx-vals is
         single-quoted because tojson escapes ' but leaves " alone. -#}
-    <input type="text" class="pjx-roster-picker__input" role="combobox" aria-expanded="false" aria-controls="{{ id }}-results" aria-autocomplete="list" autocomplete="off" name="q" form="pjx-roster-picker-no-form" placeholder="{{ placeholder }}"{% if required %} aria-required="true"{% endif %} hx-get="{{ candidates_url }}" hx-trigger="input delay:300ms, roster-picker-open delay:300ms" hx-sync="this:replace" hx-vals='{{ {"picker_id": id} | tojson }}' hx-target="#{{ id }}-results" hx-swap="innerHTML"{% if capped %} disabled{% endif %}>
+    <input type="text" id="{{ id }}-input" class="pjx-roster-picker__input" role="combobox" aria-expanded="false" aria-controls="{{ id }}-results" aria-autocomplete="list" autocomplete="off" name="q" form="pjx-roster-picker-no-form" placeholder="{{ placeholder }}"{% if required %} aria-required="true"{% endif %} hx-get="{{ candidates_url }}" hx-trigger="input delay:300ms, roster-picker-open delay:300ms" hx-sync="this:replace" hx-vals='{{ {"picker_id": id} | tojson }}' hx-target="#{{ id }}-results" hx-swap="innerHTML"{% if capped %} disabled{% endif %}>
     <div id="{{ id }}-results" class="pjx-roster-picker__results" hidden></div>
   </div>
   {% endif %}

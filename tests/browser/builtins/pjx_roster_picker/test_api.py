@@ -19,6 +19,7 @@ from pyjinhx.builtins.pjx_roster_picker import PJXRosterItem, PJXRosterPicker
 from pyjinhx.builtins.pjx_roster_results import PJXRosterResults
 from pyjinhx.client import read_vendored_htmx
 from pyjinhx.rendering.pipeline import render
+from tests.browser.builtins.pjx_roster_picker._harness import _hidden_rows
 
 if TYPE_CHECKING:
     from playwright.sync_api import Locator, Page, Route
@@ -59,6 +60,14 @@ document.addEventListener('pjx:roster-picker:change', (event) => {
     window.changes.push(event.detail.values);
 });
 """
+
+# Every pjx:roster-picker:* event by name, in the order the page heard them.
+RECORD_NAMES = """() => {
+    window.names = [];
+    for (const name of ['before-pick', 'pick', 'before-remove', 'remove', 'change']) {
+        document.addEventListener(`pjx:roster-picker:${name}`, () => window.names.push(name));
+    }
+}"""
 
 
 def _picker(session: RenderSession, picker_id: str = "p", **kwargs: Any) -> str:
@@ -137,6 +146,25 @@ def _opens(page: Page) -> int:
 
 def _changes(page: Page) -> list[list[str]]:
     return page.evaluate("() => window.changes")
+
+
+def _box_has_focus(page: Page, picker_id: str = "p") -> bool:
+    return page.evaluate(
+        "id => document.activeElement"
+        " === document.querySelector(`#${id} .pjx-roster-picker__input`)",
+        picker_id,
+    )
+
+
+def _active_id(page: Page) -> str:
+    return page.evaluate("() => document.activeElement.id")
+
+
+def _hint_hidden(page: Page, picker_id: str = "p") -> bool:
+    return page.evaluate(
+        "id => document.querySelector(`#${id} .pjx-roster-picker__hint`).hidden",
+        picker_id,
+    )
 
 
 def _wait_rows(page: Page, picker_id: str = "p") -> None:
@@ -310,7 +338,7 @@ def test_values_does_not_open_focus_or_announce(
     assert page_errors == []
 
 
-@pytest.mark.parametrize("name", ["values", "open", "close"])
+@pytest.mark.parametrize("name", ["values", "open", "close", "focus", "clear"])
 @pytest.mark.parametrize("root_js", NON_PICKER_ROOTS)
 def test_api_throws_for_a_non_picker_root(
     page: Page, session: RenderSession, page_errors: list[str], name: str, root_js: str
@@ -321,7 +349,7 @@ def test_api_throws_for_a_non_picker_root(
     assert page_errors == []
 
 
-@pytest.mark.parametrize("name", ["values", "open", "close"])
+@pytest.mark.parametrize("name", ["values", "open", "close", "focus", "clear"])
 @pytest.mark.parametrize("root_js", INSIDE_ROOTS)
 def test_api_throws_for_an_element_inside_a_picker(
     page: Page, session: RenderSession, page_errors: list[str], name: str, root_js: str
@@ -539,7 +567,7 @@ def test_api_works_when_the_script_is_loaded_twice(
     assert page_errors == []
 
 
-@pytest.mark.parametrize("name", ["values", "open", "close"])
+@pytest.mark.parametrize("name", ["values", "open", "close", "focus", "clear"])
 def test_api_throws_for_a_portaled_list_on_body(
     page: Page, session: RenderSession, page_errors: list[str], name: str
 ):
@@ -554,4 +582,306 @@ def test_api_throws_for_a_portaled_list_on_body(
     assert page.evaluate(
         "() => document.getElementById('p-results').parentElement === document.body"
     )
+    assert page_errors == []
+
+
+def test_focus_puts_focus_in_the_box_without_opening(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when focus is missing, or calls a plain input.focus(): its
+    focusin opens the list and searches."""
+    requests = _serve(page, session, _picker(session))
+
+    assert _api(page, "focus") is True
+    _settle(page)
+
+    assert _box_has_focus(page)
+    assert _state(page) == CLOSED
+    assert _opens(page) == 0
+    assert requests == []
+    assert page_errors == []
+
+
+@pytest.mark.parametrize("portal", [False, True])
+def test_focus_on_an_open_list_keeps_it_open(
+    page: Page, session: RenderSession, page_errors: list[str], portal: bool
+):
+    """Fails when focus closes the list, or brings a portaled list home from
+    body. The second call pins that a box already focused keeps its focus."""
+    requests = _serve(page, session, _picker(session, portal=portal))
+    _api(page, "open")
+    _wait_rows(page)
+
+    assert _api(page, "focus") is True
+    assert _api(page, "focus") is True
+    _settle(page)
+
+    assert _box_has_focus(page)
+    assert _state(page) == OPEN
+    assert _opens(page) == 1
+    assert len(requests) == 1
+    assert (
+        page.evaluate(
+            "() => document.getElementById('p-results').parentElement === document.body"
+        )
+        is portal
+    )
+    assert page_errors == []
+
+
+@pytest.mark.parametrize("kind", ["disabled", "full"])
+def test_focus_returns_false_and_moves_nothing_for_a_disabled_or_full_picker(
+    page: Page, session: RenderSession, page_errors: list[str], kind: str
+):
+    """Fails when focus skips the usableInput check: a disabled picker has no
+    box to focus, and a full picker's disabled box cannot take focus, so the
+    call would throw or claim a focus it never gave."""
+    props: dict[str, Any] = {
+        "disabled": {"disabled": True, "items": [_item("v0")]},
+        "full": {"max_items": 2, "items": [_item("v0"), _item("v1")]},
+    }[kind]
+    body = '<button id="trigger" type="button">Add</button>' + _picker(session, **props)
+    requests = _serve(page, session, body)
+    page.focus("#trigger")
+
+    assert _api(page, "focus") is False
+    _settle(page)
+
+    assert _active_id(page) == "trigger"
+    assert _opens(page) == 0
+    assert requests == []
+    assert page_errors == []
+
+
+def test_after_focus_a_click_or_a_tab_back_in_opens_the_list(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when focus leaves its quiet mark set after the call: the Tab back
+    into the box would then stay closed. The click pins that the box behaves
+    as after Escape."""
+    body = '<button id="before" type="button">Before</button>' + _picker(session)
+    _serve(page, session, body)
+    _api(page, "focus")
+
+    _input(page).click()
+
+    assert _state(page) == OPEN
+    assert _opens(page) == 1
+
+    page.keyboard.press("Escape")
+    page.keyboard.press("Shift+Tab")
+    assert _active_id(page) == "before"
+    page.keyboard.press("Tab")
+
+    assert _box_has_focus(page)
+    assert _state(page) == OPEN
+    assert _opens(page) == 2
+    assert page_errors == []
+
+
+def test_focus_inside_a_modal_dialog_leaves_escape_to_the_dialog(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when focus opens the list inside the dialog: the next Escape
+    would close the list and stop there, leaving the dialog open."""
+    # showModal focuses the dialog's first focusable, so a button goes first
+    # to keep the box from being focused (and opened) by the dialog itself.
+    body = (
+        '<dialog id="dialog"><button id="first" type="button">First</button>'
+        f"{_picker(session)}</dialog>"
+    )
+    requests = _serve(page, session, body)
+    page.evaluate("() => document.getElementById('dialog').showModal()")
+    assert _active_id(page) == "first"
+
+    assert _api(page, "focus") is True
+    _settle(page)
+
+    assert _box_has_focus(page)
+    assert _state(page) == CLOSED
+    assert _opens(page) == 0
+    assert requests == []
+
+    page.keyboard.press("Escape")
+
+    assert page.evaluate("() => document.getElementById('dialog').open") is False
+    assert page_errors == []
+
+
+@pytest.mark.parametrize("portal", [False, True])
+def test_clear_empties_the_picker_and_announces_one_change(
+    page: Page, session: RenderSession, page_errors: list[str], portal: bool
+):
+    """Fails when clear is missing, leaves the cleared values' rows hidden,
+    closes the list, fires a remove or pick event, or fires change more than
+    once. With portal=True it fails when the rows are looked for inside the
+    picker instead of in its list on body."""
+    _serve(
+        page, session, _picker(session, items=[_item("v0"), _item("v1")], portal=portal)
+    )
+    _api(page, "open")
+    _wait_rows(page)
+    _wait_last_query(page, "")
+    # The chipped rows are hidden on afterSettle, a beat after the request.
+    _settle(page)
+    assert _hidden_rows(page) == {"v0": True, "v1": True, "v2": False}
+    page.evaluate(RECORD_NAMES)
+
+    assert _api(page, "clear") is None
+
+    assert _api(page, "values") == []
+    assert page.locator("#p .pjx-roster-picker__chip-input").count() == 0
+    assert _hidden_rows(page) == {"v0": False, "v1": False, "v2": False}
+    assert _state(page) == OPEN
+    assert page.evaluate("() => window.names") == ["change"]
+    assert _changes(page) == [[]]
+    assert page_errors == []
+
+
+def test_clear_on_an_empty_picker_changes_nothing(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when the empty guard is dropped: an empty picker would still
+    announce a change."""
+    _serve(page, session, _picker(session))
+    before = page.eval_on_selector("#p", "picker => picker.outerHTML")
+
+    assert _api(page, "clear") is None
+    _settle(page)
+
+    assert page.eval_on_selector("#p", "picker => picker.outerHTML") == before
+    assert _changes(page) == []
+    assert page_errors == []
+
+
+def test_clear_from_a_change_listener_announces_once_more_and_stops(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when the empty guard is dropped: a listener that clears on every
+    change would recurse until the stack overflows."""
+    _serve(page, session, _picker(session, items=[_item("v0"), _item("v1")]))
+    # Added after the init script's recorder, so the recorder logs each
+    # change before this listener reacts to it.
+    page.evaluate(
+        """() => document.addEventListener('pjx:roster-picker:change', () => {
+            window.pjx.rosterPicker.clear(document.getElementById('p'));
+        })"""
+    )
+
+    page.locator(
+        "#p .pjx-roster-picker__chips > [data-pjx-roster-chip]"
+        ':has(> input[value="v0"]) [data-pjx-roster-remove]'
+    ).click()
+
+    assert _api(page, "values") == []
+    assert _changes(page) == [["v1"], []]
+    assert page_errors == []
+
+
+def test_clear_on_a_full_picker_enables_the_box_and_hides_the_hint(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when clear skips the limit sync: the box would stay disabled and
+    the limit hint shown on an empty picker."""
+    items = [_item("v0"), _item("v1")]
+    _serve(page, session, _picker(session, max_items=2, items=items))
+    assert _input(page).is_disabled()
+    assert _hint_hidden(page) is False
+
+    _api(page, "clear")
+
+    assert not _input(page).is_disabled()
+    assert _hint_hidden(page) is True
+    assert _api(page, "open") is True
+    assert page_errors == []
+
+
+def test_clear_makes_the_next_open_search_again(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when clear keeps data-last-query: the reopen over the same text
+    would send nothing, and rows a route left out for the cleared values
+    would never come back."""
+    requests = _serve(page, session, _picker(session, items=[_item("v0")]))
+    _api(page, "open")
+    _wait_rows(page)
+    _wait_last_query(page, "")
+    _api(page, "close")
+    _api(page, "clear")
+
+    with page.expect_request(CANDIDATES, timeout=5000) as request:
+        assert _api(page, "open") is True
+    _settle(page)
+
+    query = parse_qs(urlsplit(request.value.url).query, keep_blank_values=True)
+    assert query["exclude"] == [""]
+    assert len(requests) == 2
+    assert page_errors == []
+
+
+@pytest.mark.parametrize("where", ["remove", "slot"])
+def test_clear_hands_focus_from_a_removed_chip_to_the_box_quietly(
+    page: Page, session: RenderSession, page_errors: list[str], where: str
+):
+    """Fails when focus is not handed back (it would leave with the chip), or
+    is handed back with a plain focus() whose focusin opens the list. The slot
+    case is an app control inside a chip, not its remove button."""
+    requests = _serve(page, session, _picker(session, items=[_item("v0"), _item("v1")]))
+    if where == "slot":
+        page.evaluate(
+            """() => {
+                const control = document.createElement('button');
+                control.id = 'slot-control';
+                control.type = 'button';
+                document
+                    .querySelector('#p [data-pjx-roster-chip] .pjx-roster-picker__chip-row')
+                    .append(control);
+            }"""
+        )
+        page.focus("#slot-control")
+    else:
+        page.focus("#p [data-pjx-roster-chip] [data-pjx-roster-remove]")
+
+    _api(page, "clear")
+    _settle(page)
+
+    assert _box_has_focus(page)
+    assert _state(page) == CLOSED
+    assert _opens(page) == 0
+    assert requests == []
+    assert page_errors == []
+
+
+def test_clear_leaves_focus_outside_the_chips_where_it_was(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when clear always focuses the search box."""
+    body = '<button id="outside" type="button">Outside</button>' + _picker(
+        session, items=[_item("v0")]
+    )
+    _serve(page, session, body)
+    page.focus("#outside")
+
+    _api(page, "clear")
+    _settle(page)
+
+    assert _active_id(page) == "outside"
+    assert _state(page) == CLOSED
+    assert _opens(page) == 0
+    assert page_errors == []
+
+
+def test_clear_empties_a_disabled_picker_and_announces_it(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when clear refuses a disabled picker, as open and close do:
+    disabled stops the user, not the app."""
+    items = [_item("v0"), _item("v1")]
+    _serve(page, session, _picker(session, disabled=True, items=items))
+
+    assert _api(page, "clear") is None
+
+    assert _api(page, "values") == []
+    assert page.locator("#p .pjx-roster-picker__chip-input").count() == 0
+    assert _changes(page) == [[]]
     assert page_errors == []
