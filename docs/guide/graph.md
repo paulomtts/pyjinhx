@@ -1008,6 +1008,7 @@ These classes, attributes, events and states are versioned API.
 | `data-pjx-graph` | Stage root | Marks a stage. The engine mounts every one. |
 | `data-pjx-graph-storage-key` | Stage root | Present only with a `storage_key`. |
 | `data-pjx-graph-scale-min`, `data-pjx-graph-scale-max` | Stage root | The zoom range. |
+| `data-pjx-graph-edge-labels` | Stage root | Present only with `edge_labels="horizontal"`, set to `horizontal`. The engine reads it at each draw. |
 | `data-pjx-graph-focusable-edges` | Stage root | Present only with `focusable_edges=True`. The engine reads it at each draw. The edge plane then has no `aria-hidden`. |
 | `data-pjx-graph-ready` | Stage root | Set by the engine once mounted and its edges are drawn. |
 | `data-node-id` | Node or group root | The node's or group's id. |

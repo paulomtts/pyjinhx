@@ -12,6 +12,8 @@ import pytest
 
 _ROOT = Path(__file__).resolve().parents[2]
 _CHANGELOG = _ROOT / "CHANGELOG.md"
+_GRAPH_GUIDE = _ROOT / "docs" / "guide" / "graph.md"
+_COMPONENTS = _ROOT / "docs" / "components.md"
 _HEADING = re.compile(r"^## 1\.24\.0 — (?P<title>.+) \(\d{4}-\d{2}-\d{2}\)$")
 _H2 = re.compile(r"^## .*$", re.MULTILINE)
 _H3 = re.compile(r"^### (.+)$", re.MULTILINE)
@@ -171,3 +173,36 @@ def test_1_24_0_names_no_tracker_reference():
     """Fails when the 1.24.0 entry names a PR, a PR number or a card id."""
     found = _TRACKER_REF.findall(_entry())
     assert not found, f"1.24.0 entry names {found}"
+
+
+def test_new_graph_names_are_in_the_graph_guide():
+    """Fails when a name in _DOC_NAMES is not in docs/guide/graph.md (on the
+    base: data-pjx-graph-edge-labels)."""
+    guide = _GRAPH_GUIDE.read_text(encoding="utf-8")
+    missing = [name for name in _DOC_NAMES if name not in guide]
+    assert not missing, f"docs/guide/graph.md does not name {missing}"
+
+
+def test_new_graph_names_are_in_components():
+    """Fails when a name in _DOC_NAMES is not in docs/components.md (on the
+    base: all of them)."""
+    components = _COMPONENTS.read_text(encoding="utf-8")
+    missing = [name for name in _DOC_NAMES if name not in components]
+    assert not missing, f"docs/components.md does not name {missing}"
+
+
+def test_edge_labels_row_sits_above_focusable_edges_row():
+    """Fails when the DOM-contract Attributes table of docs/guide/graph.md has
+    no data-pjx-graph-edge-labels row directly above the
+    data-pjx-graph-focusable-edges row."""
+    lines = _GRAPH_GUIDE.read_text(encoding="utf-8").splitlines()
+    rows = [
+        i
+        for i, line in enumerate(lines)
+        if line.startswith("| `data-pjx-graph-edge-labels` | Stage root |")
+    ]
+    assert len(rows) == 1, f"found {len(rows)} data-pjx-graph-edge-labels rows"
+    below = lines[rows[0] + 1]
+    assert below.startswith("| `data-pjx-graph-focusable-edges` | Stage root |"), (
+        f"the row is followed by {below!r}"
+    )
