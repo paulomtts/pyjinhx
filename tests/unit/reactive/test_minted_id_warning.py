@@ -257,6 +257,9 @@ def fanout_widget_registered(tmp_path, monkeypatch):
     """Publish ``fanout_widget`` -> FanoutWidget for one test, then put things back."""
     monkeypatch.setattr(discovery._registry, "mapping", discovery._registry.mapping)
     monkeypatch.setattr(discovery._registry, "orphans", discovery._registry.orphans)
+    monkeypatch.setattr(
+        discovery._registry, "template_dir", discovery._registry.template_dir
+    )
     template = tmp_path / "fanout_widget.pjx"
     template.write_text("<div>{{ pjx_key }}</div>")
     discovery.build_registry(tmp_path, [FanoutWidget])
