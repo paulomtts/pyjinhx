@@ -286,6 +286,13 @@ Opening the panel is the app's job; see [Events and JavaScript API](#events-and-
 - **Clicking a node** selects it. **Clicking an edge** selects the edge. **Clicking empty canvas**
   clears the selection. One node or one edge is selected at a time. The click that ends a drag
   does not select.
+- **A control that should not select its node**: give it, or any element around it inside the
+  node or group, `data-pjx-graph-no-select`. A click on or inside it, by pointer or by Enter or
+  Space on a focused button, runs the control's own handlers and leaves the selection as it is:
+  no `before-select`, `select` or `deselect` fires, and focus stays where it is. Only a marked
+  element inside the node counts; a marker on the stage root or on a wrapper around the node
+  changes nothing. The attribute's value is ignored. It does not change dragging, and
+  `select(id)` still selects the node.
 - **Controls**: zoom in and zoom out step by a factor of √2 about the canvas center. Fit frames
   every visible node and group.
 - Nodes and edges are not keyboard-focusable, so selection is pointer-only. For keyboard use, drive
@@ -967,6 +974,7 @@ These classes, attributes, events and states are versioned API.
 | `data-x`, `data-y` | Node or group root | The server position, in world pixels. |
 | `data-pjx-graph-group` | Group root | Marks a group. |
 | `data-pjx-graph-group-handle` | Group tab | The only place a group is dragged from. A wire released on it lands on the group's in-port. |
+| `data-pjx-graph-no-select` | Any element inside a node or group | A click on or inside it, by pointer or keyboard, does not select the node. |
 | `data-state` | Group root | The group's `state`. Present only when set. |
 | `data-w`, `data-h` | Group root | The server size, in world pixels. |
 | `data-min-w`, `data-min-h` | Group root | The smallest size the resize handle allows. |
