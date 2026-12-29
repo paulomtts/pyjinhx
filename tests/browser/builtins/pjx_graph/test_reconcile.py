@@ -104,6 +104,7 @@ def test_mount_still_returns_the_same_instance(page, page_errors, session):
             "deselect",
             "reconcile",
             "setPositions",
+            "hasSavedView",
         ]
     )
     assert page_errors == []

@@ -1291,6 +1291,12 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       saveMoves(items);
     }
 
+    // Read live, so a view saved at the end of a pan or zoom counts at once.
+    // Usable by the same rule the mount restores a view by.
+    function hasSavedView() {
+      return view.key !== null && storedView(readRecord(view.key), view.extent) !== null;
+    }
+
     function listenForDrag() {
       let press = null;
 
@@ -1829,7 +1835,7 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       root: root, box: box, inAnchor: inAnchor, outAnchor: outAnchor, fit: fit, zoomBy: zoomBy,
       // An argument is never a reason: the app's call is always "api".
       drawEdges: drawEdges, select: select, deselect: () => deselect('api'), reconcile: reconcile,
-      setPositions: setPositions,
+      setPositions: setPositions, hasSavedView: hasSavedView,
     };
   }
 

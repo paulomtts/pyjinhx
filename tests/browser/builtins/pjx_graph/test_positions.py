@@ -66,6 +66,8 @@ WHOLE = "pjx.graph.setPositions: expected an object of {x, y} by node id"
 
 EDGE = {"id": "e1", "from": "a", "to": "b", "port": "ok"}
 
+GETITEM_THROWS = "Storage.prototype.getItem = () => { throw new Error('denied'); };"
+
 
 def _entry(node_id: str) -> str:
     return f'pjx.graph.setPositions: "{node_id}" needs a finite x and y'
@@ -458,4 +460,60 @@ def test_an_id_named_like_an_object_member_is_a_plain_id(page, page_errors, sess
         "y": 80,
         "base": {"x": 20, "y": 40},
     }
+    assert page_errors == []
+
+
+# hasSavedView
+
+
+@pytest.mark.parametrize(
+    ("key", "record", "init", "expected"),
+    [
+        ("", VIEWED, "", False),
+        ("flow", None, "", False),
+        ("flow", {"view": {"x": 10, "y": 20, "k": 1.5}}, "", True),
+        ("flow", {"view": {"x": 0, "y": 0, "k": 0}}, "", False),
+        (
+            "flow",
+            {"nodes": {"a": {"x": 60, "y": 80, "base": {"x": 20, "y": 40}}}},
+            "",
+            False,
+        ),
+        ("flow", VIEWED, GETITEM_THROWS, False),
+    ],
+    ids=[
+        "no-key",
+        "no-record",
+        "usable-view",
+        "zero-scale",
+        "only-nodes",
+        "storage-throws",
+    ],
+)
+def test_has_saved_view_reads_the_stored_view(
+    page, page_errors, session, key, record, init, expected
+):
+    """Fails until the instance has hasSavedView; also fails if it ignores the
+    storage key, accepts a record without a usable view, or throws on a broken
+    store."""
+    body = _stage(session, _pair(), edges=[EDGE], storage_key=key)
+    _serve(page, body, record=record, init=init)
+    assert _invoke(page, "hasSavedView") == {"value": expected}
+    assert page_errors == []
+
+
+def test_has_saved_view_turns_true_after_a_pan(page, page_errors, session):
+    """Fails if hasSavedView reports only what the mount found, not the view the
+    engine saves when a pan ends."""
+    _serve(page, _stage(session, [_node("a", 20, 40)]), record={"nodes": {}})
+    assert _invoke(page, "hasSavedView") == {"value": False}
+    box = page.locator("#g > .pjx-graph__canvas").bounding_box()
+    assert box is not None
+    # Just inside the bottom-left corner: empty canvas, clear of the node and controls.
+    x, y = round(box["x"] + 20), round(box["y"] + box["height"] - 20)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 60, y + 40, steps=4)
+    page.mouse.up()
+    assert _invoke(page, "hasSavedView") == {"value": True}
     assert page_errors == []
