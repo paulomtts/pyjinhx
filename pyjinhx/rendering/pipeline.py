@@ -367,10 +367,15 @@ def render_level(
     if backend is not None and holds_spliced_components(component):
         backend, ttl = None, None
     if backend is not None:
-        cache_key = render_cache_key(component)
-        restored = load_rendered_level(backend, cache_key)
-        if restored is not None:
-            return _finish_cached_level(restored, session, chain)
+        key = render_cache_key(component)
+        if key is None:
+            # Props JSON cannot serialise have no key: render live, store nothing.
+            backend, ttl = None, None
+        else:
+            cache_key = key
+            restored = load_rendered_level(backend, cache_key)
+            if restored is not None:
+                return _finish_cached_level(restored, session, chain)
 
     # Phase 2: Context build — component-valued slots arrive as ComponentNode,
     # string-valued slots arrive as Markup so authored markup survives

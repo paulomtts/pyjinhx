@@ -13,9 +13,10 @@ keeps reactive components off this cache entirely.
 
 import os
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import pytest
+from pydantic import BaseModel, ConfigDict
 
 from pyjinhx.components import discovery
 from pyjinhx.components.base import BaseComponent, ClassDescriptor, _pascal_to_snake
@@ -383,3 +384,89 @@ def test_reactive_component_never_uses_render_cache(
     load_key = _string_cache_key(_CachedRow, {"row_id": 7}, protocol_mode=False)
     assert spy.puts == [load_key]
     assert set(spy.gets) == {load_key}
+
+
+class _HeldBadge(BaseComponent):
+    label: str = ""
+
+
+class _ModelTypedShell(BaseComponent):
+    m: BaseModel | None = None
+
+
+def test_a_changed_component_in_a_model_typed_field_is_not_served_stale(
+    spy: SpyBackend, tmp_path: Path
+):
+    """Fails without serialize_as_any=True in render_cache_key(): both renders
+    then share one key, and the second is a hit on the first one's entry.
+
+    Asserted on the backend traffic, not the markup: the template context is
+    dumped by declared type too, so a template cannot print the held label.
+    """
+    template = tmp_path / "model_typed.html"
+    template.write_text("<div>shell</div>", encoding="utf-8")
+    _attach(_ModelTypedShell, template)
+
+    first = render(
+        _ModelTypedShell(id="s", m=_HeldBadge(id="b", label="one")), RenderSession()
+    )
+    second = render(
+        _ModelTypedShell(id="s", m=_HeldBadge(id="b", label="two")), RenderSession()
+    )
+
+    assert first == second == "<div>shell</div>"
+    # Two entries under two keys: the changed child missed instead of hitting.
+    assert len(spy.puts) == 2
+    assert spy.puts[0] != spy.puts[1]
+
+
+def test_an_unchanged_component_in_a_model_typed_field_still_hits(
+    spy: SpyBackend, tmp_path: Path
+):
+    """Fails if render_cache_key() stops being deterministic for a held
+    component with an explicit id: the second render would miss and store
+    again."""
+    template = tmp_path / "model_typed_same.html"
+    template.write_text("<div>shell</div>", encoding="utf-8")
+    _attach(_ModelTypedShell, template)
+
+    render(_ModelTypedShell(id="s", m=_HeldBadge(id="b", label="one")), RenderSession())
+    render(_ModelTypedShell(id="s", m=_HeldBadge(id="b", label="one")), RenderSession())
+
+    assert len(spy.puts) == 1
+    assert spy.gets == [spy.puts[0], spy.puts[0]]
+
+
+class _Opaque:
+    """A plain class JSON has no encoding for."""
+
+
+class _RawChild(BaseComponent):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    thing: _Opaque
+
+
+class _AnyTypedShell(BaseComponent):
+    a: Any = None
+
+
+def test_an_unserialisable_held_value_renders_live_and_skips_the_backend(
+    spy: SpyBackend, tmp_path: Path
+):
+    """Fails if render_level() does not turn a None render-cache key into "no
+    backend": it would then read and write the backend under None."""
+    template = tmp_path / "any_typed.html"
+    template.write_text("<div>live</div>", encoding="utf-8")
+    _attach(_AnyTypedShell, template)
+
+    first = render(
+        _AnyTypedShell(id="s", a=_RawChild(id="r", thing=_Opaque())), RenderSession()
+    )
+    second = render(
+        _AnyTypedShell(id="s", a=_RawChild(id="r", thing=_Opaque())), RenderSession()
+    )
+
+    assert first == second == "<div>live</div>"
+    assert spy.gets == []
+    assert spy.puts == []
