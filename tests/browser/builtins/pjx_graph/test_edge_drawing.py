@@ -19,6 +19,7 @@ from markupsafe import Markup
 
 from pyjinhx.builtins.pjx_graph import PJXGraph
 from pyjinhx.builtins.pjx_graph_edges import PJXGraphEdges
+from pyjinhx.builtins.pjx_graph_group import PJXGraphGroup
 from pyjinhx.builtins.pjx_graph_node import PJXGraphNode
 from pyjinhx.builtins.pjx_graph_nodes import PJXGraphNodes
 from pyjinhx.rendering.pipeline import render
@@ -523,6 +524,279 @@ def test_label_styles_come_from_tokens_and_an_app_state_rule_wins(
         "12px",
         "none",
     )
+    assert page_errors == []
+
+
+# Horizontal labels
+
+HORIZONTAL = """id => Array.from(document.querySelectorAll('#' + id
+        + ' > .pjx-graph__canvas > .pjx-graph__viewport > svg.pjx-graph__edge-plane > text'))
+    .map(text => ({cls: text.getAttribute('class'), edge: text.getAttribute('data-edge-id'),
+        text: text.textContent, children: text.childElementCount,
+        transform: text.getAttribute('transform'), rotate: text.getAttribute('rotate'),
+        anchor: text.getAttribute('text-anchor'),
+        baseline: text.getAttribute('dominant-baseline'),
+        x: Number(text.getAttribute('x')), y: Number(text.getAttribute('y'))}))"""
+
+
+def _horizontal(page: Page, stage_id: str = "g") -> dict[str, dict]:
+    """The stage's label texts by edge id."""
+    return {label["edge"]: label for label in page.evaluate(HORIZONTAL, stage_id)}
+
+
+def _middle(d: str) -> list[float]:
+    """The point at t = 0.5 of 'M x y C x y, x y, x y'."""
+    x0, y0, x1, y1, x2, y2, x3, y3 = _numbers(d)
+    return [(x0 + 3 * x1 + 3 * x2 + x3) / 8, (y0 + 3 * y1 + 3 * y2 + y3) / 8]
+
+
+def _paths(page: Page, stage_id: str = "g") -> dict[str, str]:
+    """The visible paths' d by edge id."""
+    return {el["edge"]: el["d"] for el in _visible(page, stage_id)}
+
+
+def _at(label: dict) -> list[float]:
+    return [label["x"], label["y"]]
+
+
+def _press(page: Page, selector: str, dx: float = 60, dy: float = 40) -> None:
+    """Press on the centre of selector and move by (dx, dy) without releasing."""
+    box = page.locator(selector).bounding_box()
+    assert box is not None
+    x = round(box["x"] + box["width"] / 2)
+    y = round(box["y"] + box["height"] / 2)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + dx, y + dy, steps=4)
+
+
+def test_horizontal_labels_sit_upright_on_the_middle_of_each_curve(
+    page, page_errors, session
+):
+    """Fails if the horizontal branch is missing (a textPath appears), if the
+    label is rotated, if it is placed at the start or the chord midpoint
+    instead of the bezier's t = 0.5 point, or if it is written as markup."""
+    _seed(page, IDENTITY)
+    edges = [
+        _edge("l", "a", "b", label="Retry"),
+        _edge("m", "a", "c", label="<b>&"),
+        _edge("r", "b", "a", label="Back"),
+        _edge("x", "b", "c"),
+    ]
+    _serve(
+        page,
+        _stage(
+            session,
+            _trio(),
+            edges=edges,
+            storage_key="flow",
+            edge_labels="horizontal",
+        ),
+    )
+    labels = _horizontal(page)
+    paths = _paths(page)
+    assert sorted(labels) == ["l", "m", "r"]
+    for edge, text in [("l", "Retry"), ("m", "<b>&"), ("r", "Back")]:
+        label = labels[edge]
+        assert label["cls"] == "pjx-graph__edge-label"
+        assert label["text"] == text
+        assert label["children"] == 0
+        assert label["transform"] is None
+        assert label["rotate"] is None
+        assert label["anchor"] == "middle"
+        assert label["baseline"] == "central"
+        assert _at(label) == pytest.approx(_middle(paths[edge]), abs=0.5)
+    # The right-to-left edge's middle is not its start, so a label left at
+    # the start point would fail above.
+    assert _middle(paths["r"]) != pytest.approx(_numbers(paths["r"])[:2], abs=0.5)
+    assert page.evaluate("() => document.querySelectorAll('svg b').length") == 0
+    assert page.evaluate("() => document.querySelectorAll('svg textPath').length") == 0
+    assert [(el["tag"], el["edge"]) for el in _plane(page)] == [
+        ("path", "l"),
+        ("path", "l"),
+        ("text", "l"),
+        ("path", "m"),
+        ("path", "m"),
+        ("text", "m"),
+        ("path", "r"),
+        ("path", "r"),
+        ("text", "r"),
+        ("path", "x"),
+        ("path", "x"),
+    ]
+    assert page_errors == []
+
+
+def test_a_horizontal_label_follows_its_edge_while_a_node_is_dragged(
+    page, page_errors, session
+):
+    """Fails if horizontal labels are positioned once, at mount, and not
+    again on every redraw during and after a drag."""
+    _seed(page, IDENTITY)
+    edges = [_edge("l", "a", "b", label="Retry")]
+    _serve(
+        page,
+        _stage(
+            session,
+            _trio(),
+            edges=edges,
+            storage_key="flow",
+            edge_labels="horizontal",
+        ),
+    )
+    before = _at(_horizontal(page)["l"])
+    _press(page, "#g-b .pjx-graph__node-title")
+    held = _at(_horizontal(page)["l"])
+    assert held == pytest.approx(_middle(_paths(page)["l"]), abs=0.5)
+    assert held != pytest.approx(before, abs=0.5)
+    page.mouse.up()
+    assert _at(_horizontal(page)["l"]) == pytest.approx(
+        _middle(_paths(page)["l"]), abs=0.5
+    )
+    assert len(_horizontal(page)) == 1
+    assert page_errors == []
+
+
+def test_an_unknown_edge_labels_attribute_falls_back_to_path_labels(
+    page, page_errors, console_errors, session
+):
+    """Fails if the engine treats any present data-pjx-graph-edge-labels
+    value as horizontal instead of only the exact word horizontal."""
+    _seed(page, IDENTITY)
+    edges = [_edge("l", "a", "b", label="Retry")]
+    _serve(
+        page,
+        _stage(
+            session,
+            _trio(),
+            edges=edges,
+            storage_key="flow",
+            extra_attrs={"data-pjx-graph-edge-labels": "sideways"},
+        ),
+    )
+    assert _labels(page) == [_label("l", "Retry")]
+    assert console_errors == []
+    assert page_errors == []
+
+
+def test_a_horizontal_self_loop_label_sits_on_its_curve(page, page_errors, session):
+    """Fails if a self-loop's label is skipped, rotated, or not placed on its
+    own curve's t = 0.5 point."""
+    _seed(page, IDENTITY)
+    nodes = [_node("a", 100, 80, title="A")]
+    edges = [_edge("loop", "a", "a", label="Again")]
+    _serve(
+        page,
+        _stage(
+            session, nodes, edges=edges, storage_key="flow", edge_labels="horizontal"
+        ),
+    )
+    label = _horizontal(page)["loop"]
+    assert (label["text"], label["children"], label["transform"]) == ("Again", 0, None)
+    assert _at(label) == pytest.approx(_middle(_paths(page)["loop"]), abs=0.5)
+    assert page_errors == []
+
+
+def test_fanned_horizontal_labels_each_sit_on_their_own_curve(
+    page, page_errors, session
+):
+    """Fails if a fanned edge's label is placed on the unfanned curve (both
+    labels on one point) instead of on its own fanned curve."""
+    _seed(page, IDENTITY)
+    edges = [_edge("e1", "a", "b", label="one"), _edge("e2", "a", "b", label="two")]
+    _serve(
+        page,
+        _stage(
+            session,
+            _fan_nodes(),
+            edges=edges,
+            storage_key="flow",
+            edge_labels="horizontal",
+        ),
+    )
+    labels = _horizontal(page)
+    paths = _paths(page)
+    for edge in ("e1", "e2"):
+        assert _at(labels[edge]) == pytest.approx(_middle(paths[edge]), abs=0.5)
+    assert _at(labels["e1"]) != pytest.approx(_at(labels["e2"]), abs=1)
+    assert page_errors == []
+
+
+def test_drawing_edges_twice_keeps_one_horizontal_label_per_edge(
+    page, page_errors, session
+):
+    """Fails if drawAll appends horizontal labels without removing the old
+    ones, so a second drawEdges() duplicates them."""
+    _seed(page, IDENTITY)
+    edges = [_edge("l", "a", "b", label="Retry"), _edge("m", "a", "c", label="Go")]
+    _serve(
+        page,
+        _stage(
+            session,
+            _trio(),
+            edges=edges,
+            storage_key="flow",
+            edge_labels="horizontal",
+        ),
+    )
+    first = _horizontal(page)
+    _call(page, "drawEdges")
+    _call(page, "drawEdges")
+    texts = page.evaluate(HORIZONTAL, "g")
+    assert sorted(label["edge"] for label in texts) == ["l", "m"]
+    second = _horizontal(page)
+    for edge in ("l", "m"):
+        assert _at(second[edge]) == pytest.approx(_at(first[edge]), abs=0.5)
+    assert page_errors == []
+
+
+def test_a_horizontal_label_moves_with_its_edge_when_a_group_collapses(
+    page, page_errors, session
+):
+    """Fails if a collapse redraws the edge on the group's border but leaves
+    its horizontal label where the old curve's middle was."""
+    _seed(page, IDENTITY)
+    group = PJXGraphGroup(
+        id="g-grp",
+        group_id="grp",
+        x=40,
+        y=80,
+        width=300,
+        height=200,
+        title="Group",
+        collapsible=True,
+    )
+    nodes = [
+        _node("m1", 80, 140, title="M1", group="grp"),
+        _node("out", 600, 120, title="Out", in_port=True),
+    ]
+    edges = [_edge("e1", "m1", "out", label="Next")]
+    css = (UI / "pjx_graph_group" / "pjx_graph_group.css").read_text(encoding="utf-8")
+    _serve(
+        page,
+        _stage(
+            session,
+            nodes,
+            edges=edges,
+            storage_key="flow",
+            groups=group,
+            edge_labels="horizontal",
+        ),
+        css,
+    )
+    before = _at(_horizontal(page)["e1"])
+    page.evaluate(
+        "() => document.querySelector('#g-grp [data-pjx-graph-group-collapse]').click()"
+    )
+    page.wait_for_function(
+        "() => document.getElementById('g-grp')"
+        ".hasAttribute('data-pjx-graph-group-collapsed')",
+        timeout=5000,
+    )
+    after = _horizontal(page)["e1"]
+    assert _at(after) == pytest.approx(_middle(_paths(page)["e1"]), abs=0.5)
+    assert _at(after) != pytest.approx(before, abs=0.5)
+    assert after["children"] == 0
     assert page_errors == []
 
 

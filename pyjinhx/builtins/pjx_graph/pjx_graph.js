@@ -430,20 +430,43 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     return Math.max(48, gap * 0.5);
   }
 
-  // A bezier that leaves p1 through side1 and enters p2 through side2; a
-  // right-to-left pair is the classic horizontal curve. The offset moves
-  // only the two control points along the normal, so parallel edges bow
-  // apart while their ends stay on the ports.
-  function edgePath(p1, side1, p2, side2, offset) {
+  // The four points of a bezier that leaves p1 through side1 and enters p2
+  // through side2; a right-to-left pair is the classic horizontal curve. The
+  // offset moves only the two control points along the normal, so parallel
+  // edges bow apart while their ends stay on the ports.
+  function edgeCurve(p1, side1, p2, side2, offset) {
     const reach1 = reach(side1, p1, p2);
     const reach2 = reach(side2, p1, p2);
     const len = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
     const nx = -(p2.y - p1.y) / len * offset;
     const ny = (p2.x - p1.x) / len * offset;
+    return [
+      p1,
+      { x: p1.x + side1.x * reach1 + nx, y: p1.y + side1.y * reach1 + ny },
+      { x: p2.x + side2.x * reach2 + nx, y: p2.y + side2.y * reach2 + ny },
+      p2,
+    ];
+  }
+
+  function pathOf(curve) {
+    const [p1, c1, c2, p2] = curve;
     return 'M ' + p1.x + ' ' + p1.y
-      + ' C ' + (p1.x + side1.x * reach1 + nx) + ' ' + (p1.y + side1.y * reach1 + ny)
-      + ', ' + (p2.x + side2.x * reach2 + nx) + ' ' + (p2.y + side2.y * reach2 + ny)
+      + ' C ' + c1.x + ' ' + c1.y
+      + ', ' + c2.x + ' ' + c2.y
       + ', ' + p2.x + ' ' + p2.y;
+  }
+
+  function edgePath(p1, side1, p2, side2, offset) {
+    return pathOf(edgeCurve(p1, side1, p2, side2, offset));
+  }
+
+  // Where the bezier is at t = 0.5.
+  function middleOf(curve) {
+    const [p1, c1, c2, p2] = curve;
+    return {
+      x: (p1.x + 3 * c1.x + 3 * c2.x + p2.x) / 8,
+      y: (p1.y + 3 * c1.y + 3 * c2.y + p2.y) / 8,
+    };
   }
 
   // A handle's data-side, or the side its direction leaves or enters by
@@ -896,6 +919,8 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     }
 
     function drawAll() {
+      // Only the exact word: any other value keeps labels along their paths.
+      const horizontal = attr(root, 'data-pjx-graph-edge-labels') === 'horizontal';
       drawn.forEach((el) => el.remove());
       drawn = [];
       // A span with no edge id at all is not an edge; an empty one still is.
@@ -931,8 +956,9 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
           : edgeEnd(from, 'out', attr(edge, 'data-port'));
         const finish = e.to.group ? borderEnd(e.to.group, 'in')
           : edgeEnd(to, 'in', attr(edge, 'data-to-port'));
-        const d = edgePath(start.point, SIDES[start.side], finish.point, SIDES[finish.side],
+        const curve = edgeCurve(start.point, SIDES[start.side], finish.point, SIDES[finish.side],
           fanOffset(nth, totals.get(pair)));
+        const d = pathOf(curve);
         const state = attr(edge, 'data-state');
         // A state is the app's word; only a single token can become a class.
         const modifier = /^\S+$/.test(state) ? ' pjx-graph__edge--' + state : '';
@@ -951,7 +977,17 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         if (e.from.group || e.to.group) visible['data-pjx-graph-anchored'] = '';
         drawn.push(svg('path', visible));
         const label = attr(edge, 'data-label');
-        if (label) {
+        if (label && horizontal) {
+          // Upright on the middle of the curve, so a right-to-left edge still
+          // reads left to right. Text, never markup.
+          const middle = middleOf(curve);
+          const text = svg('text', {
+            class: 'pjx-graph__edge-label', 'data-edge-id': id, x: middle.x, y: middle.y,
+            'text-anchor': 'middle', 'dominant-baseline': 'central',
+          });
+          text.textContent = label;
+          drawn.push(text);
+        } else if (label) {
           const text = svg('text', { class: 'pjx-graph__edge-label', 'data-edge-id': id });
           const along = svg('textPath', {
             href: '#' + prefix + index, startOffset: '50%', 'text-anchor': 'middle',

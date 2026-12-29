@@ -88,6 +88,7 @@ The stage: canvas, viewport, edge plane, and the slots for the layers, the contr
 | `scale_min` | `float` | `0.2` | Smallest zoom. Must be finite and greater than 0. |
 | `scale_max` | `float` | `2.0` | Largest zoom. Must be finite and greater than 0. |
 | `aria_label` | `str` | `"Graph"` | The root's `aria-label`. The root has `role="group"`. |
+| `edge_labels` | `"path"` or `"horizontal"` | `"path"` | How edge labels are drawn. `"path"` writes each label along its curve. `"horizontal"` writes it upright, centred on the middle of the curve, so a right-to-left edge still reads left to right. Any other value raises a `pydantic.ValidationError`. |
 
 `PJXGraph(id="g", nodes=layer, scale_min=3, scale_max=1)` raises a `pydantic.ValidationError`
 (a `ValueError`): `scale_min` must not exceed `scale_max`.
@@ -183,6 +184,8 @@ draws the visible edges in the SVG edge plane. Nothing in this layer is visible 
 | `to_port` | no | The target's in-port key. With none, or no matching port, the edge enters at the middle of the target's left edge. Written as `data-to-port` only when set. |
 | `state` | no | A single class token. The drawn edge gets `pjx-graph__edge--<state>`. A state with whitespace in it gets no class. |
 | `label` | no | Text drawn along the edge. Always shown as text, never markup. |
+
+To draw labels upright on the middle of each edge instead of along it, pass `edge_labels="horizontal"` to the `PJXGraph`.
 
 An edge dict raises a validation error when `id`, `from` or `to` is missing or empty, when it has a
 key outside the seven above, when its `id` repeats another edge's, or when `id`, `from`, `to`, `port`,
