@@ -49,9 +49,14 @@
   `{id}-input` on `PJXToggleSwitch`, `{id}-field` on `PJXChipInput`, and `{id}-input` on
   the `PJXRosterPicker` search box. After a toggle or select replaces itself, htmx's focus
   restore puts focus on the new control instead of leaving it on the page. An element of
-  your own with one of these ids clashes with them.
+  your own with one of these ids is then a duplicate: a `PJXFormField(id="size-options-field")`
+  clashes with the `{id}-field` of a `PJXChipInput(id="size-options")`.
 - `PJXRosterPicker`: htmx's focus restore after a swap leaves the list closed, the search
   box keeps focus across swaps, and focus moves to the search box after a chip is removed.
+- The library now styles `.pjx-confirm-dialog__type`, `.pjx-confirm-dialog__type-label` and
+  `.pjx-confirm-dialog__type-input`. An app that already styles an element of its own under
+  those names should check it: component CSS is emitted after a page stylesheet linked in
+  `<head>`, so at equal specificity the library's rule wins.
 - `PJXSelect` puts `data-placeholder` on every root, not only on `multiple` ones.
 - `PJXNotification` and `PJXToastHost` pause the auto-dismiss while the pointer moves over
   the item or it holds focus, then resume with the time that was left. An item that shows
