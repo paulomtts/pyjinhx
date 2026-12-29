@@ -23,6 +23,21 @@
   transform: scale(1);
 }
 
+/* Only a hoverable tooltip's shown tip takes the pointer: any other tip
+   would block what lies under it, such as stacked controls or a graph. */
+.pjx-tooltip__tip[data-pjx-tooltip-hoverable].pjx-tooltip__tip--visible {
+  pointer-events: auto;
+}
+
+/* Spans the gap to the trigger, so the pointer stays on the tooltip while
+   crossing it. Behind the text, so the text stays selectable. */
+.pjx-tooltip__tip[data-pjx-tooltip-hoverable]::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--pjx-tooltip-gap, 6px));
+  z-index: -1;
+}
+
 .pjx-tooltip__tip[hidden] {
   display: block;
 }

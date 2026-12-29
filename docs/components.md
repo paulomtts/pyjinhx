@@ -1632,7 +1632,7 @@ Composable tooltip shell. Compose with `PJXTooltipTrigger` and `PJXTooltipConten
 
     Root `.pjx-tooltip` `<span>`. `data-pjx-tooltip-placement` drives JS positioning. Tip shows on `mouseover` anywhere inside `.pjx-tooltip` root, or on `focusin` of `.pjx-tooltip__trigger`; hides on `mouseout`/`focusout`; repositions on `scroll` and when an animation around the trigger ends (a drawer that slides in after `showModal()` focused a trigger inside it). The JS sets `aria-describedby` at runtime when the tip is shown. No JS API (`pjx._tooltipWired` guard only).
 
-    The tip never takes the pointer, so it does not block what lies under it. `Escape` hides the open tip without moving the pointer or focus; inside a modal dialog that press does not also close the dialog. A dismissed tip stays hidden only while the pointer stays on the tooltip or focus stays on the trigger: leaving either, or focusing the trigger again, ends the dismissal.
+    By default the tip never takes the pointer, so it does not block what lies under it; without `hoverable` the tooltip does not fully meet WCAG 1.4.13 (Content on Hover or Focus: hoverable). With `hoverable=True` the root carries `data-pjx-tooltip-hoverable`, the pointer can cross the gap from the trigger onto the shown tip, portalled or not, and the tip stays open while the pointer is on the tip or the trigger; it hides when the pointer leaves both. A hoverable tip covers what lies under it while shown, so do not use it on stacked controls or over a graph. `Escape` hides the open tip without moving the pointer or focus; inside a modal dialog that press does not also close the dialog. A dismissed tip stays hidden only while the pointer stays on the tooltip or focus stays on the trigger: leaving either, or focusing the trigger again, ends the dismissal.
 
     With `backdrop=True` the root also renders a `.pjx-tooltip__backdrop` `<span>` (`data-pjx-tooltip-backdrop`, `hidden`) that the same show/hide lifecycle fades in and out via `.pjx-tooltip__backdrop--visible`. It is `position: fixed` and `pointer-events: none`, sits below the tip at `--pjx-tooltip-backdrop-z`, and lifts `.pjx-tooltip__trigger` above itself while open.
 
@@ -1670,7 +1670,7 @@ The floating tip body. **Assets:** `pjx_tooltip_content.css`.
 
 ??? note "DOM & classes"
 
-    `<span class="pjx-tooltip__tip" role="tooltip" hidden>`. The JS removes `hidden` and adds `.pjx-tooltip__tip--visible` on show. Place inside a `PJXTooltip` shell.
+    `<span class="pjx-tooltip__tip" role="tooltip" hidden>`. The JS removes `hidden` and adds `.pjx-tooltip__tip--visible` on show. Place inside a `PJXTooltip` shell. The tip ignores the pointer unless its `PJXTooltip` is `hoverable`: then the JS also sets `data-pjx-tooltip-hoverable` on the tip, a shown tip takes pointer events (a hidden one does not), and its `::before` spans the `--pjx-tooltip-gap` around it, so the pointer can cross from the trigger onto the tip.
 
     **Classes:** `pjx-tooltip__tip`.
 

@@ -26,6 +26,17 @@
         return root.querySelector('.pjx-tooltip__tip') || (portalled.get(root) || {}).tip || null;
     }
 
+    // The tooltip root a node belongs to. A hoverable root's open tip counts
+    // as part of it, because once portalled the tip is no longer inside the
+    // root. Any other tip does not, so the pointer still passes through it.
+    function rootOf(node) {
+        if (!(node instanceof Element)) return null;
+        if (activeTip && activeTip.contains(node) && activeRoot.dataset.pjxTooltipHoverable !== undefined) {
+            return activeRoot;
+        }
+        return node.closest('.pjx-tooltip');
+    }
+
     /**
      * Reparent the tip to document.body, or to the open modal dialog that
      * holds it, so it escapes a clipping (or fixed-positioning-containing)
@@ -191,6 +202,9 @@
         activeRoot = root;
         activeBackdrop = backdrop;
         tip.removeAttribute('hidden');
+        // CSS cannot reach a portalled tip through its root, so the tip
+        // carries the flag itself.
+        tip.toggleAttribute('data-pjx-tooltip-hoverable', root.dataset.pjxTooltipHoverable !== undefined);
         portalTip(tip, root);
         if (backdrop) backdrop.removeAttribute('hidden');
         const trig = root.querySelector('.pjx-tooltip__trigger'); if (trig && tip.id) trig.setAttribute('aria-describedby', tip.id);
@@ -249,14 +263,14 @@
     });
 
     document.addEventListener('mouseover', (e) => {
-        const root = e.target.closest('.pjx-tooltip');
+        const root = rootOf(e.target);
         if (!root || root === dismissedRoot) return;
         show(root);
     });
 
     document.addEventListener('mouseout', (e) => {
-        const root = e.target.closest('.pjx-tooltip');
-        if (!root || root.contains(e.relatedTarget)) return;
+        const root = rootOf(e.target);
+        if (!root || root.contains(e.relatedTarget) || rootOf(e.relatedTarget) === root) return;
         if (dismissedRoot === root) dismissedRoot = null;
         hide(root);
     });
