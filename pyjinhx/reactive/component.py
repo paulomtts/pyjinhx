@@ -201,15 +201,16 @@ class ReactiveComponent(BaseComponent):
 
         Reads nothing but the instance's own fields: no cache lookup and no
         ``load()`` call, so it is safe to call at any point in a render. A held
-        component is hashed by its real class, at any depth, without the
-        ``pjx-<n>`` id it was minted when nobody passed one; such ids are also
+        component is dumped with the fields of its own class. Where
+        ``_drop_auto_ids`` reaches it, its class is added and the ``pjx-<n>``
+        id it was minted when nobody passed one is left out; such ids are also
         blanked in the id attributes of markup a slot holds. When a field value
         cannot be serialised to JSON the digest is random, so it never matches
         another one.
         """
         exclude = getattr(type(self), "state_hash_exclude", frozenset({"id"}))
         try:
-            # serialize_as_any dumps a held component by its real class. Dumped
+            # serialize_as_any dumps a held component with its own class's fields. Dumped
             # by its declared type (Slot, BaseComponent) it is only its id, so a
             # change inside it would never reach the digest.
             payload = self.model_dump(

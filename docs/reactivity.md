@@ -65,11 +65,13 @@ keeps the same `data-pjx-id` across renders.
   region addressable. With `reactive_dev=True`, pyjinhx warns when a `react=` region
   renders without one (see [Development mode](#development-mode)).
 - `state_hash()` — canonical SHA-256 of sorted JSON from `model_dump(mode="json")`
-  with `state_hash_exclude` applied (`id` is excluded by default). Held components are
-  hashed by their real class at any depth, without the `pjx-<n>` ids they were minted
-  (also blanked in the id attributes of slot markup; an explicit id still counts), and
-  a value JSON cannot serialise makes the hash count as changed on every call. Override for custom
-  hashing, or add fields to `state_hash_exclude` for ephemeral UI-only state — see
+  with `state_hash_exclude` applied (`id` is excluded by default). A held component is
+  dumped with the fields of its own class; in a slot, a component field, or a list or
+  string- or int-keyed dict of them, its class counts too and the `pjx-<n>` id it was
+  minted does not (see [`state_hash()`](api/reactive-api.md#state_hash) for where
+  minted ids still count). A value JSON cannot serialise makes the hash count as changed
+  on every call. Override for custom hashing, or add fields to `state_hash_exclude` for
+  ephemeral UI-only state — see
   [Fields that change on every render](#fields-that-change-on-every-render) for the
   fields that *must* go there.
 

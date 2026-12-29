@@ -168,7 +168,7 @@ Two classes of instance are declined outright rather than cached wrong:
 - **Reactive components.** A reactive class caches its `load()` result across requests already; caching its rendered shell too would key one component against two independently invalidated stores.
 - **An instance holding a component in a slot or children field.** Its slot tokens are only valid for the one `template.render()` call that emitted them, and a cache hit performs no such call. This is answered per instance, not per class — the same `Slot` field holding a plain string is fine.
 
-An instance whose fields JSON cannot serialise (for example a held component with an `arbitrary_types_allowed` field) has no key. It is rendered live and not cached. A component held in any other field is part of the key, by its real class and at any depth.
+An instance whose fields JSON cannot serialise (for example a held component with an `arbitrary_types_allowed` field, or held components that form a cycle) has no key. It is rendered live and not cached. A component held in any other field is part of the key with the fields of its own class, at any depth; its class itself is not.
 
 Entries are **untagged**. Tags exist so a dirtied reactive key can evict what it invalidated, and a non-reactive component has no reactive key behind it. Its only invalidation paths are a key change (props or template edit) and the TTL.
 

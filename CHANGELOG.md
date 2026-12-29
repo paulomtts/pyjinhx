@@ -26,22 +26,36 @@
 - Two dev-mode warnings with `reactive_dev=True`: a `<PascalCase/>` tag that renders as
   text although a template exists for it, and a `react=` region rendered with a minted
   `pjx-<n>` id.
-- Derived inner-control ids, from the root `id`: `{id}-trigger` and `{id}-filter` on
-  `PJXSelect`, `{id}-option-{n}` on the `PJXSegmentedControl` radios, `{id}-input` on
-  `PJXToggleSwitch`, `{id}-field` on `PJXChipInput`, and `{id}-input` on the
-  `PJXRosterPicker` search box.
 
 ### Fixed
 - `PJXConfirmDialog` ignores the late `close` event of the previous confirm.
 - `PJXFormField(for_id=...)` labels a `PJXChipInput` through its `{id}-field` text field.
-- The render-cache key sees held components by their real class. A component whose props
-  cannot be serialised renders live and is not cached.
+- The render-cache key holds the fields of a held component's own class, not only those
+  of the field's declared type. A component whose props cannot be serialised, or whose
+  held components form a cycle, renders live and is not cached.
 
 ### Changed
-- `state_hash()` hashes held components by their real class at any depth, leaves out the
-  `pjx-<n>` ids they were minted (also in the id attributes of slot markup), and returns a
-  random digest when a field cannot be serialised to JSON. The hash of a region that holds
-  components changes once on upgrade, so that region is sent again once.
+- `state_hash()` dumps a held component with the fields of its own class, not only those
+  of the field's declared type, so a change inside it changes the hash. In a slot or a
+  component field, in a list, tuple, or string- or int-keyed dict of them, and inside the
+  fields of such a component, the hash also records each held component's class and
+  leaves out the `pjx-<n>` id it was minted, unless its class declares private attributes
+  or `Field(exclude=True)` fields. Minted ids are also blanked in the id attributes of
+  slot markup. Minted ids inside a plain `BaseModel`, a set or frozenset, a dict with
+  other keys (such as bool or enum keys), or a field dumped by its alias still count, so
+  such a region is still sent on every fan-out. A field that cannot be serialised to JSON, or a cycle of held
+  components, gives a random digest, so the region is sent again. The hash of a region
+  that holds components changes once on upgrade, so that region is sent again once.
+- A held component whose output depends on something outside its fields other than a
+  private attribute or an excluded field (a global, request data read in its template, a
+  method) is no longer sent again just because its minted id changed. Pass that value as
+  a field.
+- Builtins give their inner controls ids derived from the root `id`: `{id}-trigger` and
+  `{id}-filter` on `PJXSelect`, `{id}-option-{n}` on the `PJXSegmentedControl` radios,
+  `{id}-input` on `PJXToggleSwitch`, `{id}-field` on `PJXChipInput`, and `{id}-input` on
+  the `PJXRosterPicker` search box. After a toggle or select replaces itself, htmx's focus
+  restore puts focus on the new control instead of leaving it on the page. An element of
+  your own with one of these ids clashes with them.
 - `PJXRosterPicker`: htmx's focus restore after a swap leaves the list closed, the search
   box keeps focus across swaps, and focus moves to the search box after a chip is removed.
 - `PJXSelect` puts `data-placeholder` on every root, not only on `multiple` ones.
@@ -49,7 +63,8 @@
   holds focus, then resume with the time that was left.
 
 An app that uses none of the new props, attributes, events or calls sees only the Changed
-items. See [PJXConfirmDialog](docs/components.md#pjxconfirmdialog),
+items, and with `reactive_dev=True` the two new warnings. See
+[PJXConfirmDialog](docs/components.md#pjxconfirmdialog),
 [PJXTooltip](docs/components.md#pjxtooltip), [PJXSelect](docs/components.md#pjxselect),
 [`window.pjx.rosterPicker`](docs/guide/roster-picker.md#windowpjxrosterpicker) and
 [Development mode](docs/reactivity.md#development-mode).

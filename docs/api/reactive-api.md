@@ -63,18 +63,33 @@ SHA-256 of canonical sorted JSON from `model_dump(mode="json")` with
 `state_hash_exclude` applied (`id` excluded by default on `ReactiveComponent`).
 Used by OOB swap gating — override for custom hashing.
 
-A held component — in a `Slot`, a `BaseComponent` field, or a list or dict of
-them — is hashed by its real class, at any depth, so a change anywhere inside it
-changes the digest. `state_hash_exclude` applies to the top level only.
+A held component is dumped with the fields of its own class, not only those of
+the field's declared type, so a change anywhere inside it changes the digest.
+`state_hash_exclude` applies to the top level only.
 
-A held component's minted `pjx-<n>` id — the one it gets when nobody passed an
-`id` — is left out, so rebuilding unchanged children in `load()` keeps the
-digest. Minted ids in the id-naming attributes of slot markup (`id`, `for`,
+In a `Slot`, a `BaseComponent` field, a list, tuple, or string- or int-keyed
+dict of them, and inside the fields of such a component, the digest also records
+each held component's class, so swapping `OkIcon()` for `FailIcon()` changes it. There it
+leaves out the component's minted `pjx-<n>` id — the one it gets when nobody
+passed an `id` — so rebuilding unchanged children in `load()` keeps the digest.
+Minted ids in the id-naming attributes of slot markup (`id`, `for`,
 `aria-controls`, `hx-target` and the like) are blanked the same way. Markup that
 does not parse as a start tag counts as changed, and an explicit id still counts.
 
+A minted id still counts, so the region is sent on every fan-out, in two cases.
+The walk does not reach a held component inside a plain `BaseModel`, a set or
+frozenset, a dict with other keys (such as bool or enum keys), or a field dumped
+by its alias. And a class that declares private attributes or
+`Field(exclude=True)` fields keeps its id on purpose: the dump does not carry
+that state, so the id is what makes a change in it count.
+
+A held component whose output depends on anything else outside its fields — a
+global, request data read in its template, a method — is not sent again when
+only that changes. Pass that value as a field.
+
 If a field value cannot be serialised to JSON (for example a held component with
-an `arbitrary_types_allowed` field), `state_hash()` does not raise. It returns a
+an `arbitrary_types_allowed` field), or held components form a cycle,
+`state_hash()` does not raise. It returns a
 random digest instead, so the region counts as changed on every call and is
 always sent again.
 

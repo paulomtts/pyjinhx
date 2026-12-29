@@ -137,7 +137,8 @@ def render_cache_key(component: BaseComponent) -> str | None:
     values of it are two different renders. This mirrors reactive's
     ``state_hash_exclude``, which drops ``id`` for the same reason.
 
-    A held component is dumped by its real class, at any depth. Returns
+    A held component is dumped with the fields of its own class, at any depth;
+    the class itself is not recorded. Returns
     ``None`` when a field value cannot be serialised to JSON: such an instance
     has no key and is not cached.
     """
@@ -155,7 +156,7 @@ def render_cache_key(component: BaseComponent) -> str | None:
     if has_auto_id(component):
         spliced_fields.add("id")
     try:
-        # serialize_as_any dumps a held component by its real class. Under a
+        # serialize_as_any dumps a held component with its own class's fields. Under a
         # plain BaseModel type it would dump as {}, and two instances differing
         # only in that child would share one entry.
         payload = component.model_dump(
