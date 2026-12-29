@@ -4,7 +4,8 @@
 
 ### Added
 - `request_scope` is exported from `pyjinhx`: `from pyjinhx import request_scope`.
-- Typed confirmation: `data-pjx-confirm-type="<text>"` on an `hx-confirm` element or a
+- Typed confirmation: `data-pjx-confirm-type="<text>"` on an `hx-confirm` element (the
+  requesting element or the one it inherits `hx-confirm` from) or a
   `<form data-confirm="…">`, or `type` in `pjx.confirm()`, asks the user to type that text.
   OK stays disabled until the box holds exactly that text. `PJXConfirmDialog(type_label=...)`
   sets the box's label; every `{text}` in it is replaced by the text to type. The root
@@ -59,8 +60,9 @@
 - `PJXRosterPicker`: htmx's focus restore after a swap leaves the list closed, the search
   box keeps focus across swaps, and focus moves to the search box after a chip is removed.
 - `PJXSelect` puts `data-placeholder` on every root, not only on `multiple` ones.
-- `PJXNotification` and `PJXToastHost` pause the auto-dismiss while the item is hovered or
-  holds focus, then resume with the time that was left.
+- `PJXNotification` and `PJXToastHost` pause the auto-dismiss while the pointer moves over
+  the item or it holds focus, then resume with the time that was left. An item that shows
+  up under a pointer that does not move counts down as usual.
 
 An app that uses none of the new props, attributes, events or calls sees only the Changed
 items, and with `reactive_dev=True` the two new warnings. See

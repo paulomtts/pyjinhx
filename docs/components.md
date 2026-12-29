@@ -939,7 +939,7 @@ Styled stand-in for `window.confirm()`. Mount one per page; every `hx-confirm="�
 
     `data-pjx-confirm-danger` on the requesting element styles OK as a destructive action. A `<form data-confirm="…">` without htmx asks the same way before it submits.
 
-    `data-pjx-confirm-type="<text>"` on the requesting element (an `hx-confirm` element or a `<form data-confirm="…">`), or `type` in `pjx.confirm()`, asks the user to type that text before OK works. The dialog shows a labelled text box and moves focus to it. OK stays disabled until the box holds exactly the text: no trimming, no case folding. Enter in the box confirms once it matches and does nothing before. The box is emptied each time the dialog opens. An empty value asks for nothing. Without a mounted dialog, `pjx.confirm` falls back to `window.confirm(message)`, which cannot ask for typing.
+    `data-pjx-confirm-type="<text>"` on the requesting element (an `hx-confirm` element or a `<form data-confirm="…">`), or on the element it inherits `hx-confirm` from, or `type` in `pjx.confirm()`, asks the user to type that text before OK works. The dialog shows a labelled text box and moves focus to it. OK stays disabled until the box holds exactly the text: no trimming, no case folding. Enter in the box confirms once it matches and does nothing before. The box is emptied each time the dialog opens. An empty value asks for nothing. Without a mounted dialog, `pjx.confirm` falls back to `window.confirm(message)`, which cannot ask for typing.
 
     If an htmx swap replaces the requesting element while the dialog is open, OK sends nothing when that element had no id (`pjx:confirm:stale` fires, see below). Otherwise it sends the request from the element that now has the same id, but only when that element would send the same request: same tag, verb, URL, form values (`hx-include` too), question, text to type (`data-pjx-confirm-type`), and the same `hx-vals`, `hx-vars`, `hx-headers`, `hx-ext`, `hx-params`, `hx-encoding`, `hx-request`, `hx-prompt`, `hx-target`, `hx-swap`, `hx-select`, `hx-boost`, `hx-push-url` and `hx-replace-url`, and every `hx-on*` handler on it and its ancestors (also as `data-hx-*`), and only when it is not disabled or under `hx-disable`. A request made with `htmx.ajax()` and options of its own (`values`, `target`, `swap`, `headers`, `select`, `handler`, …) is never sent again, since those options are not on the element. A form submitted with a named button is never sent again, since its replacement cannot add that button's name and value. Otherwise nothing is sent and `pjx:confirm:stale` fires, on that element if there is one, else on `document`, with `detail = {elt, replacement, verb, path}` (`elt` is the removed element, `replacement` the element with its id or `null`).
 
@@ -1355,7 +1355,7 @@ Fixed-position toast. **Assets:** `pjx_notification.css`, `pjx_notification.js`.
     | --- | --- | --- | --- |
     | `content` | `str \| BaseComponent` | `""` | Message body. |
     | `corner` | literal | `"top-right"` | `top-right`, `top-left`, `bottom-right`, `bottom-left`. |
-    | `timeout` | `int` | `5000` | Auto-dismiss ms; `0` disables. Rendered as `data-timeout`. The timer pauses while the pointer is over the notification or focus is inside it, and continues with the time that was left once both have left. |
+    | `timeout` | `int` | `5000` | Auto-dismiss ms; `0` disables. Rendered as `data-timeout`. The timer pauses once the pointer moves over the notification, or while focus is inside it, and continues with the time that was left once both have left. A notification that shows up under a pointer that does not move counts down as usual. |
     | `autoshow` | `bool` | `True` | When `True`, adds `data-pjx-autoshow`; JS shows the notification as soon as it mounts. |
     | `dismiss_label` | `str` | `"Dismiss"` | `aria-label` for the dismiss button. |
 
@@ -1536,7 +1536,7 @@ HX-Trigger-driven toast container singleton. Mount once in the layout. **Assets:
     | Field | Type | Default | Description |
     | --- | --- | --- | --- |
     | `position` | literal | `"bottom-right"` | `top-right`, `top-left`, `bottom-right`, `bottom-left`. |
-    | `timeout` | `int` | `4000` | Default auto-dismiss ms; `0` disables. The timer of each toast pauses while the pointer is over it or focus is inside it, and continues with the time that was left once both have left. |
+    | `timeout` | `int` | `4000` | Default auto-dismiss ms; `0` disables. The timer of each toast pauses once the pointer moves over it, or while focus is inside it, and continues with the time that was left once both have left. A toast that shows up under a pointer that does not move counts down as usual. |
     | `dismiss_label` | `str` | `"Dismiss"` | `aria-label` for dismiss buttons on individual toasts. |
     | `event_name` | `str` | `"pjx:toast"` | Custom event name to listen for (wired on mount). |
 
