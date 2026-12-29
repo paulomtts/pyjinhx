@@ -997,6 +997,7 @@ Styled stand-in for `window.confirm()`. Mount one per page; every `hx-confirm="�
     `data-pjx-open-on-mount`, `data-pjx-remove-on-close` reflect lifecycle props.
     Events: `pjx:drawer:before-open`*, `pjx:drawer:open`, `pjx:drawer:before-close`*, `pjx:drawer:close` — `*` = cancelable, `detail = {reason, trigger}`, `reason ∈ escape|backdrop|api|trigger`.
     API: `pjx.drawer.open(id)`, `pjx.drawer.close(id)`.
+    The `pjx:close` event closes drawers the same way it closes modals; see "Closing from the server" under [PJXModal](#pjxmodal). One header can list modal and drawer ids together: `{"pjx:close": {"ids": ["my-modal", "my-drawer"]}}`.
 
     **Classes:** `pjx-drawer`; side modifiers `pjx-drawer--left`, `--right`, `--bottom`; closing state `pjx-drawer--closing`. The inner layout classes (`__header`, `__title`, `__close`, `__body`, `__footer`) belong to the part components — see below.
 
@@ -1218,6 +1219,18 @@ Native `<dialog>` shell. Compose with `PJXModalHeader`, `PJXModalBody`, and `PJX
     Events (bubble from the root): `pjx:modal:before-open`*, `pjx:modal:open`,
     `pjx:modal:before-close`*, `pjx:modal:close` — `*` = cancelable, `detail = {reason, trigger}`,
     `reason ∈ escape|backdrop|api|trigger`. API: `pjx.modal.open(id)`, `pjx.modal.close(id)`.
+
+    **Closing from the server.** A response can close the modal once its request succeeds:
+
+    ```python
+    import json
+
+    response.headers["HX-Trigger-After-Settle"] = json.dumps(
+        {"pjx:close": {"ids": ["my-modal"]}}
+    )
+    ```
+
+    htmx fires the `pjx:close` event, and each listed modal closes through `pjx.modal.close(id)`: `pjx:modal:before-close` can refuse, `reason` is `"api"`, and focus returns to the element that opened it. Unknown or closed ids are ignored. Use `HX-Trigger-After-Settle`, not `HX-Trigger`: `HX-Trigger` fires before the swap, so focus would return to the page behind before the response has updated it. From JS: `window.dispatchEvent(new CustomEvent("pjx:close", {detail: {ids: ["my-modal"]}}))`.
 
     **Classes:** `pjx-modal`; closing state `pjx-modal--closing`; `pjx-modal__box`. Part-component classes (`__header`, `__title`, `__close`, `__body`, `__footer`) belong to the respective part components below.
 
