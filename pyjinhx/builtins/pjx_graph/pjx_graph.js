@@ -872,11 +872,13 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       return choose('node', id);
     }
 
-    function deselect() {
+    // The reason tells a background click from the app's own call.
+    function deselect(reason) {
       if (selected === null) return;
       mark(false);
       selected = null;
-      root.dispatchEvent(new CustomEvent('pjx:graph:deselect', { bubbles: true, detail: null }));
+      root.dispatchEvent(new CustomEvent('pjx:graph:deselect',
+        { bubbles: true, detail: { reason: reason } }));
     }
 
     // An unknown or display:none node has no box to join.
@@ -1763,7 +1765,8 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       resyncPanel(root, event.target);
     }, { signal: signal });
 
-    listenForSelection(root, canvas, viewport, plane, choose, deselect, signal);
+    listenForSelection(root, canvas, viewport, plane, choose,
+      () => deselect('background'), signal);
     listenForDrag();
     listenForWire();
     listenForResize();
@@ -1774,7 +1777,8 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     groupCollapses.set(root, setCollapsed);
     return {
       root: root, box: box, inAnchor: inAnchor, outAnchor: outAnchor, fit: fit, zoomBy: zoomBy,
-      drawEdges: drawEdges, select: select, deselect: deselect, reconcile: reconcile,
+      // An argument is never a reason: the app's call is always "api".
+      drawEdges: drawEdges, select: select, deselect: () => deselect('api'), reconcile: reconcile,
     };
   }
 

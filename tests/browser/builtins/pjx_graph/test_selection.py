@@ -132,10 +132,19 @@ def _forget(page: Page) -> None:
     page.evaluate("() => { window.__events = []; }")
 
 
-def _ev(kind: str, node_id: str | None = None, target: str = "g") -> dict:
+def _ev(
+    kind: str, node_id: str | None = None, target: str = "g", reason: str | None = None
+) -> dict:
+    """One recorded event: detail is {id} for a node id, {reason} for a reason."""
+    if node_id is not None:
+        detail = {"id": node_id}
+    elif reason is not None:
+        detail = {"reason": reason}
+    else:
+        detail = None
     return {
         "type": kind,
-        "detail": None if node_id is None else {"id": node_id},
+        "detail": detail,
         "target": target,
         "cancelable": kind.startswith("before-"),
     }
@@ -481,14 +490,15 @@ def test_a_marked_control_in_a_group_does_not_select_the_group(
 
 
 def test_a_background_click_deselects_once(page, page_errors, session):
+    """Fails if a background click's deselect does not report reason "background"."""
     _serve(page, _stage(session, _pair()))
     page.click("#g-a")
     _forget(page)
     _click_background(page)
-    assert _events(page) == [_ev("deselect")]
+    assert _events(page) == [_ev("deselect", reason="background")]
     assert _selected_nodes(page) == []
     _click_background(page)
-    assert _events(page) == [_ev("deselect")]
+    assert _events(page) == [_ev("deselect", reason="background")]
     assert page_errors == []
 
 
@@ -555,7 +565,7 @@ def test_a_nested_stage_background_click_deselects_inside_and_selects_outside(
     _click_background(page, "in")
     # The inner canvas's listener runs first: it is deeper on the bubble path.
     assert _events(page) == [
-        _ev("deselect", target="in"),
+        _ev("deselect", target="in", reason="background"),
         _ev("before-select", "a"),
         _ev("select", "a"),
     ]
@@ -733,14 +743,26 @@ def test_select_replaces_an_edge_selection(page, page_errors, session):
 
 
 def test_deselect_fires_once_and_returns_nothing(page, page_errors, session):
+    """Fails if the instance's deselect() does not report reason "api"."""
     _serve(page, _stage(session, _pair()))
     _call(page, "select", "a")
     _forget(page)
     assert _call(page, "deselect") == {"value": None}
-    assert _events(page) == [_ev("deselect")]
+    assert _events(page) == [_ev("deselect", reason="api")]
     assert _selected_nodes(page) == []
     assert _call(page, "deselect") == {"value": None}
-    assert _events(page) == [_ev("deselect")]
+    assert _events(page) == [_ev("deselect", reason="api")]
+    assert page_errors == []
+
+
+def test_deselect_ignores_an_argument_and_reports_api(page, page_errors, session):
+    """Fails if the public deselect passes its argument through as the reason."""
+    _serve(page, _stage(session, _pair()))
+    for argument in ("background", {"reason": "x"}):
+        _call(page, "select", "a")
+        _forget(page)
+        assert _call(page, "deselect", argument) == {"value": None}
+        assert _events(page) == [_ev("deselect", reason="api")]
     assert page_errors == []
 
 
