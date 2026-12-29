@@ -46,7 +46,7 @@ NUMBERED = [
     SelectOption(value="null", label="Nothing"),
 ]
 
-NAMES = ["get", "set"]
+NAMES = ["get", "set", "open", "close"]
 # Each a JS expression evaluated in the page.
 NON_ROOTS = ["null", "undefined", "'s'", "document", "document.body"]
 INSIDE_ROOTS = [
@@ -447,3 +447,109 @@ def test_set_selects_an_option_the_filter_hides_and_keeps_it_hidden(
     assert hidden_selected == [True, "true"]
     assert page.input_value("#s-filter") == "Option 1"
     assert _api(page, "get") == "v2"
+
+
+def test_open_opens_without_moving_focus(page: Page, session: RenderSession):
+    """Fails if the public open focuses the filter box, as the private open does for a user."""
+    _serve(page, session, options=MANY)
+    page.focus("#outside")
+    assert _api(page, "open") is True
+    _settle(page)
+    assert _panel(page) == OPEN
+    assert _focused(page) == "outside"
+    assert _api(page, "open") is True
+    _settle(page)
+    assert _panel(page) == OPEN
+    assert _focused(page) == "outside"
+
+
+def test_open_refuses_a_disabled_select(page: Page, session: RenderSession):
+    """Fails if the public open skips the data-disabled guard, or close refuses a disabled select."""
+    _serve(page, session, disabled=True)
+    assert _api(page, "open") is False
+    _settle(page)
+    assert _panel(page) == CLOSED
+    assert _api(page, "close") is True
+    assert _panel(page) == CLOSED
+
+
+def test_open_leaves_another_open_select_open(page: Page, session: RenderSession):
+    """Fails if the public open closes other open selects, as a trigger click does."""
+    other = render(PJXSelect(id="t", name="other", options=FRUITS), session)
+    _serve(page, session, extra=other)
+    page.click("#t-trigger")
+    assert _panel(page, "t") == OPEN
+    assert _api(page, "open") is True
+    _settle(page)
+    assert _panel(page) == OPEN
+    assert _panel(page, "t") == OPEN
+
+
+def test_close_brings_a_portalled_select_home_and_leaves_outside_focus(
+    page: Page, session: RenderSession
+):
+    """Fails if the public close skips unportalling or clearing the filter, or takes focus from outside the panel."""
+    _serve(page, session, portal=True, options=MANY)
+    page.focus("#outside")
+    assert _api(page, "open") is True
+    assert page.evaluate(f"() => {ROOT}.parentElement === document.body")
+    page.evaluate(
+        """() => {
+            const filter = document.getElementById('s-filter');
+            filter.value = 'Option 1';
+            filter.dispatchEvent(new Event('input', { bubbles: true }));
+        }"""
+    )
+    assert (
+        page.evaluate(
+            f"() => {ROOT}.querySelectorAll('[data-pjx-select-option][hidden]').length"
+        )
+        == 8
+    )
+    assert _api(page, "close") is True
+    _settle(page)
+    assert page.evaluate(
+        f"() => {ROOT}.parentElement === document.getElementById('box')"
+    )
+    assert _panel(page) == CLOSED
+    assert page.input_value("#s-filter") == ""
+    assert (
+        page.evaluate(
+            f"() => {ROOT}.querySelectorAll('[data-pjx-select-option][hidden]').length"
+        )
+        == 0
+    )
+    assert _focused(page) == "outside"
+    assert _api(page, "close") is True
+    assert _panel(page) == CLOSED
+
+
+def test_close_moves_focus_from_the_panel_to_the_trigger(
+    page: Page, session: RenderSession
+):
+    """Fails if the public close lets focus in the hidden panel drop to body instead of moving it to the trigger."""
+    _serve(page, session)
+    page.click("#s-trigger")
+    page.focus('#s [data-value="a"]')
+    assert _api(page, "close") is True
+    _settle(page)
+    assert _panel(page) == CLOSED
+    assert _focused(page) == "s-trigger"
+
+
+def test_api_inside_a_modal_dialog(page: Page, session: RenderSession):
+    """Fails if set unportals a select inside a modal dialog or moves focus, or close lets focus fall to body there."""
+    _serve(page, session, dialog=True, portal=True)
+    page.click("#s-trigger")
+    page.focus('#s [data-value="a"]')
+    _api(page, "set", "'b'")
+    _settle(page)
+    assert page.evaluate(
+        f"() => {ROOT}.parentElement === document.getElementById('dialog')"
+    )
+    assert _focused(page) == "a"
+    assert _api(page, "get") == "b"
+    assert _api(page, "close") is True
+    _settle(page)
+    assert _focused(page) == "s-trigger"
+    assert page.evaluate("() => document.getElementById('dialog').open") is True

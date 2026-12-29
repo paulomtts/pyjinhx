@@ -229,7 +229,7 @@
         panel.style.top = result.top + 'px';
     }
 
-    function open(root) {
+    function open(root, quiet) {
         const parts = partsOf(root);
         if (!parts.panel || !parts.panel.hidden) return;
         portalRoot(root);
@@ -240,6 +240,8 @@
             // same synchronous block, so the unpositioned panel never paints.
             position(parts.panel, parts.trigger);
         }
+        // App code opening the panel leaves focus where it is.
+        if (quiet) return;
         const filter = root.querySelector('[data-pjx-select-filter]');
         if (filter) filter.focus();
     }
@@ -636,5 +638,39 @@
         syncNative(root, parts, options && options.silent);
     }
 
-    pjx.select = { get: getValue, set: setValue };
+    /**
+     * Open a select's panel, as a click on its trigger does.
+     *
+     * Takes the select root. A portal select moves out as on a click; other
+     * open selects stay open, and an open panel is left as it is. Focus does
+     * not move. Returns false, changing nothing, when the select is disabled.
+     * Throws when root is not a select root.
+     */
+    function openPanel(root) {
+        checkRoot('open', root);
+        if (root.hasAttribute('data-disabled')) return false;
+        open(root, true);
+        return true;
+    }
+
+    /**
+     * Close a select's panel, as an outside click does.
+     *
+     * Takes the select root. The filter is cleared and a portal select goes
+     * back to its place; a closed panel is left as it is. Focus in the panel
+     * moves to the trigger, focus anywhere else stays. Returns true, also on
+     * a disabled select. Throws when root is not a select root.
+     */
+    function closePanel(root) {
+        checkRoot('close', root);
+        const parts = partsOf(root);
+        // A hidden panel cannot keep focus, and focus dropped to the page
+        // inside a modal dialog would let Escape close the dialog.
+        const inPanel = parts.panel && parts.panel.contains(document.activeElement);
+        close(root);
+        if (inPanel && parts.trigger) parts.trigger.focus();
+        return true;
+    }
+
+    pjx.select = { get: getValue, set: setValue, open: openPanel, close: closePanel };
 }());
