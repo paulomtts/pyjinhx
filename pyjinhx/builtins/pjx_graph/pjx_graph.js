@@ -945,6 +945,9 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       const focusable = root.hasAttribute('data-pjx-graph-focusable-edges');
       // Once the plane is exposed, only the visible path speaks for an edge.
       const decoration = focusable ? { 'aria-hidden': 'true' } : {};
+      // The paths are replaced, so a focused edge is found again by its id below.
+      const active = document.activeElement;
+      const refocus = drawn.includes(active) ? active.getAttribute('data-edge-id') : null;
       drawn.forEach((el) => el.remove());
       drawn = [];
       // A span with no edge id at all is not an edge; an empty one still is.
@@ -1039,6 +1042,12 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       // The redrawn paths are new elements, so the selection's class goes
       // back on; a selected edge that is gone keeps its selection for later.
       mark(true);
+      // An edge that is no longer drawn simply loses focus.
+      if (refocus !== null) {
+        const again = drawn.find((el) => el.classList.contains('pjx-graph__edge')
+          && el.getAttribute('data-edge-id') === refocus);
+        if (again) again.focus({ preventScroll: true });
+      }
     }
 
     // Cleared even if drawing throws, so a stale index never outlives it.

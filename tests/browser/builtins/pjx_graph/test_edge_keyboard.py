@@ -20,6 +20,7 @@ from markupsafe import Markup
 
 from pyjinhx.builtins.pjx_graph import PJXGraph
 from pyjinhx.builtins.pjx_graph_edges import PJXGraphEdges
+from pyjinhx.builtins.pjx_graph_group import PJXGraphGroup
 from pyjinhx.builtins.pjx_graph_node import PJXGraphNode
 from pyjinhx.builtins.pjx_graph_nodes import PJXGraphNodes
 from pyjinhx.rendering.pipeline import render
@@ -541,4 +542,96 @@ def test_inside_a_modal_dialog_tab_enter_and_escape_work(page, page_errors, sess
     page.keyboard.press("Escape")
     assert page.evaluate("() => document.getElementById('d').open") is False
     assert _keys(page, "Escape") == [False]
+    assert page_errors == []
+
+
+# Focus across redraws
+
+
+def test_focus_survives_a_redraw(page, page_errors, session):
+    """Fails if drawAll does not find the focused edge again by its id and
+    focus the new path before pjx:graph:redraw fires, or the restored path
+    loses its selected class or aria-pressed="true"."""
+    _serve(
+        page, _stage(session, _pair(), edges=_edges(session, _edge("e1"), _edge("e2")))
+    )
+    _focus_edge(page, "e2")
+    page.keyboard.press("Enter")
+    page.evaluate(
+        """() => {
+            window.__seen = [];
+            document.getElementById('g').addEventListener('pjx:graph:redraw', () => {
+                const a = document.activeElement;
+                window.__seen.push([a.getAttribute('data-edge-id'), a.getAttribute('class')]);
+            });
+            window.__old = document.activeElement;
+            document.querySelector('#g-edges [data-edge-id="e2"]')
+                .setAttribute('data-state', 'busy');
+        }"""
+    )
+    page.wait_for_function("() => window.__seen.length > 0", timeout=2000)
+    assert page.evaluate("() => window.__seen[0]") == [
+        "e2",
+        "pjx-graph__edge pjx-graph__edge--busy pjx-graph__edge--selected",
+    ]
+    assert page.evaluate("() => document.activeElement !== window.__old") is True
+    assert _attrs(page, "e2")["aria-pressed"] == "true"
+    page.evaluate(
+        """() => { window.__old = document.activeElement;
+            pjx.graph.get(document.getElementById('g')).drawEdges(); }"""
+    )
+    assert page.evaluate("() => document.activeElement !== window.__old") is True
+    assert _focused(page)["edge"] == "e2"
+    assert page_errors == []
+
+
+def test_a_removed_focused_edge_drops_focus_without_error(page, page_errors, session):
+    """Fails if the restore throws, or focuses some other edge, when the
+    focused edge is no longer drawn after the redraw."""
+    _serve(
+        page, _stage(session, _pair(), edges=_edges(session, _edge("e1"), _edge("e2")))
+    )
+    _focus_edge(page, "e1")
+    page.evaluate(
+        "() => document.querySelector('#g-edges [data-edge-id=\"e1\"]').remove()"
+    )
+    page.wait_for_function("() => window.__edge('g', 'e1') === null", timeout=2000)
+    assert page.evaluate("() => document.activeElement === document.body") is True
+    assert page_errors == []
+
+
+def test_a_redraw_never_steals_focus(page, page_errors, session):
+    """Fails if the restore focuses an edge when no edge of this stage had
+    focus before the redraw."""
+    _serve(page, _around(_stage(session, _pair(), edges=_edges(session, _edge("e1")))))
+    page.focus("#after")
+    _call(page, "drawEdges")
+    page.evaluate(
+        """() => document.querySelector('#g-edges [data-edge-id="e1"]')
+            .setAttribute('data-state', 'busy')"""
+    )
+    page.wait_for_function(
+        "() => window.__edge('g', 'e1').classList.contains('pjx-graph__edge--busy')",
+        timeout=2000,
+    )
+    assert _focused(page)["id"] == "after"
+    assert page_errors == []
+
+
+def test_a_focused_group_keeps_its_keys_and_focus_with_focusable_edges(
+    page, page_errors, session
+):
+    """Fails if the edge key handler takes the arrows from a focused group, or
+    the redraw the group's move causes puts focus on an edge."""
+    group = PJXGraphGroup(
+        id="g-grp", group_id="grp", x=40, y=80, width=400, height=240, title="Group"
+    )
+    nodes = [_node("m1", 80, 120, group="grp"), _node("m2", 200, 200, group="grp")]
+    edges = _edges(session, _edge("e1", "m1", "m2"))
+    _serve(page, _stage(session, nodes, edges=edges, groups=group))
+    page.focus("#g-grp")
+    page.keyboard.press("ArrowRight")
+    assert [e["detail"]["id"] for e in _events(page, "move")] == ["grp"]
+    assert _keys(page, "ArrowRight") == [True]
+    assert _focused(page)["id"] == "g-grp"
     assert page_errors == []
