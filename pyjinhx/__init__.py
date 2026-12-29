@@ -27,6 +27,7 @@ __all__ = [  # noqa: RUF022
     # app wiring
     "setup",
     "PjxContext",
+    "request_scope",
     # reactive authoring
     "mutates",
     "dirty",
@@ -49,6 +50,7 @@ _lazy_imports = {
     "RenderSession": ("pyjinhx.rendering.session", "RenderSession"),
     "setup": ("pyjinhx.config", "setup"),
     "PjxContext": ("pyjinhx.context", "PjxContext"),
+    "request_scope": ("pyjinhx.rendering.session", "request_scope"),
     "AppContext": ("pyjinhx.app_context", "AppContext"),
     "PjxKey": ("pyjinhx.reactive.component", "PjxKey"),
     "MutationKey": ("pyjinhx.reactive.keys", "MutationKey"),

@@ -12,7 +12,7 @@ See [Reactivity](../reactivity.md) for usage patterns.
 
 ## Cache scope
 
-The load cache is request-scoped: entries live in the dict the request scope (`request_scope()`, in the internal `pyjinhx.rendering.session`) hands out per request, and vanish when the scope exits. `pyjinhx.reactive.cache` owns no state of its own — it reads and writes through the session's store.
+The load cache is request-scoped: entries live in the dict the request scope (`request_scope()`, exported from `pyjinhx`) hands out per request, and vanish when the scope exits. `pyjinhx.reactive.cache` owns no state of its own — it reads and writes through the session's store.
 
 ## make_key / cache_get / cache_has
 

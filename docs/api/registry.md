@@ -1,10 +1,11 @@
 # Registry
 
-The **instance registry** (`pyjinhx.rendering.registry` + `pyjinhx.rendering.session`) maps a composite key to a request-scoped component instance or rendered level. It is not wrapped in a class — it is a set of free functions over per-request state.
+The **instance registry** (`pyjinhx.rendering.registry` + `pyjinhx.rendering.session`) maps a composite key to a request-scoped component instance or rendered level. It is not wrapped in a class — it is a set of free functions over per-request state, live inside a scope opened with the public `pyjinhx.request_scope`.
 
 !!! warning "Internal modules"
     Neither `pyjinhx.rendering.registry` nor `pyjinhx.rendering.session` is exported from `pyjinhx`, and their
-    paths may change. Under `setup(app)` the registry fills itself as components render;
+    paths may change. The one exception is `request_scope`, which `pyjinhx` re-exports: import it as
+    `from pyjinhx import request_scope`. Under `setup(app)` the registry fills itself as components render;
     you only reach for these functions when you are wiring a framework by hand.
 
 Not to be confused with the process-wide tag -> class registry, which is internal machinery documented under [Discovery & Assets](finder.md).
@@ -47,14 +48,14 @@ Writing a key that already holds an entry in the same request logs a warning and
 def request_scope(session: RenderSession | None = None, *, load_context: object | None = None) -> Iterator[RenderSession]
 ```
 
-Context manager (`pyjinhx.rendering.session.request_scope`) that binds fresh per-request state for the duration of the block: the instance registry, dirtied-key tracking, the load cache and its reverse index, and (when given) the app's `context_factory` result readable via `get_load_context()`.
+Context manager (`pyjinhx.request_scope`, public; defined in `pyjinhx.rendering.session`) that binds fresh per-request state for the duration of the block: the instance registry, dirtied-key tracking, the load cache and its reverse index, and (when given) the app's `context_factory` result readable via `get_load_context()`.
 
 `session` lets a caller wire hooks (e.g. `on_rendered`) onto an existing `RenderSession` before it becomes the one `current_session()` sees as active; when omitted, a fresh `RenderSession()` is constructed.
 
 **Usage:**
 
 ```python
-from pyjinhx.rendering.session import request_scope
+from pyjinhx import request_scope
 
 with request_scope(load_context=my_app_context) as session:
     # Instances registered here are isolated to this scope

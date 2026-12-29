@@ -17,6 +17,7 @@ from pyjinhx.reactive.mutations import mutates as mutates
 from pyjinhx.rendering.assets import AssetMode as AssetMode
 from pyjinhx.rendering.pipeline import render as render
 from pyjinhx.rendering.session import RenderSession as RenderSession
+from pyjinhx.rendering.session import request_scope as request_scope
 
 __all__ = [
     "AppContext",
@@ -35,5 +36,6 @@ __all__ = [
     "mutates",
     "reactive_key",
     "render",
+    "request_scope",
     "setup",
 ]
