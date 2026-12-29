@@ -39,6 +39,33 @@ from pyjinhx.reactive.keys import coerce_load_key_str, coerce_reactive_key
 from pyjinhx.rendering.session import get_load_context
 
 
+def _drop_auto_ids(component: BaseComponent, dumped: dict[str, Any]) -> None:
+    """Take the minted ``pjx-<n>`` ids of held components out of ``dumped``.
+
+    ``dumped`` is the JSON dump of ``component``. Walks the held components
+    beside their dumps: one whose id was minted loses its ``id`` key. An id
+    the caller set stays.
+    """
+    for name, value in dumped.items():
+        _drop_nested_auto_ids(getattr(component, name, None), value)
+
+
+def _drop_nested_auto_ids(value: Any, dumped: Any) -> None:
+    """Drop the minted ids found under ``value`` from its JSON dump ``dumped``."""
+    if isinstance(value, BaseComponent) and isinstance(dumped, dict):
+        # Minted ids count up per instance, so two renders of the same state
+        # would never hash the same. One the caller passed is in model_fields_set.
+        if "id" not in value.model_fields_set:
+            dumped.pop("id", None)
+        _drop_auto_ids(value, dumped)
+    elif isinstance(value, list | tuple) and isinstance(dumped, list):
+        for item, item_dump in zip(value, dumped, strict=False):
+            _drop_nested_auto_ids(item, item_dump)
+    elif isinstance(value, dict) and isinstance(dumped, dict):
+        for key, item in value.items():
+            _drop_nested_auto_ids(item, dumped.get(str(key)))
+
+
 class ReactiveComponent(BaseComponent):
     """Base for components that fetch their data in ``load()``.
 
@@ -88,7 +115,8 @@ class ReactiveComponent(BaseComponent):
 
         Reads nothing but the instance's own fields: no cache lookup and no
         ``load()`` call, so it is safe to call at any point in a render. A held
-        component is hashed by its real class, at any depth. When a field value
+        component is hashed by its real class, at any depth, without the
+        ``pjx-<n>`` id it was minted when nobody passed one. When a field value
         cannot be serialised to JSON the digest is random, so it never matches
         another one.
         """
@@ -104,6 +132,7 @@ class ReactiveComponent(BaseComponent):
             # No stable digest exists for this state. A random one makes the
             # region count as changed, so it is sent again rather than kept stale.
             return hashlib.sha256(secrets.token_bytes(16)).hexdigest()
+        _drop_auto_ids(self, payload)
         # JSON-mode dump plus sorted, separator-pinned encoding so that dict
         # ordering and non-JSON-native types can't perturb an unchanged state.
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))

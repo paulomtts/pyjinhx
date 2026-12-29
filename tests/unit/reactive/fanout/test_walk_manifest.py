@@ -7,6 +7,7 @@ from typing import Annotated, cast
 import pytest
 
 from pyjinhx.components import discovery
+from pyjinhx.components.base import BaseComponent, Slot
 from pyjinhx.reactive import fanout
 from pyjinhx.reactive.cache import cache_put
 from pyjinhx.reactive.component import PjxKey, ReactiveComponent
@@ -521,3 +522,64 @@ def test_walk_manifest_non_lookup_error_propagates():
         )
         with pytest.raises(RuntimeError, match="boom:a"):
             walk_manifest([_entry("a", "fanout_widget", "a")], ["todos"])
+
+
+class HeldLabel(BaseComponent):
+    """A child built afresh, with no id, on every HeldChildWidget.load()."""
+
+    label: str = ""
+
+
+HELD_LABELS: dict[str, str] = {}
+"""The label HeldChildWidget.load() gives its child, by load key."""
+
+
+class HeldChildWidget(ReactiveComponent, react=("todos",)):
+    """A reactive region whose load() rebuilds its held child on every call."""
+
+    pjx_key: Annotated[str, PjxKey()] = ""
+    child: Slot = ""
+
+    @classmethod
+    def load(cls, pjx_key: str) -> "HeldChildWidget":
+        return cls(pjx_key=pjx_key, child=HeldLabel(label=HELD_LABELS[pjx_key]))
+
+
+def test_walk_manifest_sends_a_changed_held_child_and_drops_an_unchanged_one(
+    tmp_path,
+):
+    """Fails if state_hash() keeps the held child's minted id, which differs on
+    every load: the unchanged region is then sent again on every fan-out. The
+    changed half fails if dropping the id hides the child's label too."""
+    (tmp_path / "held_label.pjx").write_text("<span>{{ label }}</span>")
+    (tmp_path / "held_child_widget.pjx").write_text("<div>{{ child }}</div>")
+    discovery.build_registry(tmp_path, [HeldLabel, HeldChildWidget])
+    for cls, name in (
+        (HeldLabel, "held_label"),
+        (HeldChildWidget, "held_child_widget"),
+    ):
+        cls.__pjx_descriptor__ = dataclasses.replace(
+            cls.__pjx_descriptor__, template_path=tmp_path / f"{name}.pjx"
+        )
+    HELD_LABELS["k"] = "Aberto"
+    try:
+        with scope():
+            [first] = walk_manifest(
+                [_entry("held", "held_child_widget", "k")], ["todos"]
+            )
+        assert first.fresh_hash is not None
+        with scope():
+            unchanged = walk_manifest(
+                [_entry("held", "held_child_widget", "k", first.fresh_hash)],
+                ["todos"],
+            )
+        assert unchanged == []
+        HELD_LABELS["k"] = "Pago"
+        with scope():
+            changed = walk_manifest(
+                [_entry("held", "held_child_widget", "k", first.fresh_hash)],
+                ["todos"],
+            )
+        assert [(c.instance_id, c.status) for c in changed] == [("held", "dirty")]
+    finally:
+        HELD_LABELS.clear()
