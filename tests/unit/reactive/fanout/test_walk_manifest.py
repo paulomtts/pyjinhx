@@ -583,3 +583,66 @@ def test_walk_manifest_sends_a_changed_held_child_and_drops_an_unchanged_one(
         assert [(c.instance_id, c.status) for c in changed] == [("held", "dirty")]
     finally:
         HELD_LABELS.clear()
+
+
+class OkIcon(BaseComponent):
+    pass
+
+
+class FailIcon(BaseComponent):
+    pass
+
+
+ICON_OK: dict[str, bool] = {}
+"""Whether StatusIconWidget.load() holds OkIcon or FailIcon, by load key."""
+
+
+class StatusIconWidget(ReactiveComponent, react=("todos",)):
+    """A reactive region whose load() picks which class of icon it holds."""
+
+    pjx_key: Annotated[str, PjxKey()] = ""
+    icon: Slot = ""
+
+    @classmethod
+    def load(cls, pjx_key: str) -> "StatusIconWidget":
+        return cls(pjx_key=pjx_key, icon=OkIcon() if ICON_OK[pjx_key] else FailIcon())
+
+
+def test_walk_manifest_sends_a_region_whose_held_child_changed_class(tmp_path):
+    """Fails if the state hash carries no class for a held child: OkIcon() and
+    FailIcon() dump the same without their minted ids, so the swap is missed.
+    The unchanged half fails if the class makes every build hash apart."""
+    (tmp_path / "ok_icon.pjx").write_text("<i>OK</i>")
+    (tmp_path / "fail_icon.pjx").write_text("<i>FAIL</i>")
+    (tmp_path / "status_icon_widget.pjx").write_text("<div>{{ icon }}</div>")
+    discovery.build_registry(tmp_path, [OkIcon, FailIcon, StatusIconWidget])
+    for cls, name in (
+        (OkIcon, "ok_icon"),
+        (FailIcon, "fail_icon"),
+        (StatusIconWidget, "status_icon_widget"),
+    ):
+        cls.__pjx_descriptor__ = dataclasses.replace(
+            cls.__pjx_descriptor__, template_path=tmp_path / f"{name}.pjx"
+        )
+    ICON_OK["k"] = True
+    try:
+        with scope():
+            [first] = walk_manifest(
+                [_entry("icon", "status_icon_widget", "k")], ["todos"]
+            )
+        assert first.fresh_hash is not None
+        with scope():
+            unchanged = walk_manifest(
+                [_entry("icon", "status_icon_widget", "k", first.fresh_hash)],
+                ["todos"],
+            )
+        assert unchanged == []
+        ICON_OK["k"] = False
+        with scope():
+            changed = walk_manifest(
+                [_entry("icon", "status_icon_widget", "k", first.fresh_hash)],
+                ["todos"],
+            )
+        assert [(c.instance_id, c.status) for c in changed] == [("icon", "dirty")]
+    finally:
+        ICON_OK.clear()

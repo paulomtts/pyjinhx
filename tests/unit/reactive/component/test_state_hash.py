@@ -440,13 +440,12 @@ def test_an_explicit_id_on_a_held_component_still_counts():
 
 
 def test_a_region_holding_nothing_minted_hashes_its_full_dump():
-    """Fails if the minted-id walk changes a payload that holds no minted id."""
+    """Fails if the minted-id walk changes a payload that holds no minted id
+    beyond writing each held component's class."""
     region = Held(status=Box(id="b", inner=Badge(id="s", label="x")))
-    canonical = json.dumps(
-        region.model_dump(mode="json", exclude={"id"}, serialize_as_any=True),
-        sort_keys=True,
-        separators=(",", ":"),
-    )
+    badge = {"id": "s", "label": "x", "__pjx_class__": [f"{__name__}.Badge", None]}
+    box = {"id": "b", "inner": badge, "__pjx_class__": [f"{__name__}.Box", None]}
+    canonical = json.dumps({"status": box}, sort_keys=True, separators=(",", ":"))
     expected = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     assert region.state_hash() == expected
 

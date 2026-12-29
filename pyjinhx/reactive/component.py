@@ -39,6 +39,10 @@ from pyjinhx.reactive.cache import cache_get, cache_has, cache_put
 from pyjinhx.reactive.keys import coerce_load_key_str, coerce_reactive_key
 from pyjinhx.rendering.session import get_load_context
 
+# The key a held component's class is written under in its dump. Field names
+# cannot start with an underscore, so only an alias can reach it.
+_CLASS_KEY = "__pjx_class__"
+
 # The attributes that name an id or refer to ids, by id list or selector.
 _ID_ATTRIBUTES = frozenset(
     {"id", "for", "list", "form", "headers", "data-pjx-toggle"}
@@ -98,9 +102,10 @@ def _drop_auto_ids(component: BaseComponent, dumped: dict[str, Any]) -> None:
     """Take the minted ``pjx-<n>`` ids of held components out of ``dumped``.
 
     ``dumped`` is the JSON dump of ``component``. Walks the held components
-    beside their dumps: one whose id was minted loses its ``id`` key, and a
-    slot holding markup has ``pjx-<n>`` ids blanked in the attributes that
-    name or refer to ids. An id the caller set, and any other text, stay.
+    beside their dumps: one whose id was minted loses its ``id`` key, each one
+    gains its class under ``_CLASS_KEY``, and a slot holding markup has
+    ``pjx-<n>`` ids blanked in the attributes that name or refer to ids. An id
+    the caller set, and any other text, stay.
     """
     slot_fields = type(component).__pjx_descriptor__.slot_fields
     for name, value in dumped.items():
@@ -118,6 +123,13 @@ def _drop_nested_auto_ids(value: Any, dumped: Any) -> None:
         if "id" not in value.model_fields_set:
             dumped.pop("id", None)
         _drop_auto_ids(value, dumped)
+        # Two classes can dump the same fields and still render different
+        # templates. A field aliased to this key keeps its value beside the class.
+        cls = type(value)
+        dumped[_CLASS_KEY] = [
+            f"{cls.__module__}.{cls.__qualname__}",
+            dumped.get(_CLASS_KEY),
+        ]
     elif isinstance(value, list | tuple) and isinstance(dumped, list):
         for item, item_dump in zip(value, dumped, strict=False):
             _drop_nested_auto_ids(item, item_dump)
