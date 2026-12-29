@@ -635,3 +635,25 @@ def test_a_focused_group_keeps_its_keys_and_focus_with_focusable_edges(
     assert _keys(page, "ArrowRight") == [True]
     assert _focused(page)["id"] == "g-grp"
     assert page_errors == []
+
+
+# Styling
+
+STROKE = """([stage, id]) => {
+    const s = getComputedStyle(window.__edge(stage, id));
+    return [s.stroke, s.strokeWidth];
+}"""
+
+
+def test_the_focused_edge_shows_the_focus_stroke(page, page_errors, session):
+    """Fails if pjx_graph.css has no :focus-visible rule for the visible edge
+    taking --pjx-graph-edge-focus and --pjx-graph-edge-focus-width with their
+    light fallbacks, or the selected stroke overrides it on a focused edge."""
+    edges = _edges(session, _edge("e1"), _edge("e2"))
+    _serve(page, _around(_stage(session, _pair(), edges=edges)))
+    _tab_from(page)
+    assert page.evaluate(STROKE, ["g", "e1"]) == ["rgb(63, 63, 70)", "3px"]
+    assert page.evaluate(STROKE, ["g", "e2"]) == ["rgb(228, 228, 231)", "1.5px"]
+    page.keyboard.press("Enter")
+    assert page.evaluate(STROKE, ["g", "e1"]) == ["rgb(63, 63, 70)", "3px"]
+    assert page_errors == []

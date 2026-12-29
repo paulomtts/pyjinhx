@@ -942,6 +942,7 @@ on one stage, as described in [Builtin conventions](builtin-conventions.md#themi
 | Stage | `--pjx-graph-bg`, `--pjx-graph-border`, `--pjx-graph-radius`, `--pjx-graph-grid-color`, `--pjx-graph-grid-size`, `--pjx-graph-min-height` |
 | Edges | `--pjx-graph-edge-stroke`, `--pjx-graph-edge-width`, `--pjx-graph-edge-dash`, `--pjx-graph-edge-anchored-dash`, `--pjx-graph-edge-hit-width`, `--pjx-graph-edge-label-color`, `--pjx-graph-edge-label-size`, `--pjx-graph-wire-stroke`, `--pjx-graph-wire-dash` |
 | Selection | `--pjx-graph-selected` |
+| Focus | `--pjx-graph-edge-focus` (the stroke of a keyboard-focused edge), `--pjx-graph-edge-focus-width` |
 | Nodes | `--pjx-graph-node-bg`, `--pjx-graph-node-border`, `--pjx-graph-node-radius`, `--pjx-graph-node-width`, `--pjx-graph-node-muted`, `--pjx-graph-port-size`, `--pjx-graph-port-bg` |
 | Groups | `--pjx-graph-group-bg`, `--pjx-graph-group-border`, `--pjx-graph-group-radius`, `--pjx-graph-group-muted`, `--pjx-graph-group-tab-bg`, `--pjx-graph-group-resize-size`, `--pjx-graph-group-collapsed-w` (a node's width by default), `--pjx-graph-group-collapsed-h` |
 | Controls | `--pjx-graph-controls-bg`, `--pjx-graph-controls-border`, `--pjx-graph-controls-radius`, `--pjx-graph-controls-color`, `--pjx-graph-controls-inset`, `--pjx-graph-controls-gap` |

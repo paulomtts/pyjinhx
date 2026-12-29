@@ -12,6 +12,8 @@
   --pjx-graph-edge-hit-width: 14px;
   --pjx-graph-edge-label-color: var(--pjx-color-text-muted, #52525b);
   --pjx-graph-edge-label-size: var(--pjx-font-size-xs, 0.75rem);
+  --pjx-graph-edge-focus: var(--pjx-color-border-focus, #3f3f46);
+  --pjx-graph-edge-focus-width: 3px;
   --pjx-graph-selected: var(--pjx-color-text, #18181b);
   --pjx-graph-wire-stroke: var(--pjx-graph-selected);
   --pjx-graph-wire-dash: 4 4;
@@ -61,6 +63,14 @@
 /* After the base rule: equal specificity, so source order lets it win. */
 .pjx-graph__edge--selected {
   stroke: var(--pjx-graph-selected);
+}
+
+/* An outline on an SVG path draws its bounding box, so the stroke is the
+   ring. After the selected rule, so a focused selected edge shows focus. */
+.pjx-graph__edge:focus-visible {
+  stroke: var(--pjx-graph-edge-focus);
+  stroke-width: var(--pjx-graph-edge-focus-width);
+  outline: none;
 }
 
 /* An edge drawn to a collapsed group's border instead of the member it
