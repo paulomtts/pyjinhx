@@ -215,6 +215,23 @@ def test_ok_sends_nothing_when_the_replacement_asks_another_text(
     assert page.evaluate("stale") == [["del", "post", "/delete"]]
 
 
+def test_ok_sends_nothing_when_the_replacement_drops_an_inherited_type(
+    page: Page, session: RenderSession
+):
+    """Fails when requestOf reads data-pjx-confirm-type only from the button:
+    a replacement whose inherited hx-confirm no longer asks for the text is
+    then sent from anyway."""
+    plain = _button().replace(' hx-confirm="Sure?"', "")
+    posts = _serve(
+        page,
+        session,
+        f'<div hx-confirm="Sure?" data-pjx-confirm-type="delete">{plain}</div>',
+    )
+    _confirm_after_swap(page, f'<div hx-confirm="Sure?">{plain}</div>', typed="delete")
+    assert posts == []
+    assert page.evaluate("stale") == [["del", "post", "/delete"]]
+
+
 @pytest.mark.parametrize(
     "options",
     [

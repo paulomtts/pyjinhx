@@ -106,6 +106,14 @@
     ];
     const MERGED = ['hx-vals', 'hx-vars', 'hx-headers', 'hx-ext'];
 
+    // The text `elt` asks to type: its own data-pjx-confirm-type, or the one
+    // beside the hx-confirm it inherits. An empty one asks for nothing.
+    function typeOf(elt) {
+        const holder = elt.closest('[hx-confirm],[data-hx-confirm]');
+        return elt.getAttribute('data-pjx-confirm-type')
+            || (holder && holder.getAttribute('data-pjx-confirm-type')) || '';
+    }
+
     // What `elt` would send for `verb`: its id, URL, form values (hx-include
     // too), the attributes above, every hx-on handler up the tree and the
     // text it asks to type, as one string.
@@ -126,9 +134,7 @@
         return JSON.stringify([
             elt.id, elt.tagName, verb,
             attr(elt, 'hx-' + verb) ?? elt.getAttribute('href') ?? elt.getAttribute('action'),
-            values, merged, NEAREST.map(nearest),
-            // An empty one asks for nothing, the same as none.
-            elt.getAttribute('data-pjx-confirm-type') || '',
+            values, merged, NEAREST.map(nearest), typeOf(elt),
         ]);
     }
 
@@ -165,7 +171,7 @@
             danger: Boolean(elt && elt.hasAttribute('data-pjx-confirm-danger')),
             okLabel: elt ? elt.getAttribute('data-pjx-confirm-ok') : null,
             cancelLabel: elt ? elt.getAttribute('data-pjx-confirm-cancel') : null,
-            type: elt ? elt.getAttribute('data-pjx-confirm-type') : null,
+            type: elt ? typeOf(elt) : null,
         }).then((confirmed) => {
             if (!confirmed) return;
             if (elt.isConnected) {

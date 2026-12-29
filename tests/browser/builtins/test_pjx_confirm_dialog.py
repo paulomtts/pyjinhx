@@ -377,6 +377,44 @@ def test_typed_hx_confirm_sends_only_after_the_text_is_typed(
     assert len(posts) == 1
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param(
+            '<div hx-confirm="Sure?" data-pjx-confirm-type="delete">'
+            '<button id="del" hx-post="/delete" hx-swap="none">Delete</button></div>',
+            id="type-beside-the-inherited-hx-confirm",
+        ),
+        pytest.param(
+            '<div data-hx-confirm="Sure?" data-pjx-confirm-type="delete">'
+            '<button id="del" hx-post="/delete" hx-swap="none">Delete</button></div>',
+            id="type-beside-an-inherited-data-hx-confirm",
+        ),
+        pytest.param(
+            '<div hx-confirm="Sure?"><button id="del" hx-post="/delete"'
+            ' hx-swap="none" data-pjx-confirm-type="delete">Delete</button></div>',
+            id="type-on-the-button-under-an-inherited-hx-confirm",
+        ),
+    ],
+)
+def test_typed_confirm_works_with_an_inherited_hx_confirm(
+    page: Page, session: RenderSession, body: str
+):
+    """Fails when the text to type is read only from the button that sends:
+    a type set beside an inherited hx-confirm is then skipped and the request
+    goes out without it being typed."""
+    posts = _mount(page, session, body=body)
+    page.click("#del")
+    assert _is_open(page)
+    expect(page.locator(BOX)).to_be_visible()
+    expect(page.locator(OK)).to_be_disabled()
+    page.fill(INPUT, "delete")
+    with page.expect_response("**/delete"):
+        page.click(OK)
+    page.wait_for_timeout(300)
+    assert len(posts) == 1
+
+
 def test_empty_type_asks_for_nothing(page: Page, session: RenderSession):
     """Fails at the typed button when the htmx:confirm handler does not pass
     data-pjx-confirm-type on; fails at the empty one when an empty string
