@@ -28,6 +28,7 @@ EXPECTED_EXPORTS = {
     # app wiring
     "setup",
     "PjxContext",
+    "request_scope",
     # reactive authoring
     "mutates",
     "dirty",
@@ -351,3 +352,109 @@ def test_no_component_submodule_exists():
         "'pyjinhx.component submodule still exists and will shadow the export'\n"
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_request_scope_is_public_and_opens_a_scope():
+    """Fails when `_lazy_imports` has no `request_scope` entry, or it points at
+    the wrong module or name."""
+    from pyjinhx import request_scope
+    from pyjinhx.rendering import session as session_module
+
+    assert request_scope is session_module.request_scope
+    with request_scope() as session:
+        assert isinstance(session, pyjinhx.RenderSession)
+        assert session_module.current_session() is session
+
+
+def test_public_request_scope_binds_a_given_session():
+    """Fails when the public `request_scope` stops binding a caller's own
+    session (for example if it were replaced by a wrapper that drops `session=`)."""
+    from pyjinhx.rendering.session import current_session
+
+    given = pyjinhx.RenderSession()
+    with pyjinhx.request_scope(session=given) as session:
+        assert session is given
+        assert current_session() is given
+
+
+def test_public_request_scope_restores_the_outer_session():
+    """Fails when leaving a scope opened through `pyjinhx.request_scope` does not
+    restore the session that was current before it."""
+    from pyjinhx.rendering.session import current_session
+
+    before = current_session()
+    with pyjinhx.request_scope() as outer:
+        with pyjinhx.request_scope() as inner:
+            assert current_session() is inner
+        assert current_session() is outer
+    assert current_session() is before
+
+
+def test_misspelled_export_still_raises_attribute_error():
+    """Fails when `_PyjinhxModule.__getattr__` stops raising for names outside
+    `_lazy_imports`."""
+    with pytest.raises(AttributeError, match="request_scopes"):
+        pyjinhx.request_scopes  # noqa: B018
+
+
+def test_importing_pyjinhx_does_not_import_the_session_module():
+    """Fails when `pyjinhx/__init__.py` imports `request_scope` (or anything from
+    `pyjinhx.rendering.session`) eagerly instead of through `_lazy_imports`."""
+    # A fresh interpreter, because this test session has already imported it.
+    code = (
+        "import sys\n"
+        "import pyjinhx\n"
+        "print('pyjinhx.rendering.session' in sys.modules)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "False"
+
+
+def test_root_stub_matches_expected_exports():
+    """Fails when a public name is missing from `pyjinhx/__init__.pyi`'s
+    `__all__`, or has no `import X as X` re-export from its lazy-import module."""
+    stub = ast.parse(
+        (REPO_ROOT / "pyjinhx" / "__init__.pyi").read_text(encoding="utf-8")
+    )
+    stub_all: list[str] = []
+    reexports: dict[str, tuple[str, str]] = {}
+    for node in stub.body:
+        if isinstance(node, ast.ImportFrom) and node.module:
+            for alias in node.names:
+                # Only `import X as X` re-exports a name from a stub.
+                if alias.asname == alias.name:
+                    reexports[alias.name] = (node.module, alias.name)
+        elif isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "__all__"
+            for target in node.targets
+        ):
+            stub_all = ast.literal_eval(node.value)
+
+    assert len(stub_all) == len(set(stub_all))
+    assert set(stub_all) == EXPECTED_EXPORTS
+    assert {name: reexports.get(name) for name in stub_all} == {
+        name: pyjinhx._lazy_imports[name] for name in stub_all
+    }
+
+
+def test_public_api_page_lists_every_export():
+    """Fails when `docs/reference/public-api.md` has no table row for a public
+    name, or its count sentence disagrees with the size of `__all__`."""
+    text = (REPO_ROOT / "docs" / "reference" / "public-api.md").read_text(
+        encoding="utf-8"
+    )
+    missing = [
+        name
+        for name in sorted(EXPECTED_EXPORTS)
+        if f"\n| `{name}` |" not in text and f"\n| `{name}()` |" not in text
+    ]
+
+    assert missing == []
+    assert f"These {len(EXPECTED_EXPORTS)} symbols" in text

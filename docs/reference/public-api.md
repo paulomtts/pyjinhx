@@ -2,7 +2,7 @@
 
 Every symbol exported from `pyjinhx` (`__all__`) is listed below with a one-line description and a link to detailed documentation.
 
-These 17 symbols are the entire top-level public API. Everything else — `pyjinhx.rendering.session`, `pyjinhx.rendering.assets`, `pyjinhx.client`, `pyjinhx.dev`, `pyjinhx.components.base`, `pyjinhx.reactive.*` — is **internal**: importable, documented where it is genuinely useful, but outside `__all__` and free to change. If a page shows you one of those imports, it is telling you there is no public spelling yet.
+These 18 symbols are the entire top-level public API. Everything else — `pyjinhx.rendering.session` (apart from the `request_scope` it defines, which `pyjinhx` re-exports), `pyjinhx.rendering.assets`, `pyjinhx.client`, `pyjinhx.dev`, `pyjinhx.components.base`, `pyjinhx.reactive.*` — is **internal**: importable, documented where it is genuinely useful, but outside `__all__` and free to change. If a page shows you one of those imports, it is telling you there is no public spelling yet.
 
 The one other supported import path is the builtin UI kit, which has its own short public path:
 
@@ -30,6 +30,7 @@ The deeper machinery behind these symbols — the parser, finder, asset resolver
 |--------|-------------|---------------|
 | `setup()` | Single-call process + optional FastAPI wiring | [Configuration](../api/config.md#setup) |
 | `PjxContext` | Read-only, request-scoped view of session, dirtied keys, and cache state | [Mutations, Keys & PjxContext](../api/mutations-keys-context.md) |
+| `request_scope()` | Context manager that opens a per-request render scope and yields its `RenderSession` | [Component Registry](../api/registry.md#request_scope) |
 
 ## Reactive authoring
 
