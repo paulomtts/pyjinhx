@@ -98,7 +98,17 @@ class TestRender:
         html = _html(session, placeholder="Pick a fruit")
         assert "Pick a fruit" in html
         assert "Apple" in html  # still listed as an option
-        assert html.count("Pick a fruit") == 1
+        # The root tag carries it as data-placeholder; inside the root it is
+        # the trigger text once, never an option.
+        content = html[html.index(">") + 1 :]
+        assert content.count("Pick a fruit") == 1
+
+    def test_single_select_root_carries_the_placeholder(self, session):
+        """Fails if the template keeps data-placeholder inside the multiple branch of the root tag."""
+        html = _html(session, placeholder="Pick one")
+        head = html[: html.index(">")]
+        assert "data-multiple" not in head
+        assert 'data-placeholder="Pick one"' in head
 
     def test_trigger_shows_the_selected_label(self, session):
         html = _html(session, value="b")
