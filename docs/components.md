@@ -1355,7 +1355,7 @@ Fixed-position toast. **Assets:** `pjx_notification.css`, `pjx_notification.js`.
     | --- | --- | --- | --- |
     | `content` | `str \| BaseComponent` | `""` | Message body. |
     | `corner` | literal | `"top-right"` | `top-right`, `top-left`, `bottom-right`, `bottom-left`. |
-    | `timeout` | `int` | `5000` | Auto-dismiss ms; `0` disables. Rendered as `data-timeout`. |
+    | `timeout` | `int` | `5000` | Auto-dismiss ms; `0` disables. Rendered as `data-timeout`. The timer pauses while the pointer is over the notification or focus is inside it, and continues with the time that was left once both have left. |
     | `autoshow` | `bool` | `True` | When `True`, adds `data-pjx-autoshow`; JS shows the notification as soon as it mounts. |
     | `dismiss_label` | `str` | `"Dismiss"` | `aria-label` for the dismiss button. |
 
