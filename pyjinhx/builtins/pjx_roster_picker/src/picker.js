@@ -12,6 +12,13 @@
     // outlive that call.
     let quietInput = null;
 
+    // htmx gives focus back after a swap that replaced the focused element,
+    // to the new element with the same id, inside the swap: after
+    // beforeSwap, before afterSwap. A box that gets focus that way is the
+    // one the user was already in, not one they arrived at, so it stays
+    // closed, as a box that kept its focus would.
+    let restoringId = null;
+
     // A portal picker's open list lives on body, or on the modal dialog that
     // holds the picker, outside the picker, so the two find each other here
     // instead of through the tree. Keyed by both the picker and its mount,
@@ -478,9 +485,10 @@
     // browser's doing, not the user arriving: a press held while a swap
     // replaces its picker can drop focus into the new box.
     document.addEventListener('focusin', function (event) {
-        if (!isSearchInput(event.target) || event.target === quietInput) return;
-        if (press && press.inside !== searchOf(event.target)) return;
-        openByUser(event.target);
+        const input = event.target;
+        if (!isSearchInput(input) || input === quietInput || input.id === restoringId) return;
+        if (press && press.inside !== searchOf(input)) return;
+        openByUser(input);
     });
 
     function endPress() {
@@ -611,6 +619,8 @@
     document.addEventListener('htmx:beforeSwap', function (event) {
         const target = event.detail.target;
         if (!event.detail.shouldSwap || !(target instanceof Element)) return;
+        const active = document.activeElement;
+        if (isSearchInput(active) && target.contains(active)) restoringId = active.id;
         document.querySelectorAll('[data-pjx-roster-picker-portal]').forEach((picker) => {
             if (portalled.has(picker) && target.contains(picker)) setOpen(picker, false);
         });
@@ -626,6 +636,14 @@
             syncSelection(picker);
         });
         observer.observe(target.parentNode, { childList: true, subtree: true });
+    });
+
+    // Cleared once the swap's own focus is over, and after a swap that threw,
+    // so the next arrival at the box opens it again.
+    ['htmx:afterSwap', 'htmx:swapError'].forEach(function (type) {
+        document.addEventListener(type, function () {
+            restoringId = null;
+        });
     });
 
     function placeOpenPickers() {
