@@ -40,7 +40,8 @@
   held component with an explicit `id`, or a swap to another class, now changes the hash,
   where the region was not sent again before. A held component nobody gave an `id` still
   changes the hash on every build, so its region is still sent on every fan-out. The hash
-  of a region that holds components changes once on upgrade, so that region is sent again
+  of a region that holds components, or a model subclass in a base-typed field, changes
+  once on upgrade, so that region is sent again
   once. A field that cannot be serialised to JSON, or a cycle of held components, gives a
   random digest, so the region is sent again.
 - Builtins give their inner controls ids derived from the root `id`: `{id}-trigger` and
