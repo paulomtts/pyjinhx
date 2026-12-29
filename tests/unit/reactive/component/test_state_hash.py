@@ -413,22 +413,14 @@ MINTED_SHAPES = [
 
 
 @pytest.mark.parametrize("region", MINTED_SHAPES)
-def test_an_unchanged_held_component_with_a_minted_id_keeps_the_hash(region):
-    """Fails if state_hash() keeps a held component's minted id: every build
-    mints a new pjx-<n>, so an unchanged region is swapped on every fan-out."""
-    assert region("Aberto").state_hash() == region("Aberto").state_hash()
-
-
-@pytest.mark.parametrize("region", MINTED_SHAPES)
 def test_a_changed_held_component_with_a_minted_id_changes_the_hash(region):
-    """Fails if dropping a minted id takes more than the id key with it, such as
-    the whole held dump: the changed region is then never sent again."""
+    """Fails if a held component is left out of the digest: its changed label is
+    then never sent again."""
     assert region("Aberto").state_hash() != region("Pago").state_hash()
 
 
 def test_an_explicit_id_on_a_held_component_still_counts():
-    """Fails if the minted-id drop ignores model_fields_set and removes every
-    held id: a change of an explicit id is then missed."""
+    """Fails if a held component's id is left out of the digest."""
     assert (
         Held(status=Badge(id="a")).state_hash()
         != Held(status=Badge(id="b")).state_hash()
@@ -439,19 +431,22 @@ def test_an_explicit_id_on_a_held_component_still_counts():
     )
 
 
-def test_a_region_holding_nothing_minted_hashes_its_full_dump():
-    """Fails if the minted-id walk changes a payload that holds no minted id
-    beyond writing each held component's class."""
+def test_a_region_holding_components_hashes_the_declared_dump_then_the_full_one():
+    """Fails if the full dump replaces the declared one: a held component whose
+    serializer leaves its minted id out could then hide a change."""
     region = Held(status=Box(id="b", inner=Badge(id="s", label="x")))
     badge = {"id": "s", "label": "x", "__pjx_class__": [f"{__name__}.Badge", None]}
     box = {"id": "b", "inner": badge, "__pjx_class__": [f"{__name__}.Box", None]}
-    canonical = json.dumps({"status": box}, sort_keys=True, separators=(",", ":"))
+    canonical = "".join(
+        json.dumps({"status": status}, sort_keys=True, separators=(",", ":"))
+        for status in ({"id": "b"}, box)
+    )
     expected = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     assert region.state_hash() == expected
 
 
 def test_state_hash_leaves_held_ids_untouched():
-    """Fails if the minted-id drop edits the held component instead of its dump."""
+    """Fails if hashing edits the held component instead of its dump."""
     badge = Badge()
     minted = badge.id
     Held(status=badge).state_hash()
@@ -460,16 +455,14 @@ def test_state_hash_leaves_held_ids_untouched():
 
 
 def test_an_id_minted_for_an_empty_id_still_counts():
-    """Fails if the drop removes ids the validator minted for id="": the field is
-    in model_fields_set, so the safe answer is to count it."""
+    """Fails if the id a validator minted for id="" is left out of the digest."""
     assert (
         Held(status=Badge(id="")).state_hash() != Held(status=Badge(id="")).state_hash()
     )
 
 
 def test_an_id_assigned_after_construction_still_counts():
-    """Fails if the drop checks how the component was built rather than
-    model_fields_set: an id set later is the caller's, so it counts."""
+    """Fails if an id set after construction is left out of the digest."""
     first, second = Badge(), Badge()
     first.id = "a"
     second.id = "b"
@@ -477,8 +470,8 @@ def test_an_id_assigned_after_construction_still_counts():
 
 
 def test_a_region_that_hashes_its_own_minted_id_still_does():
-    """Fails if the walk drops the top-level id: state_hash_exclude alone
-    governs it, and a class that excludes nothing hashes it."""
+    """Fails if the top-level id is dropped: state_hash_exclude alone governs it,
+    and a class that excludes nothing hashes it."""
 
     class Bare(ReactiveComponent):
         state_hash_exclude = frozenset()
@@ -491,87 +484,11 @@ class ByStatus(ReactiveComponent):
 
 
 def test_a_dict_key_whose_json_form_is_not_its_str_still_counts():
-    """Fails if a held component under such a key is paired with the wrong dump
-    entry: str(Status.OPEN) is not "open", so nothing under it is dropped."""
+    """Fails if a held component under a key whose str() is not its JSON form is
+    left out of the digest."""
     assert (
         ByStatus(by_status={Status.OPEN: Badge()}).state_hash()
         != ByStatus(by_status={Status.OPEN: Badge()}).state_hash()
-    )
-
-
-class Paired(ReactiveComponent):
-    pair: tuple[BaseComponent, ...] = ()
-
-
-def test_a_minted_id_in_a_tuple_field_leaves_the_hash_alone():
-    """Fails if the walk skips tuples, which dump as JSON lists."""
-    assert (
-        Paired(pair=(Badge(label="x"),)).state_hash()
-        == Paired(pair=(Badge(label="x"),)).state_hash()
-    )
-    assert (
-        Paired(pair=(Badge(label="x"),)).state_hash()
-        != Paired(pair=(Badge(label="y"),)).state_hash()
-    )
-
-
-def _markup(n: int) -> str:
-    return (
-        f"<span id=\"pjx-{n}\" aria-controls='pjx-{n}-menu'>x</span>"
-        f'<div hx-target="#pjx-{n}-results"></div>'
-    )
-
-
-def test_minted_ids_in_slot_markup_leave_the_hash_alone():
-    """Fails if slot strings are not blanked, or are blanked only at the top
-    level and not inside a held component."""
-    assert Held(status=_markup(1)).state_hash() == Held(status=_markup(2)).state_hash()
-    assert (
-        Held(status=Box(inner=_markup(1))).state_hash()
-        == Held(status=Box(inner=_markup(2))).state_hash()
-    )
-
-
-@pytest.mark.parametrize(
-    "markup",
-    [
-        '<i aria-describedby="hint pjx-{n}"></i>',
-        '<i aria-labelledby="pjx-{n}-label pjx-{n}-help"></i>',
-        '<input list="pjx-{n}-options" form="pjx-{n}">',
-        '<td headers="a pjx-{n}"></td>',
-        '<button hx-target="#pjx-{n} .row" hx-include="#pjx-{n}-form"></button>',
-        "<button data-hx-indicator='closest #pjx-{n}'></button>",
-        '<button data-pjx-toggle="pjx-{n}-menu"></button>',
-    ],
-)
-def test_minted_ids_anywhere_in_id_reference_lists_leave_the_hash_alone(markup):
-    """Fails if only a leading token is blanked, or an id-naming attribute is
-    missing from the list: one later in an id list or selector still counts."""
-    assert (
-        Held(status=markup.format(n=1)).state_hash()
-        == Held(status=markup.format(n=2)).state_hash()
-    )
-
-
-@pytest.mark.parametrize(
-    "markup",
-    [
-        pytest.param(
-            '<input\n    type="checkbox" checked\n    value=on\n    id="pjx-{n}"\n/>',
-            id="multiline-bare-and-unquoted",
-        ),
-        pytest.param(
-            """<i title="a > b" data-x='<b>' ID = "pjx-{n}">x</i>""",
-            id="angle-brackets-in-values",
-        ),
-    ],
-)
-def test_minted_ids_in_any_well_formed_start_tag_leave_the_hash_alone(markup):
-    """Fails if the start-tag pattern rejects valid HTML: the region is then
-    swapped on every fan-out."""
-    assert (
-        Held(status=markup.format(n=1)).state_hash()
-        == Held(status=markup.format(n=2)).state_hash()
     )
 
 

@@ -542,15 +542,16 @@ class HeldChildWidget(ReactiveComponent, react=("todos",)):
 
     @classmethod
     def load(cls, pjx_key: str) -> "HeldChildWidget":
-        return cls(pjx_key=pjx_key, child=HeldLabel(label=HELD_LABELS[pjx_key]))
+        return cls(
+            pjx_key=pjx_key, child=HeldLabel(id="label", label=HELD_LABELS[pjx_key])
+        )
 
 
 def test_walk_manifest_sends_a_changed_held_child_and_drops_an_unchanged_one(
     tmp_path,
 ):
-    """Fails if state_hash() keeps the held child's minted id, which differs on
-    every load: the unchanged region is then sent again on every fan-out. The
-    changed half fails if dropping the id hides the child's label too."""
+    """Fails if a held child with an explicit id is hashed as only that id: its
+    new label is then never sent. The unchanged half fails if the region is."""
     (tmp_path / "held_label.pjx").write_text("<span>{{ label }}</span>")
     (tmp_path / "held_child_widget.pjx").write_text("<div>{{ child }}</div>")
     discovery.build_registry(tmp_path, [HeldLabel, HeldChildWidget])
@@ -605,13 +606,16 @@ class StatusIconWidget(ReactiveComponent, react=("todos",)):
 
     @classmethod
     def load(cls, pjx_key: str) -> "StatusIconWidget":
-        return cls(pjx_key=pjx_key, icon=OkIcon() if ICON_OK[pjx_key] else FailIcon())
+        return cls(
+            pjx_key=pjx_key,
+            icon=OkIcon(id="i") if ICON_OK[pjx_key] else FailIcon(id="i"),
+        )
 
 
 def test_walk_manifest_sends_a_region_whose_held_child_changed_class(tmp_path):
-    """Fails if the state hash carries no class for a held child: OkIcon() and
-    FailIcon() dump the same without their minted ids, so the swap is missed.
-    The unchanged half fails if the class makes every build hash apart."""
+    """Fails if the state hash carries no class for a held child: two icons with
+    one explicit id dump the same, so the swap is missed. The unchanged half
+    fails if the class makes every build hash apart."""
     (tmp_path / "ok_icon.pjx").write_text("<i>OK</i>")
     (tmp_path / "fail_icon.pjx").write_text("<i>FAIL</i>")
     (tmp_path / "status_icon_widget.pjx").write_text("<div>{{ icon }}</div>")

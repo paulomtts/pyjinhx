@@ -96,6 +96,12 @@ def holds_spliced_components(component: BaseComponent) -> bool:
     return bool(_spliced_fields(component))
 
 
+def _canonical_json(dumped: object) -> str:
+    """``dumped`` as JSON that is the same for equal values."""
+    # Sorted, separator-pinned: dict ordering can't perturb an unchanged state.
+    return json.dumps(dumped, sort_keys=True, separators=(",", ":"))
+
+
 def auto_id_in_output(component: BaseComponent, output: str) -> bool:
     """Whether an auto-generated ``id`` was interpolated into this render.
 
@@ -156,11 +162,15 @@ def render_cache_key(component: BaseComponent) -> str | None:
     if has_auto_id(component):
         spliced_fields.add("id")
     try:
-        # serialize_as_any dumps a held component with its own class's fields. Under a
-        # plain BaseModel type it would dump as {}, and two instances differing
-        # only in that child would share one entry.
-        payload = component.model_dump(
-            mode="json", exclude=spliced_fields, serialize_as_any=True
+        declared = _canonical_json(
+            component.model_dump(mode="json", exclude=spliced_fields)
+        )
+        # A held component under a plain BaseModel type dumps as {}, and two
+        # instances differing only in that child would share one entry.
+        full = _canonical_json(
+            component.model_dump(
+                mode="json", exclude=spliced_fields, serialize_as_any=True
+            )
         )
     # ValueError also covers a cycle among held components, which pydantic
     # reports as a plain ValueError rather than PydanticSerializationError.
@@ -168,9 +178,9 @@ def render_cache_key(component: BaseComponent) -> str | None:
         # No key rather than a random one: a random key would store a new entry
         # on every render that nothing ever reads.
         return None
-    # JSON-mode dump plus sorted, separator-pinned encoding so dict ordering
-    # and non-JSON-native types can't perturb an unchanged set of props.
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    # Added to the declared dump, never instead of it: a held component's own
+    # serializer may leave out the minted id that told two instances apart.
+    canonical = declared if full == declared else declared + full
     fields_digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     # Left to raise: a key that silently drops the template part would serve a
     # stale level forever after an author edits that template, and no restart

@@ -8,7 +8,6 @@ at registration, never per render.
 import hashlib
 import inspect
 import json
-import re
 import secrets
 from collections.abc import Callable, Iterable
 from enum import Enum
@@ -42,123 +41,34 @@ from pyjinhx.rendering.session import get_load_context
 # cannot start with an underscore, so only an alias can reach it.
 _CLASS_KEY = "__pjx_class__"
 
-# The attributes that name an id or refer to ids, by id list or selector.
-_ID_ATTRIBUTES = frozenset(
-    {"id", "for", "list", "form", "headers", "data-pjx-toggle"}
-    | {
-        f"aria-{name}"
-        for name in (
-            "controls",
-            "labelledby",
-            "describedby",
-            "owns",
-            "activedescendant",
-        )
-    }
-    | {
-        f"{prefix}hx-{name}"
-        for prefix in ("", "data-")
-        for name in ("target", "include", "indicator", "disabled-elt")
-    }
-)
 
-# One attribute, its name and its value when quoted, and a whole start tag made
-# of them. Matching the tag first keeps text that only looks like an attribute,
-# in content or inside another value, out of reach.
-_ATTRIBUTE_PATTERN = (
-    r"""\s+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|[^\s"'=<>`]+))?"""
-)
-# ASCII: HTML does not split attributes on a non-breaking space.
-_ATTRIBUTE = re.compile(_ATTRIBUTE_PATTERN, re.ASCII)
-_START_TAG = re.compile(
-    rf"""<[A-Za-z][^\s/<>"'=]*(?:{_ATTRIBUTE_PATTERN})*\s*/?>""", re.ASCII
-)
-
-# A minted id, or one derived from it, as a token or a #selector in such an
-# attribute: pjx-3, pjx-3-menu, #pjx-3-results, "#pjx-3 .row".
-_AUTO_ID = re.compile(r"(^|[\s#])pjx-\d+(?!\w)", re.ASCII)
+def _canonical_json(dumped: object) -> str:
+    """``dumped`` as JSON that is the same for equal values."""
+    # Sorted, separator-pinned: dict ordering can't perturb an unchanged state.
+    return json.dumps(dumped, sort_keys=True, separators=(",", ":"))
 
 
-def _blank_attribute(attribute: re.Match[str]) -> str:
-    """Blank the minted ids in one matched attribute, if it names or refers to ids."""
-    text = attribute[0]
-    quoted = 2 if attribute[2] is not None else 3
-    if attribute[1].lower() not in _ID_ATTRIBUTES or attribute[quoted] is None:
-        return text
-    start, end = (at - attribute.start() for at in attribute.span(quoted))
-    return text[:start] + _AUTO_ID.sub(r"\1pjx-", text[start:end]) + text[end:]
+def _add_classes(value: Any, dumped: Any) -> None:
+    """Write the class of every held component under ``value`` into ``dumped``.
 
-
-def _blank_auto_ids(markup: str) -> str:
-    """Blank minted ids in the id attributes of ``markup``'s start tags to ``pjx-``.
-
-    Anything that does not parse as a start tag is left as it is, so it counts.
+    ``dumped`` is the JSON dump of ``value``. Two classes can dump the same
+    fields and still render different templates.
     """
-    if "pjx-" not in markup:
-        return markup
-    return _START_TAG.sub(lambda tag: _ATTRIBUTE.sub(_blank_attribute, tag[0]), markup)
-
-
-def _drop_auto_ids(component: BaseComponent, dumped: dict[str, Any]) -> None:
-    """Take the minted ``pjx-<n>`` ids of held components out of ``dumped``.
-
-    ``dumped`` is the JSON dump of ``component``. Walks the held components
-    beside their dumps: one whose id was minted loses its ``id`` key, each one
-    gains its class under ``_CLASS_KEY``, and a slot holding markup has
-    ``pjx-<n>`` ids blanked in the attributes that name or refer to ids. An id
-    the caller set, and any other text, stay.
-    """
-    slot_fields = type(component).__pjx_descriptor__.slot_fields
-    for name, value in dumped.items():
-        if isinstance(value, str) and name in slot_fields:
-            dumped[name] = _blank_auto_ids(value)
-        else:
-            _drop_nested_auto_ids(getattr(component, name, None), value)
-
-
-def _has_undumped_state(component: BaseComponent) -> bool:
-    """Whether ``component``'s JSON dump may not carry all its template reads.
-
-    True for private attributes beyond pyjinhx's own, excluded fields, and
-    custom serializers, which can write something else into JSON.
-    """
-    cls = type(component)
-    private = (
-        cls.__private_attributes__.keys()
-        - ReactiveComponent.__private_attributes__.keys()
-    )
-    decorators = cls.__pydantic_decorators__
-    return bool(
-        private or decorators.field_serializers or decorators.model_serializers
-    ) or any(
-        field.exclude or getattr(field, "exclude_if", None)
-        for field in cls.model_fields.values()
-    )
-
-
-def _drop_nested_auto_ids(value: Any, dumped: Any) -> None:
-    """Drop the minted ids found under ``value`` from its JSON dump ``dumped``."""
     if isinstance(value, BaseComponent) and isinstance(dumped, dict):
-        # Minted ids count up per instance, so two renders of the same state
-        # would never hash the same. One the caller passed is in model_fields_set.
-        # A class whose output can depend on state the dump leaves out keeps the
-        # id: it is then the only part of the dump that changes per instance.
-        if "id" not in value.model_fields_set and not _has_undumped_state(value):
-            dumped.pop("id", None)
-        _drop_auto_ids(value, dumped)
-        # Two classes can dump the same fields and still render different
-        # templates. A field aliased to this key keeps its value beside the class.
+        for name, item in dumped.items():
+            _add_classes(getattr(value, name, None), item)
         cls = type(value)
+        # A field aliased to this key keeps its value beside the class.
         dumped[_CLASS_KEY] = [
             f"{cls.__module__}.{cls.__qualname__}",
             dumped.get(_CLASS_KEY),
         ]
     elif isinstance(value, list | tuple) and isinstance(dumped, list):
         for item, item_dump in zip(value, dumped, strict=False):
-            _drop_nested_auto_ids(item, item_dump)
+            _add_classes(item, item_dump)
     elif isinstance(value, dict) and isinstance(dumped, dict):
         for key, item in value.items():
-            _drop_nested_auto_ids(item, dumped.get(str(key)))
+            _add_classes(item, dumped.get(str(key)))
 
 
 class ReactiveComponent(BaseComponent):
@@ -210,31 +120,29 @@ class ReactiveComponent(BaseComponent):
 
         Reads nothing but the instance's own fields: no cache lookup and no
         ``load()`` call, so it is safe to call at any point in a render. A held
-        component is dumped with the fields of its own class. Where
-        ``_drop_auto_ids`` reaches it, its class is added and the ``pjx-<n>``
-        id it was minted when nobody passed one is left out; such ids are also
-        blanked in the id attributes of markup a slot holds. When a field value
-        cannot be serialised to JSON the digest is random, so it never matches
-        another one.
+        component is also dumped with the fields and class of its own type. When
+        a field value cannot be serialised to JSON the digest is random, so it
+        never matches another one.
         """
-        exclude = getattr(type(self), "state_hash_exclude", frozenset({"id"}))
+        exclude = set(getattr(type(self), "state_hash_exclude", frozenset({"id"})))
         try:
-            # serialize_as_any dumps a held component with its own class's fields. Dumped
-            # by its declared type (Slot, BaseComponent) it is only its id, so a
-            # change inside it would never reach the digest.
-            payload = self.model_dump(
-                mode="json", exclude=set(exclude), serialize_as_any=True
-            )
+            declared = _canonical_json(self.model_dump(mode="json", exclude=exclude))
+            # Dumped by its declared type (Slot, BaseComponent) a held component
+            # is only its id, so a change inside it would not reach the digest.
+            held = self.model_dump(mode="json", exclude=exclude, serialize_as_any=True)
+            for name, value in held.items():
+                _add_classes(getattr(self, name, None), value)
+            full = _canonical_json(held)
         # ValueError also covers a cycle among held components, which pydantic
         # reports as a plain ValueError rather than PydanticSerializationError.
         except ValueError:
             # No stable digest exists for this state. A random one makes the
             # region count as changed, so it is sent again rather than kept stale.
             return hashlib.sha256(secrets.token_bytes(16)).hexdigest()
-        _drop_auto_ids(self, payload)
-        # JSON-mode dump plus sorted, separator-pinned encoding so that dict
-        # ordering and non-JSON-native types can't perturb an unchanged state.
-        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+        # The full dump only adds to the declared one, never replaces it: a
+        # held component's own serializer may leave out the minted id that
+        # would have told two states apart.
+        canonical = declared if full == declared else declared + full
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     def __init_subclass__(
