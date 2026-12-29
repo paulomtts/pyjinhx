@@ -1158,29 +1158,79 @@
       return true;
     }
 
-    // Shared by a drop and an arrow-key move. Read from the moved elements,
-    // even if the app has since replaced them, so each keeps the base the
-    // user moved it from. One event reports them all; its top level is the
-    // first element's, so a listener reading only id, x and y sees the move
-    // it saw before.
-    function storeMoves(done) {
-      const moves = done.items.map((item) => {
+    // Shared by a drop, an arrow-key move and setPositions, so they store
+    // alike. Read from the moved elements, even if the app has since
+    // replaced them, so each keeps the base the user moved it from. A node
+    // with no server position has no base, so it is not stored.
+    function saveMoves(items) {
+      if (!view.key) return;
+      items.forEach((item) => {
         const id = item.node.getAttribute('data-node-id');
         const baseX = coordinate(item.node, 'x');
         const baseY = coordinate(item.node, 'y');
-        if (view.key && baseX !== null && baseY !== null) {
-          // A resized group keeps its size where it is moved to; a plain
-          // node stores exactly what it always did.
-          const size = item.node.hasAttribute('data-pjx-graph-group')
-            ? storedSize(view.key, id) : null;
-          saveOverride(view.key, id,
-            Object.assign({ x: item.x, y: item.y }, size, { base: { x: baseX, y: baseY } }));
-        }
-        return { id: id, x: item.x, y: item.y };
+        if (baseX === null || baseY === null) return;
+        // A resized group keeps its size where it is moved to; a plain
+        // node stores exactly what it always did.
+        const size = item.node.hasAttribute('data-pjx-graph-group')
+          ? storedSize(view.key, id) : null;
+        saveOverride(view.key, id,
+          Object.assign({ x: item.x, y: item.y }, size, { base: { x: baseX, y: baseY } }));
       });
+    }
+
+    // A drop or an arrow-key move: stored, then one event reports them all.
+    // Its top level is the first element's, so a listener reading only id,
+    // x and y sees the move it saw before.
+    function storeMoves(done) {
+      saveMoves(done.items);
+      const moves = done.items.map((item) => ({
+        id: item.node.getAttribute('data-node-id'), x: item.x, y: item.y,
+      }));
       const first = moves[0];
       root.dispatchEvent(new CustomEvent('pjx:graph:move',
         { bubbles: true, detail: { id: first.id, x: first.x, y: first.y, moves: moves } }));
+    }
+
+    // The app's own placement. Every entry is checked before anything moves,
+    // and nothing but the redraw is reported, since the app knows what it
+    // asked for. Keys are own keys only, so an id like "constructor" is a
+    // plain id. A group carries its members from where it shows now, as a
+    // tab drag does; a member with its own entry keeps it, whatever the
+    // order of the map. Membership is not judged and no group grows here.
+    function setPositions(positions) {
+      if (positions === null || typeof positions !== 'object' || Array.isArray(positions)) {
+        throw new Error('pjx.graph.setPositions: expected an object of {x, y} by node id');
+      }
+      const ids = Object.keys(positions);
+      ids.forEach((id) => {
+        const at = positions[id];
+        if (at === null || typeof at !== 'object'
+            || !Number.isFinite(at.x) || !Number.isFinite(at.y)) {
+          throw new Error('pjx.graph.setPositions: "' + id + '" needs a finite x and y');
+        }
+      });
+      const moved = new Map();
+      ids.forEach((id) => {
+        const node = findNode(id);
+        if (node) moved.set(node, { x: positions[id].x, y: positions[id].y });
+      });
+      Array.from(moved.keys())
+        .filter((node) => node.hasAttribute('data-pjx-graph-group'))
+        .forEach((group) => {
+          const to = moved.get(group);
+          const dx = to.x - painted(group, 'node-x');
+          const dy = to.y - painted(group, 'node-y');
+          carried(group).slice(1).forEach((member) => {
+            if (moved.has(member)) return;
+            moved.set(member,
+              { x: painted(member, 'node-x') + dx, y: painted(member, 'node-y') + dy });
+          });
+        });
+      if (moved.size === 0) return;
+      const items = Array.from(moved, ([node, to]) => ({ node: node, x: to.x, y: to.y }));
+      items.forEach((item) => moveTo(item.node, item.x, item.y));
+      redraw();
+      saveMoves(items);
     }
 
     function listenForDrag() {
@@ -1721,6 +1771,7 @@
       root: root, box: box, inAnchor: inAnchor, outAnchor: outAnchor, fit: fit, zoomBy: zoomBy,
       // An argument is never a reason: the app's call is always "api".
       drawEdges: drawEdges, select: select, deselect: () => deselect('api'), reconcile: reconcile,
+      setPositions: setPositions,
     };
   }
 
