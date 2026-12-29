@@ -528,3 +528,75 @@ def test_a_swap_inside_a_modal_dialog_gives_focus_back_and_escape_closes_it(
 
     assert _dialog_open(page) is False
     assert page_errors == []
+
+
+@pytest.mark.parametrize("how", ["oob", "htmx.swap"])
+def test_an_oob_or_api_swap_of_the_focused_picker_gives_focus_back_without_opening(
+    page: Page, session: RenderSession, page_errors: list[str], how: str
+):
+    """Fails when only a swap that fires htmx:beforeSwap on the picker's
+    target is kept quiet: an out-of-band swap and htmx.swap() fire none, so
+    htmx's focus restore would open the new list and search.
+    """
+    new = _picker(session, items=_items("v1"))
+    requests = _serve(
+        page,
+        session,
+        BEFORE + _picker(session, items=_items("v0")) + '<div id="out"></div>',
+        swap="<span>x</span>" + new.replace('id="p"', 'id="p" hx-swap-oob="true"', 1),
+    )
+    page.evaluate(COUNT_OPENS)
+    _tab_in(page)
+    page.keyboard.press("Escape")
+    assert _state(page) == CLOSED
+    opens = _opens(page)
+    sent = len(requests)
+
+    if how == "oob":
+        _swap(page, "#out", "innerHTML")
+    else:
+        page.evaluate("h => htmx.swap('#p', h, { swapStyle: 'outerHTML' })", new)
+    _wait_values(page, ["v1"])
+    _settle(page)
+    # Past the 300 ms debounce, so an open's search would have been sent.
+    page.wait_for_timeout(300)
+
+    assert _active_id(page) == "p-input"
+    assert _state(page) == CLOSED
+    assert _opens(page) == opens
+    assert len(requests) == sent
+    assert page_errors == []
+
+
+def test_a_cancelled_swap_leaves_the_next_tab_in_opening(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when the quiet mark is set in htmx:beforeSwap and a later
+    listener cancels the swap: no afterSwap clears it, and the next Tab into
+    the box stays closed.
+    """
+    _serve(
+        page,
+        session,
+        BEFORE + _picker(session, items=_items("v0")),
+        swap=_picker(session, items=_items("v1")),
+    )
+    page.evaluate(
+        "() => document.addEventListener('htmx:beforeSwap', (e) => {"
+        " if (e.detail.requestConfig.path === '/swap') e.detail.shouldSwap = false; })"
+    )
+    page.evaluate(COUNT_OPENS)
+    _tab_in(page)
+    page.keyboard.press("Escape")
+    _swap(page, "#p", "outerHTML")
+    _settle(page)
+    assert _values(page) == ["v0"]
+    opens = _opens(page)
+
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Tab")
+
+    assert _active_id(page) == "p-input"
+    assert _state(page) == OPEN
+    assert _opens(page) == opens + 1
+    assert page_errors == []

@@ -113,12 +113,13 @@
     // outlive that call.
     let quietInput = null;
 
-    // htmx gives focus back after a swap that replaced the focused element,
-    // to the new element with the same id, inside the swap: after
-    // beforeSwap, before afterSwap. A box that gets focus that way is the
-    // one the user was already in, not one they arrived at, so it stays
-    // closed, as a box that kept its focus would.
-    let restoringId = null;
+    // htmx gives focus back after any swap (a target, out-of-band or
+    // htmx.swap()) that replaced the focused element, to the new element
+    // with the same id, in the same task as the removal. A box that gets
+    // focus that way is the one the user was already in, not one they
+    // arrived at, so it stays closed, as a box that kept its focus would.
+    // The box focus last left is kept until the next focusin or microtask.
+    let leftInput = null;
 
     // A portal picker's open list lives on body, or on the modal dialog that
     // holds the picker, outside the picker, so the two find each other here
@@ -610,6 +611,13 @@
     let pressTimer = null;
 
     document.addEventListener('focusout', function (event) {
+        if (isSearchInput(event.target)) {
+            const input = event.target;
+            leftInput = input;
+            queueMicrotask(function () {
+                if (leftInput === input) leftInput = null;
+            });
+        }
         if (!(event.target instanceof Element)) return;
         const search = searchOf(event.target);
         const to = event.relatedTarget;
@@ -632,7 +640,10 @@
     // replaces its picker can drop focus into the new box.
     document.addEventListener('focusin', function (event) {
         const input = event.target;
-        if (!isSearchInput(input) || input === quietInput || input.id === restoringId) return;
+        const left = leftInput;
+        leftInput = null;
+        if (!isSearchInput(input) || input === quietInput) return;
+        if (left && !left.isConnected && left.id === input.id) return;
         if (press && press.inside !== searchOf(input)) return;
         openByUser(input);
     });
@@ -765,8 +776,6 @@
     document.addEventListener('htmx:beforeSwap', function (event) {
         const target = event.detail.target;
         if (!event.detail.shouldSwap || !(target instanceof Element)) return;
-        const active = document.activeElement;
-        if (isSearchInput(active) && target.contains(active)) restoringId = active.id;
         document.querySelectorAll('[data-pjx-roster-picker-portal]').forEach((picker) => {
             if (portalled.has(picker) && target.contains(picker)) setOpen(picker, false);
         });
@@ -782,14 +791,6 @@
             syncSelection(picker);
         });
         observer.observe(target.parentNode, { childList: true, subtree: true });
-    });
-
-    // Cleared once the swap's own focus is over, and after a swap that threw,
-    // so the next arrival at the box opens it again.
-    ['htmx:afterSwap', 'htmx:swapError'].forEach(function (type) {
-        document.addEventListener(type, function () {
-            restoringId = null;
-        });
     });
 
     function placeOpenPickers() {
