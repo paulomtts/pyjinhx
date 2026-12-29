@@ -491,7 +491,8 @@ kind; an app styles a family of edges through its `state` and the edge tokens.
 
 `PJXGraphNode` renders right-hand out-ports and one left in-port. A node with ports on other sides,
 or with keyed in-ports, writes its own handles; the engine reads any element in the node with
-`data-pjx-graph-port`:
+`data-pjx-graph-port`. A handle may sit at any depth in the node's own markup, such as inside a
+row, and a handle inside a nested stage's node belongs to that inner node:
 
 ```html
 <div class="pjx-graph__node" data-node-id="step" data-x="320" data-y="60">

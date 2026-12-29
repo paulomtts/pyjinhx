@@ -4,8 +4,10 @@ An edge may name the in-port it enters (``to_port``); a port handle may name
 its ``data-side`` and ``data-kind``. These tests draw and wire
 a stage whose host node has two bottom in-ports of kind ``attach`` beside its
 plain left in-port, and whose satellite node starts ``attach`` wires from a
-top out-port. Stages start from a persisted identity view, so a client pixel
-minus the viewport origin is a world pixel.
+top out-port. A rows host nests its in-ports inside stacked rows, one level
+below the node element, and must behave the same. Stages start from a
+persisted identity view, so a client pixel minus the viewport origin is a
+world pixel.
 """
 
 from __future__ import annotations
@@ -70,6 +72,36 @@ def _host(node_id: str = "host", x: float = 360, y: float = 60) -> str:
         '<span class="pjx-graph__port pjx-graph__port--in" data-pjx-graph-port="in"></span>'
         f'<div class="pjx-graph__node-body"><span class="pjx-graph__node-title">'
         f"Host {node_id}</span></div>{ports}</div>"
+    )
+
+
+# The rows host stacks its rows; each row is a positioned box, so a handle
+# inside it sits on the row's own edge.
+COLUMN = "flex-direction:column;align-items:stretch"
+ROW = "position:relative;height:28px"
+ROW_LEFT = "position:absolute;left:0;top:50%;transform:translate(-50%,-50%)"
+ROW_RIGHT = "position:absolute;right:0;top:50%;transform:translate(50%,-50%)"
+
+
+def _rows_host(node_id: str = "rows", x: float = 360, y: float = 40) -> str:
+    """A node whose attach in-ports sit inside three stacked rows, with an other-kind port in the last row."""
+    rows = []
+    for key in ("row1", "row2", "row3"):
+        ports = (
+            f'<span class="pjx-graph__port" data-pjx-graph-port="in" data-port="{key}"'
+            f' data-kind="attach" data-side="left" style="{ROW_LEFT}"></span>'
+        )
+        if key == "row3":
+            ports += (
+                '<span class="pjx-graph__port" data-pjx-graph-port="in" data-port="note"'
+                f' data-kind="other" data-side="right" style="{ROW_RIGHT}"></span>'
+            )
+        rows.append(f'<div class="rows-row" style="{ROW}">{ports}</div>')
+    return (
+        f'<div id="g-{node_id}" class="pjx-graph__node" data-node-id="{node_id}"'
+        f' data-x="{x}" data-y="{y}" style="{COLUMN}">'
+        '<div class="pjx-graph__node-body"><span class="pjx-graph__node-title">'
+        f"Rows {node_id}</span></div>{''.join(rows)}</div>"
     )
 
 
@@ -236,6 +268,26 @@ def test_changing_an_edge_to_port_redraws_it(page, page_errors, session):
     assert _drawn(page, "a1")[-2:] == pytest.approx(
         _world(page, _handle("host", "tools")), abs=0.01
     )
+    assert page_errors == []
+
+
+def _rows(page: Page, session, edges=None) -> None:
+    nodes = _flow(session) + _satellite(x=360, y=360) + _rows_host()
+    _serve(page, _stage(session, nodes, edges))
+
+
+NESTED = {"id": "r1", "from": "res", "port": "socket", "to": "rows", "to_port": "row3"}
+
+
+def test_an_edge_with_a_to_port_ends_on_a_port_nested_in_a_row(
+    page, page_errors, session
+):
+    """Fails if the engine only reads port handles that are direct children of the node."""
+    _rows(page, session, [NESTED])
+    end = _drawn(page, "r1")[-2:]
+    assert end == pytest.approx(_world(page, _handle("rows", "row3")), abs=0.01)
+    for other in ("row1", "row2"):
+        assert abs(end[1] - _world(page, _handle("rows", other))[1]) > 27
     assert page_errors == []
 
 
