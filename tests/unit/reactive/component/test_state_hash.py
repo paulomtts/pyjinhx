@@ -514,3 +514,112 @@ def test_a_minted_id_in_a_tuple_field_leaves_the_hash_alone():
         Paired(pair=(Badge(label="x"),)).state_hash()
         != Paired(pair=(Badge(label="y"),)).state_hash()
     )
+
+
+def _markup(n: int) -> str:
+    return (
+        f"<span id=\"pjx-{n}\" aria-controls='pjx-{n}-menu'>x</span>"
+        f'<div hx-target="#pjx-{n}-results"></div>'
+    )
+
+
+def test_minted_ids_in_slot_markup_leave_the_hash_alone():
+    """Fails if slot strings are not blanked, or are blanked only at the top
+    level and not inside a held component."""
+    assert Held(status=_markup(1)).state_hash() == Held(status=_markup(2)).state_hash()
+    assert (
+        Held(status=Box(inner=_markup(1))).state_hash()
+        == Held(status=Box(inner=_markup(2))).state_hash()
+    )
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        '<i aria-describedby="hint pjx-{n}"></i>',
+        '<i aria-labelledby="pjx-{n}-label pjx-{n}-help"></i>',
+        '<input list="pjx-{n}-options" form="pjx-{n}">',
+        '<td headers="a pjx-{n}"></td>',
+        '<button hx-target="#pjx-{n} .row" hx-include="#pjx-{n}-form"></button>',
+        "<button data-hx-indicator='closest #pjx-{n}'></button>",
+        '<button data-pjx-toggle="pjx-{n}-menu"></button>',
+    ],
+)
+def test_minted_ids_anywhere_in_id_reference_lists_leave_the_hash_alone(markup):
+    """Fails if only a leading token is blanked, or an id-naming attribute is
+    missing from the list: one later in an id list or selector still counts."""
+    assert (
+        Held(status=markup.format(n=1)).state_hash()
+        == Held(status=markup.format(n=2)).state_hash()
+    )
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        pytest.param(
+            '<input\n    type="checkbox" checked\n    value=on\n    id="pjx-{n}"\n/>',
+            id="multiline-bare-and-unquoted",
+        ),
+        pytest.param(
+            """<i title="a > b" data-x='<b>' ID = "pjx-{n}">x</i>""",
+            id="angle-brackets-in-values",
+        ),
+    ],
+)
+def test_minted_ids_in_any_well_formed_start_tag_leave_the_hash_alone(markup):
+    """Fails if the start-tag pattern rejects valid HTML: the region is then
+    swapped on every fan-out."""
+    assert (
+        Held(status=markup.format(n=1)).state_hash()
+        == Held(status=markup.format(n=2)).state_hash()
+    )
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        pytest.param('<input value="pjx-{n}">', id="value"),
+        pytest.param('<a href="pjx-{n}">x</a>', id="href"),
+        pytest.param("<i data-row='pjx-{n}'></i>", id="data-row"),
+        pytest.param('<i title="pjx-{n}"></i>', id="title"),
+    ],
+)
+def test_lookalikes_in_attributes_that_name_no_id_still_count(markup):
+    """Fails if every attribute value is blanked: a real change such as
+    value="pjx-12" to "pjx-13" is then missed."""
+    assert (
+        Held(status=markup.format(n=12)).state_hash()
+        != Held(status=markup.format(n=13)).state_hash()
+    )
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        pytest.param('<code>&lt;div id="pjx-{n}"&gt;</code>', id="code-sample"),
+        pytest.param('<p>Write id="pjx-{n}" here</p>', id="element-text"),
+        pytest.param("""<i title='see id="pjx-{n}"'>x</i>""", id="in-another-value"),
+        pytest.param('<div id="pjx-{n}" class="a', id="unterminated-value"),
+        pytest.param('<div id="pjx-{n}"', id="unclosed-tag"),
+        pytest.param('<b title="a"\xa0id="pjx-{n}">', id="non-ascii-space"),
+        pytest.param("pjx-{n}", id="bare-text"),
+        pytest.param('<i id="pjx-{n}a">', id="word-after-digits"),
+    ],
+)
+def test_lookalikes_outside_a_parsed_start_tag_still_count(markup):
+    """Fails if slot text is searched for id attributes without first parsing a
+    whole start tag: a change that only looks like a minted id is then missed."""
+    assert (
+        Held(status=markup.format(n=1)).state_hash()
+        != Held(status=markup.format(n=2)).state_hash()
+    )
+
+
+def test_a_plain_string_field_is_never_blanked():
+    """Fails if non-slot strings are blanked: a plain str field is text that is
+    escaped on render, never markup."""
+    assert (
+        Card(title='<i id="pjx-1">').state_hash()
+        != Card(title='<i id="pjx-2">').state_hash()
+    )

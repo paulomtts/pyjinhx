@@ -67,6 +67,12 @@ A held component — in a `Slot`, a `BaseComponent` field, or a list or dict of
 them — is hashed by its real class, at any depth, so a change anywhere inside it
 changes the digest. `state_hash_exclude` applies to the top level only.
 
+A held component's minted `pjx-<n>` id — the one it gets when nobody passed an
+`id` — is left out, so rebuilding unchanged children in `load()` keeps the
+digest. Minted ids in the id-naming attributes of slot markup (`id`, `for`,
+`aria-controls`, `hx-target` and the like) are blanked the same way. Markup that
+does not parse as a start tag counts as changed, and an explicit id still counts.
+
 If a field value cannot be serialised to JSON (for example a held component with
 an `arbitrary_types_allowed` field), `state_hash()` does not raise. It returns a
 random digest instead, so the region counts as changed on every call and is

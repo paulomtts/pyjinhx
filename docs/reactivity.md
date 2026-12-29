@@ -65,8 +65,9 @@ keeps the same `data-pjx-id` across renders.
   region addressable.
 - `state_hash()` — canonical SHA-256 of sorted JSON from `model_dump(mode="json")`
   with `state_hash_exclude` applied (`id` is excluded by default). Held components are
-  hashed by their real class at any depth, and a value JSON cannot serialise makes the
-  hash count as changed on every call. Override for custom
+  hashed by their real class at any depth, without the `pjx-<n>` ids they were minted
+  (also blanked in the id attributes of slot markup; an explicit id still counts), and
+  a value JSON cannot serialise makes the hash count as changed on every call. Override for custom
   hashing, or add fields to `state_hash_exclude` for ephemeral UI-only state — see
   [Fields that change on every render](#fields-that-change-on-every-render) for the
   fields that *must* go there.
