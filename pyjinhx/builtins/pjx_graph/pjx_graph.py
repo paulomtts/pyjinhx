@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import Field, model_validator
 
 from pyjinhx.components.base import AttrValue, BaseComponent, ExtraAttrs, Slot
@@ -10,7 +12,8 @@ class PJXGraph(BaseComponent):
     its ``data-pjx-graph*`` markers. ``panel`` renders beside the canvas rather
     than inside it, so clicks in the panel never reach the engine's listeners.
     ``groups`` renders first in the viewport, under the edges and the nodes.
-    An empty ``storage_key`` disables persistence.
+    An empty ``storage_key`` disables persistence. ``edge_labels="horizontal"``
+    draws each edge label upright on the middle of its curve instead of along it.
     """
 
     nodes: Slot
@@ -22,6 +25,7 @@ class PJXGraph(BaseComponent):
     scale_min: float = Field(default=0.2, gt=0, allow_inf_nan=False)
     scale_max: float = Field(default=2.0, gt=0, allow_inf_nan=False)
     aria_label: str = "Graph"
+    edge_labels: Literal["path", "horizontal"] = "path"
     class_name: AttrValue = ""
     extra_attrs: ExtraAttrs = Field(default_factory=dict)
 

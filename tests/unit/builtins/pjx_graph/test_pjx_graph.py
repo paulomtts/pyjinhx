@@ -54,6 +54,14 @@ class TestFields:
         assert graph.aria_label == "Graph"
         assert graph.class_name == ""
         assert graph.extra_attrs == {}
+        assert graph.edge_labels == "path"
+
+    @pytest.mark.parametrize("value", ["vertical", "", "Horizontal", None])
+    def test_edge_labels_rejects_unknown_values(self, value):
+        """Fails if ``edge_labels`` is typed ``str`` (or optional) instead of
+        ``Literal["path", "horizontal"]``."""
+        with pytest.raises(ValidationError):
+            PJXGraph(id="g", nodes=NODES, edge_labels=value)
 
     def test_nodes_is_required(self):
         with pytest.raises(ValidationError):
@@ -292,6 +300,17 @@ def _rule_block(css: str, selector: str) -> str:
     match = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", css)
     assert match, f"no rule for {selector}"
     return match.group(1)
+
+    def test_edge_labels_attribute_only_when_horizontal(self, session, parse_html):
+        """Fails if the template emits ``data-pjx-graph-edge-labels`` always,
+        never, with another value, or anywhere but after the scale bounds."""
+        html = _html(session, edge_labels="horizontal")
+        assert (
+            'data-pjx-graph-scale-max="2.0" data-pjx-graph-edge-labels="horizontal">'
+        ) in html
+        root = _root(parse_html, html)
+        assert root.attrs["data-pjx-graph-edge-labels"] == "horizontal"
+        assert _html(session, edge_labels="path") == _html(session)
 
 
 class TestStylesheet:
