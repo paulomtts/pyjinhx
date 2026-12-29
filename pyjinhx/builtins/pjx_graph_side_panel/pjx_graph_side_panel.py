@@ -8,9 +8,10 @@ class PJXGraphSidePanel(BaseComponent):
 
     Pass it as the graph's ``panel`` slot. ``open`` only sets ``data-open``;
     ``content`` renders either way, and the stylesheet hides a closed panel.
-    The back button is always rendered ``hidden``. ``badge`` and ``content``
-    are raw HTML; every other text is escaped, and each label is also its
-    button's ``aria-label``.
+    The back button is always rendered ``hidden``. ``badge``, ``back_icon``,
+    ``close_icon`` and ``content`` are raw HTML; every other text is escaped,
+    and each label is also its button's ``aria-label``. An icon is shown in
+    place of its button's label text.
     """
 
     title: str = ""
@@ -20,6 +21,8 @@ class PJXGraphSidePanel(BaseComponent):
     badge: Slot = ""
     back_label: str = "Back"
     close_label: str = "Close"
+    back_icon: Slot = ""
+    close_icon: Slot = ""
     open: bool = False
     content: Children = ""
     class_name: AttrValue = ""

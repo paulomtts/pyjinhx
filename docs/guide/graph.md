@@ -198,10 +198,18 @@ Zoom in, zoom out and fit buttons that float over the canvas. They work only ins
 
 | Prop | Type | Default | Notes |
 |---|---|---|---|
-| `zoom_in_label` | `str` | `"Zoom in"` | Button text, and its `aria-label`. |
-| `zoom_out_label` | `str` | `"Zoom out"` | Button text, and its `aria-label`. |
-| `fit_label` | `str` | `"Fit"` | Button text, and its `aria-label`. |
+| `zoom_in_label` | `str` | `"Zoom in"` | The button's `aria-label`, and its text unless `zoom_in_icon` is set. |
+| `zoom_out_label` | `str` | `"Zoom out"` | The button's `aria-label`, and its text unless `zoom_out_icon` is set. |
+| `fit_label` | `str` | `"Fit"` | The button's `aria-label`, and its text unless `fit_icon` is set. |
+| `zoom_in_icon` | `Slot` | `""` | Raw HTML shown in place of the label text; the label stays the button's `aria-label`. |
+| `zoom_out_icon` | `Slot` | `""` | Raw HTML shown in place of the label text; the label stays the button's `aria-label`. |
+| `fit_icon` | `Slot` | `""` | Raw HTML shown in place of the label text; the label stays the button's `aria-label`. |
+| `extra` | `Slot` | `""` | Raw HTML after the fit button, inside the group. Give a button `type="button"` and `class="pjx-graph__control"` to match. A button here with `data-pjx-graph-zoom` or `data-pjx-graph-fit` acts as that control. |
 | `aria_label` | `str` | `"Graph controls"` | The group's `aria-label`. |
+
+Any non-empty icon value replaces the label text, and it is raw HTML, so escaping it is the app's job.
+The icon needs no text alternative of its own, because `aria-label` names the button. Mark a
+decorative SVG `aria-hidden="true"`.
 
 ### PJXGraphSidePanel
 
@@ -214,12 +222,15 @@ A floating card beside the canvas: a header and one content region.
 | `marker` | `bool` | `False` | Shows a dot in the accent color before the title. |
 | `accent_color` | `str` | `""` | Sets `--pjx-graph-panel-accent`. Must not contain `;`. |
 | `badge` | `Slot` | `""` | Raw HTML after the title. |
-| `back_label` | `str` | `"Back"` | Back button text, and its `aria-label`. The button always renders `hidden`. The engine shows it when there is history to go back to. |
-| `close_label` | `str` | `"Close"` | Close button text, and its `aria-label`. |
+| `back_label` | `str` | `"Back"` | The back button's `aria-label`, and its text unless `back_icon` is set. The button always renders `hidden`. The engine shows it when there is history to go back to. |
+| `close_label` | `str` | `"Close"` | The close button's `aria-label`, and its text unless `close_icon` is set. |
+| `back_icon` | `Slot` | `""` | Raw HTML shown in place of the label text; the label stays the button's `aria-label`. |
+| `close_icon` | `Slot` | `""` | Raw HTML shown in place of the label text; the label stays the button's `aria-label`. |
 | `open` | `bool` | `False` | Sets `data-open`. A closed panel is hidden by the stylesheet. |
 | `content` | children | `""` | The content region, raw HTML. It renders whether the panel is open or not. |
 
 An `accent_color` that contains `;` or a double quote (`"`) raises a validation error.
+As on `PJXGraphControls`, any non-empty icon replaces the label text, and the app escapes it.
 Opening the panel is the app's job; see [Events and JavaScript API](#events-and-javascript-api).
 
 ## Interaction

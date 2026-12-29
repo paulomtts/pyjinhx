@@ -154,6 +154,14 @@ def _close(stage_id: str = "g") -> str:
     return f"#{stage_id}-panel > header > [data-pjx-graph-panel-close]"
 
 
+def _glyph(icon_id: str) -> str:
+    """A 16px SVG icon whose path fills it, so a click at its centre lands on the path."""
+    return (
+        f'<svg id="{icon_id}" width="16" height="16" viewBox="0 0 16 16"'
+        ' aria-hidden="true"><path d="M0 0h16v16H0z"/></svg>'
+    )
+
+
 def _back_hidden(page: Page, stage_id: str = "g") -> bool:
     return page.evaluate(
         "selector => document.querySelector(selector).hidden", _back(stage_id)
@@ -289,6 +297,32 @@ def test_the_close_button_closes_and_resets_the_history(page, page_errors, sessi
     _forget(page)
     _panel_call(page, "open", "a")
     assert _events(page) == [_ev("panel:open", "a")]
+    assert _back_hidden(page) is True
+    assert page_errors == []
+
+
+def test_clicking_slotted_icons_goes_back_and_closes(page, page_errors, session):
+    """Fails if an icon is rendered outside its button, the engine stops finding
+    the button with ``closest``, or the icon takes the button's accessible name."""
+    panel = _panel(back_icon=_glyph("back-icon"), close_icon=_glyph("close-icon"))
+    _serve(page, _stage(session, panel=panel))
+    _panel_call(page, "open", "a")
+    _panel_call(page, "open", "b")
+    for name, selector in (
+        ("Back", "[data-pjx-graph-panel-back]"),
+        ("Close", "[data-pjx-graph-panel-close]"),
+    ):
+        button = page.get_by_role("button", name=name, exact=True)
+        assert button.evaluate("(el, sel) => el.matches(sel)", selector) is True
+    _forget(page)
+    page.click("#back-icon path")
+    assert _events(page) == [_ev("panel:open", "a")]
+    assert _back_hidden(page) is True
+    assert _state(page) == "true"
+    _forget(page)
+    page.click("#close-icon path")
+    assert _events(page) == [_ev("panel:before-close", "a"), _ev("panel:close", "a")]
+    assert _state(page) == "false"
     assert _back_hidden(page) is True
     assert page_errors == []
 

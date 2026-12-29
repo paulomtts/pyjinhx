@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from pyjinhx.builtins.pjx_graph import PJXGraph
 from pyjinhx.builtins.pjx_graph_controls import PJXGraphControls
 from pyjinhx.builtins.pjx_graph_nodes import PJXGraphNodes
+from pyjinhx.components.base import _resolve_children_field
 from pyjinhx.rendering.pipeline import render
 
 CSS = (
@@ -18,6 +19,15 @@ CSS = (
     / "pjx_graph_controls"
     / "pjx_graph_controls.css"
 )
+
+# The opening of each button, up to the end of its start tag.
+BUTTON_START = {
+    "zoom_in": 'data-pjx-graph-zoom="in" aria-label="Zoom in">',
+    "zoom_out": 'data-pjx-graph-zoom="out" aria-label="Zoom out">',
+    "fit": 'data-pjx-graph-fit aria-label="Fit">',
+}
+LABELS = {"zoom_in": "Zoom in", "zoom_out": "Zoom out", "fit": "Fit"}
+ICON = '<svg id="i"></svg>'
 
 
 def _html(session, **kwargs) -> str:
@@ -48,6 +58,14 @@ class TestFields:
             PJXGraphControls(extra_attrs={"data-x": "a\"b'c"})
         with pytest.raises(ValidationError):
             PJXGraphControls(extra_attrs={"bad name": "x"})
+
+    def test_icon_fields_default_to_empty(self):
+        """Fails if a new field is missing or its default is not ``""``."""
+        controls = PJXGraphControls()
+        assert controls.zoom_in_icon == ""
+        assert controls.zoom_out_icon == ""
+        assert controls.fit_icon == ""
+        assert controls.extra == ""
 
 
 class TestMarkup:
@@ -162,6 +180,59 @@ class TestMarkup:
         assert viewport.classes == ["pjx-graph__viewport"]
         assert controls.attrs["id"] == "c"
         assert controls.classes == ["pjx-graph__controls"]
+
+    @pytest.mark.parametrize("name", ["zoom_in", "zoom_out", "fit"])
+    def test_an_icon_replaces_the_label_text_and_keeps_the_aria_label(
+        self, session, parse_html, name
+    ):
+        """Fails if the template ignores, escapes or wraps ``<name>_icon``,
+        drops the ``aria-label``, or puts the icon on another button."""
+        html = _html(session, **{f"{name}_icon": ICON})
+        assert f"{BUTTON_START[name]}{ICON}</button>" in html
+        for other in LABELS.keys() - {name}:
+            assert f"{BUTTON_START[other]}{LABELS[other]}</button>" in html
+        buttons = dict(zip(LABELS, _root(parse_html, html).children))
+        (icon,) = buttons[name].children
+        assert icon.tag == "svg"
+        assert buttons[name].attrs["aria-label"] == LABELS[name]
+        assert buttons[name].attrs["type"] == "button"
+        assert buttons[name].classes == ["pjx-graph__control"]
+
+    def test_an_icon_can_be_a_component(self, session, parse_html):
+        """Fails if ``fit_icon`` is typed ``str`` rather than ``Slot``."""
+        html = _html(session, fit_icon=PJXGraphControls(id="k"))
+        _, _, fit = _root(parse_html, html).children
+        (inner,) = fit.children
+        assert inner.attrs["id"] == "k"
+        assert inner.classes == ["pjx-graph__controls"]
+
+    def test_a_blank_icon_still_replaces_the_label_text(self, session):
+        """Fails if the template tests the icon with anything but plain truthiness."""
+        html = _html(session, zoom_in_icon=" ")
+        assert f"{BUTTON_START['zoom_in']} </button>" in html
+
+    def test_an_icon_keeps_the_aria_label_escaped(self, session, parse_html):
+        """Fails if the icon branch renders the label unescaped into ``aria-label``."""
+        html = _html(session, fit_label='<b>&"x', fit_icon=ICON)
+        assert 'aria-label="&lt;b&gt;&amp;&#34;x">' + ICON + "</button>" in html
+        _, _, fit = _root(parse_html, html).children
+        assert fit.attrs["aria-label"] == '<b>&"x'
+
+    def test_extra_renders_after_fit_inside_the_group(self, session, parse_html):
+        """Fails if ``extra`` is placed elsewhere, wrapped, escaped or dropped."""
+        more = '<button type="button" id="x">More</button>'
+        html = _html(session, extra=more)
+        assert f"{BUTTON_START['fit']}Fit</button>{more}</div>" in html
+        zoom_in, zoom_out, fit, extra = _root(parse_html, html).children
+        assert zoom_in.attrs["data-pjx-graph-zoom"] == "in"
+        assert zoom_out.attrs["data-pjx-graph-zoom"] == "out"
+        assert "data-pjx-graph-fit" in fit.attrs
+        assert extra.attrs["id"] == "x"
+
+    def test_controls_still_have_no_children_field(self):
+        """Guard, passes on the base: fails if a single bare ``Slot`` or a
+        ``Children`` alias makes a new field the tag-body target."""
+        assert _resolve_children_field(PJXGraphControls) is None
 
 
 def _rule_block(css: str, selector: str) -> str:

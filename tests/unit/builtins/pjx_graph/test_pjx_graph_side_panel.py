@@ -76,6 +76,12 @@ class TestFields:
         with pytest.raises(ValidationError):
             PJXGraphSidePanel(extra_attrs={"bad name": "x"})
 
+    def test_icon_fields_default_to_empty(self):
+        """Fails if ``back_icon`` or ``close_icon`` is missing or not ``""`` by default."""
+        panel = PJXGraphSidePanel()
+        assert panel.back_icon == ""
+        assert panel.close_icon == ""
+
 
 class TestMarkup:
     def test_dom_contract_closed(self, session):
@@ -250,6 +256,33 @@ class TestMarkup:
         assert panel.tag == "aside"
         assert panel.attrs["id"] == "p"
         assert all(el.tag != "aside" for el in canvas.descendants())
+
+    @pytest.mark.parametrize("name", ["back", "close"])
+    def test_an_icon_replaces_the_label_text_and_keeps_the_aria_label(
+        self, session, parse_html, name
+    ):
+        """Fails if the template ignores, escapes or wraps ``<name>_icon``, drops
+        the ``aria-label``, puts the icon on the other button, or loses ``hidden``."""
+        icon = '<svg id="i"></svg>'
+        labels = {"back": "Back", "close": "Close"}
+        starts = {
+            "back": 'data-pjx-graph-panel-back aria-label="Back" hidden>',
+            "close": 'data-pjx-graph-panel-close aria-label="Close">',
+        }
+        other = "close" if name == "back" else "back"
+        html = _html(session, **{f"{name}_icon": icon})
+        assert f"{starts[name]}{icon}</button>" in html
+        assert f"{starts[other]}{labels[other]}</button>" in html
+        (head, _) = _root(parse_html, html).children
+        back, _, close = head.children
+        button = back if name == "back" else close
+        (svg,) = button.children
+        assert svg.tag == "svg"
+        assert button.attrs["aria-label"] == labels[name]
+        assert button.attrs["type"] == "button"
+        assert button.classes == ["pjx-graph__panel-control"]
+        assert "hidden" in back.attrs
+        assert "hidden" not in close.attrs
 
 
 def _rule_block(css: str, selector: str) -> str:
