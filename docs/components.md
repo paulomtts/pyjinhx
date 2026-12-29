@@ -945,7 +945,7 @@ Styled stand-in for `window.confirm()`. Mount one per page; every `hx-confirm="â
 
 ??? note "DOM & classes"
 
-    Root `dialog.pjx-confirm-dialog[data-pjx-dialog="confirm"]`, opened with `showModal()`. Escape or Cancel resolves `false`.
+    Root `dialog.pjx-confirm-dialog[data-pjx-dialog="confirm"]`, opened with `showModal()`. Escape or Cancel resolves `false`. The root carries `data-pjx-type-label`, holding `type_label`, only when `type_label` is not the default.
 
     **Classes:** `pjx-confirm-dialog`, `pjx-confirm-dialog__card`, `pjx-confirm-dialog__message`, `pjx-confirm-dialog__type`, `pjx-confirm-dialog__type-label`, `pjx-confirm-dialog__type-input`, `pjx-confirm-dialog__actions`, `pjx-confirm-dialog__ok` (`pjx-confirm-dialog__ok--danger`), `pjx-confirm-dialog__cancel`.
 
