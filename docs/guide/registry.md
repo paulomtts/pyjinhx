@@ -70,10 +70,9 @@ See the [canonical FastAPI snippet](../integrations/fastapi.md#middleware-recomm
 
 On entry, the scope binds a fresh `RenderSession`, clears pending mutations, and initializes the request-tier load cache. On exit — even when an exception occurs — it restores the previous state. Scopes nest: an inner scope's registrations are invisible to the outer one, and the outer state is restored when it closes.
 
-!!! note "Not yet public: opening a scope by hand"
+!!! note "Opening a scope by hand"
     On a framework pyjinhx has no backend for, the scope can be opened directly with
-    `from pyjinhx.rendering.session import request_scope`. `pyjinhx.rendering.session` is **not** part of
-    the public API (`pyjinhx.__all__`) and its spelling may change.
+    `from pyjinhx import request_scope`. Prefer `setup(app)` wherever it works.
 
     `request_scope(session=None, *, load_context=None)` takes an optional pre-built
     `session` to bind instead of a fresh one — which is how you attach `on_rendered`

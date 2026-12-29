@@ -33,8 +33,7 @@ Prefer `jinja_globals` and `jinja_filters` on `setup()` for adding names to temp
 In those cases, construct a `RenderSession` yourself and bind it for the scope:
 
 ```python
-from pyjinhx import RenderSession
-from pyjinhx.rendering.session import request_scope  # not yet public
+from pyjinhx import RenderSession, request_scope
 
 session = RenderSession()
 # session.jinja_env is a standard jinja2.Environment (AbsolutePathLoader,
@@ -45,10 +44,6 @@ with request_scope(session=session):
 ```
 
 `RenderSession()` takes two optional keyword arguments, `jinja_globals=` and `jinja_filters=`, and `request_scope()` takes only `session=` and `load_context=`. A session you build yourself is used as-is: `request_scope()` reads `PjxSettings` for the Jinja mappings only when it has to construct the session itself.
-
-!!! note "Not yet public"
-    `RenderSession` is exported from `pyjinhx`; `request_scope` is not — it lives in
-    `pyjinhx.rendering.session`, outside `pyjinhx.__all__`.
 
 ## Logging
 
