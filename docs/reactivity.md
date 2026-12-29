@@ -640,8 +640,9 @@ without it.
 
 The third check fires when a component whose class declares `react=` is rendered as a
 reactive region with a minted `pjx-<n>` id because no `id` was given. That id changes on
-every build, so the client's mounted manifest names a region no later request can rebuild,
-and the region is never updated. pyjinhx logs a warning that names the class and the
+every build, so it is not stable across requests and processes: a later full render, or
+another worker, can give the region another id, or give its id to another element. pyjinhx
+logs a warning that names the class and the
 minted id and tells you to pass an explicit `id` where the instance is constructed
 (`<Counter id="counter"/>`, or `id=...` in the route). Each class is reported once per
 process. A region rebuilt by OOB fan-out never triggers it, because the fan-out restores

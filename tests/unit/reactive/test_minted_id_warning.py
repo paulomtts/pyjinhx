@@ -170,6 +170,8 @@ def test_dev_mode_warns_once_for_a_react_region_with_a_minted_id(
     assert "MintedCounter" in message
     assert repr(component.id) in message
     assert "changes on every build" in message
+    assert "across requests and processes" in message
+    assert "never be updated" not in message
     assert "explicit id" in message
     assert warned_html == quiet_html
     assert f'data-pjx-id="{component.id}"' in warned_html

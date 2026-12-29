@@ -88,6 +88,16 @@ def _auto_id() -> str:
     return f"pjx-{next(_auto_id_counter)}"
 
 
+def has_auto_id(component: "BaseComponent") -> bool:
+    """Whether this instance's ``id`` came from the default factory.
+
+    Pydantic records the names the caller actually passed in ``model_fields_set``,
+    so an absent ``id`` there is one ``_auto_id()`` minted — ``pjx-1``, ``pjx-2``,
+    and so on, a fresh value per instance.
+    """
+    return "id" not in component.model_fields_set
+
+
 def _warn_on_literal_id_default(
     cls: "type[BaseComponent]", id_field: FieldInfo
 ) -> None:

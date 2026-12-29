@@ -25,7 +25,6 @@ from typing import (
 
 from pydantic import TypeAdapter, ValidationError
 from pydantic.fields import FieldInfo
-from pydantic_core import PydanticSerializationError
 
 from pyjinhx.app_context import resolve_load_context_param
 from pyjinhx.components.base import BaseComponent
@@ -95,6 +94,8 @@ def _blank_auto_ids(markup: str) -> str:
 
     Anything that does not parse as a start tag is left as it is, so it counts.
     """
+    if "pjx-" not in markup:
+        return markup
     return _START_TAG.sub(lambda tag: _ATTRIBUTE.sub(_blank_attribute, tag[0]), markup)
 
 
@@ -214,7 +215,9 @@ class ReactiveComponent(BaseComponent):
             payload = self.model_dump(
                 mode="json", exclude=set(exclude), serialize_as_any=True
             )
-        except PydanticSerializationError:
+        # ValueError also covers a cycle among held components, which pydantic
+        # reports as a plain ValueError rather than PydanticSerializationError.
+        except ValueError:
             # No stable digest exists for this state. A random one makes the
             # region count as changed, so it is sent again rather than kept stale.
             return hashlib.sha256(secrets.token_bytes(16)).hexdigest()

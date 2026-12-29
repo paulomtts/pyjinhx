@@ -7,9 +7,7 @@ import json
 import os
 from typing import TYPE_CHECKING, Any, cast
 
-from pydantic_core import PydanticSerializationError
-
-from pyjinhx.components.base import BaseComponent
+from pyjinhx.components.base import BaseComponent, has_auto_id
 from pyjinhx.reactive.backend import MISS, CacheBackend, CachePolicy
 from pyjinhx.reactive.backend_health import (
     is_degraded,
@@ -98,16 +96,6 @@ def holds_spliced_components(component: BaseComponent) -> bool:
     return bool(_spliced_fields(component))
 
 
-def has_auto_id(component: BaseComponent) -> bool:
-    """Whether this instance's ``id`` came from the default factory.
-
-    Pydantic records the names the caller actually passed in ``model_fields_set``,
-    so an absent ``id`` there is one ``_auto_id()`` minted — ``pjx-1``, ``pjx-2``,
-    and so on, a fresh value per instance.
-    """
-    return "id" not in component.model_fields_set
-
-
 def auto_id_in_output(component: BaseComponent, output: str) -> bool:
     """Whether an auto-generated ``id`` was interpolated into this render.
 
@@ -173,7 +161,9 @@ def render_cache_key(component: BaseComponent) -> str | None:
         payload = component.model_dump(
             mode="json", exclude=spliced_fields, serialize_as_any=True
         )
-    except PydanticSerializationError:
+    # ValueError also covers a cycle among held components, which pydantic
+    # reports as a plain ValueError rather than PydanticSerializationError.
+    except ValueError:
         # No key rather than a random one: a random key would store a new entry
         # on every render that nothing ever reads.
         return None

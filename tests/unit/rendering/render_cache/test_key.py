@@ -13,12 +13,14 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, ConfigDict
 
-from pyjinhx.components.base import BaseComponent, Children, ClassDescriptor, Slot
-from pyjinhx.rendering.render_cache import (
-    auto_id_in_output,
+from pyjinhx.components.base import (
+    BaseComponent,
+    Children,
+    ClassDescriptor,
+    Slot,
     has_auto_id,
-    render_cache_key,
 )
+from pyjinhx.rendering.render_cache import auto_id_in_output, render_cache_key
 
 
 class _KeyPlain(BaseComponent):
@@ -231,3 +233,18 @@ def test_an_unserialisable_held_value_gives_no_key(template: Path):
     _attach(_KeyAnyTyped, template)
     component = _KeyAnyTyped(id="a", a=_KeyRaw(id="r", thing=_Opaque()))
     assert render_cache_key(component) is None
+
+
+class _KeyBox(BaseComponent):
+    inner: Slot = ""
+
+
+def test_a_held_component_cycle_gives_no_key(template: Path):
+    """Fails if render_cache_key() catches only PydanticSerializationError: a
+    cycle among held components raises a plain ValueError, which 1.22.0 never
+    reached because it dumped held components by their declared type."""
+    _attach(_KeyAnyTyped, template)
+    first = _KeyBox(id="a")
+    first.inner = _KeyBox(id="b", inner=first)
+    assert render_cache_key(_KeyAnyTyped(id="r", a=first)) is None
+    assert render_cache_key(_KeyAnyTyped(id="r", a=_KeyBox(id="a"))) is not None

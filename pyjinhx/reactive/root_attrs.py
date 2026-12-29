@@ -1,7 +1,7 @@
 """The reactive branch of ``on_rendered``: stamp id + state hash on the root tag.
 
 Lives under reactive/ because the import rule runs one way — reactive/ may
-import from rendering/, never the reverse. The
+import the spine (session, segments, root_attrs), never the reverse. The
 subscriber is exported, not auto-registered: callers append it to
 ``RenderSession.on_rendered``, exactly like ``accumulate_assets`` and
 ``register_rendered_instance``.
@@ -10,10 +10,9 @@ subscriber is exported, not auto-registered: callers append it to
 import logging
 import threading
 
-from pyjinhx.components.base import BaseComponent, _pascal_to_snake
+from pyjinhx.components.base import BaseComponent, _pascal_to_snake, has_auto_id
 from pyjinhx.reactive.component import ReactiveComponent
 from pyjinhx.reactive.keys import coerce_load_key_str
-from pyjinhx.rendering.render_cache import has_auto_id
 from pyjinhx.rendering.root_attrs import stamp_root_attrs
 from pyjinhx.rendering.segments import RenderedLevel
 from pyjinhx.rendering.session import RenderSession, get_dev_enabled
@@ -35,9 +34,10 @@ def reset_minted_id_warnings() -> None:
 def _warn_minted_region_id(component: ReactiveComponent) -> None:
     """In dev mode, warn once per class when a ``react=`` region has a minted id.
 
-    A minted ``pjx-<n>`` is new on every build, so the client's mounted manifest
-    names an id no later request can rebuild under and the region never updates.
-    Logged, never raised: strict mode does not apply to this check.
+    A minted ``pjx-<n>`` is new on every build, so it is not stable across
+    requests and processes: a later full render, or another worker, can give the
+    region another id, or give its id to another element. Logged, never raised:
+    strict mode does not apply to this check.
     """
     if not get_dev_enabled() or not has_auto_id(component):
         return
@@ -52,8 +52,10 @@ def _warn_minted_region_id(component: ReactiveComponent) -> None:
         _minted_id_warned.add(cls)
     logger.warning(
         "%s was rendered as a reactive region with the minted id %r, which changes "
-        "on every build, so this region can never be updated. Pass an explicit id "
-        'where the instance is constructed, e.g. <%s id="..."/>.',
+        "on every build and is not stable across requests and processes: a later "
+        "full render or another worker can give this region another id, or give "
+        "its id to another element. Pass an explicit id where the instance is "
+        'constructed, e.g. <%s id="..."/>.',
         cls.__name__,
         component.id,
         cls.__name__,

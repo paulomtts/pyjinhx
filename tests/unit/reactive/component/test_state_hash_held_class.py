@@ -193,3 +193,13 @@ def test_a_held_builtin_still_has_its_minted_id_dropped(name):
         Held(status=cls.model_construct(**kwargs)).state_hash()
         == Held(status=cls.model_construct(**kwargs)).state_hash()
     )
+
+
+def test_a_cycle_among_held_components_counts_as_changed():
+    """Fails if state_hash() catches only PydanticSerializationError: a cycle
+    raises a plain ValueError, which 1.22.0 never reached because it dumped held
+    components by their declared type. A random digest sends the region again."""
+    first = Box(id="a")
+    first.inner = Box(id="b", inner=first)
+    region = Held(status=first)
+    assert region.state_hash() != region.state_hash()
