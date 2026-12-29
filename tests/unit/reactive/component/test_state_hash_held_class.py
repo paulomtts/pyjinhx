@@ -1,8 +1,10 @@
-"""The state hash counts which class a held component is, not only its fields."""
+"""The state hash counts which class a held component is, and keeps the minted
+id of one whose output depends on state its dump does not carry."""
 
 import pytest
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, PrivateAttr
 
+from pyjinhx import builtins
 from pyjinhx.components.base import BaseComponent, Slot
 from pyjinhx.reactive.component import ReactiveComponent
 
@@ -108,4 +110,86 @@ def test_a_field_dumped_under_the_class_key_still_counts():
     assert (
         Held(status=Claimed(taken="a")).state_hash()
         == Held(status=Claimed(taken="a")).state_hash()
+    )
+
+
+class Secretive(BaseComponent):
+    """Renders from a private attribute the dump does not carry."""
+
+    _note: str = PrivateAttr("")
+
+
+class Hidden(BaseComponent):
+    """Renders from a field the dump leaves out."""
+
+    note: str = Field("", exclude=True)
+
+
+def _secretive(note: str, **kw) -> Secretive:
+    held = Secretive(**kw)
+    held._note = note
+    return held
+
+
+OUTSIDE_STATE = [
+    pytest.param(_secretive, id="private-attr"),
+    pytest.param(lambda note, **kw: Hidden(note=note, **kw), id="excluded-field"),
+]
+
+
+@pytest.mark.parametrize("make", OUTSIDE_STATE)
+def test_a_held_component_with_state_outside_its_dump_keeps_its_minted_id(make):
+    """Fails if the minted id of such a component is dropped: a change of the
+    state the dump leaves out then hashes equal and is never sent."""
+    assert Held(status=make("a")).state_hash() != Held(status=make("b")).state_hash()
+    assert (
+        Held(status=[make("a")]).state_hash() != Held(status=[make("b")]).state_hash()
+    )
+
+
+@pytest.mark.parametrize("make", OUTSIDE_STATE)
+def test_a_held_component_with_state_outside_its_dump_and_an_explicit_id(make):
+    """Fails if keeping the id turns into a random digest: an unchanged region
+    with an explicit id is then sent on every fan-out."""
+    assert (
+        Held(status=make("a", id="i")).state_hash()
+        == Held(status=make("a", id="i")).state_hash()
+    )
+
+
+def test_a_reactive_held_component_still_has_its_minted_id_dropped():
+    """Fails if ReactiveComponent's own private attribute counts as state
+    outside the dump: every reactive child would then be sent each time."""
+    assert (
+        Held(status=Held(status="x")).state_hash()
+        == Held(status=Held(status="x")).state_hash()
+    )
+    assert (
+        Held(status=Held(status="x")).state_hash()
+        != Held(status=Held(status="y")).state_hash()
+    )
+
+
+# model_construct skips the validators some builtins reject a bare build with;
+# these need their required fields all the same.
+REQUIRED = {
+    "PJXPaginator": {"page": 1, "total_pages": 2, "url": "/p"},
+}
+BUILTIN_COMPONENTS = [
+    name
+    for name in builtins.__all__
+    if isinstance(cls := getattr(builtins, name), type)
+    and issubclass(cls, BaseComponent)
+]
+
+
+@pytest.mark.parametrize("name", BUILTIN_COMPONENTS)
+def test_a_held_builtin_still_has_its_minted_id_dropped(name):
+    """Fails if a builtin is treated as holding state outside its dump: an
+    unchanged region holding it would then be sent on every fan-out."""
+    cls = getattr(builtins, name)
+    kwargs = REQUIRED.get(name, {})
+    assert (
+        Held(status=cls.model_construct(**kwargs)).state_hash()
+        == Held(status=cls.model_construct(**kwargs)).state_hash()
     )

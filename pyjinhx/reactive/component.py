@@ -115,12 +115,25 @@ def _drop_auto_ids(component: BaseComponent, dumped: dict[str, Any]) -> None:
             _drop_nested_auto_ids(getattr(component, name, None), value)
 
 
+def _has_undumped_state(component: BaseComponent) -> bool:
+    """Whether ``component``'s class declares private attributes or excluded
+    fields, beyond pyjinhx's own, whose values its dump does not carry."""
+    cls = type(component)
+    private = (
+        cls.__private_attributes__.keys()
+        - ReactiveComponent.__private_attributes__.keys()
+    )
+    return bool(private) or any(field.exclude for field in cls.model_fields.values())
+
+
 def _drop_nested_auto_ids(value: Any, dumped: Any) -> None:
     """Drop the minted ids found under ``value`` from its JSON dump ``dumped``."""
     if isinstance(value, BaseComponent) and isinstance(dumped, dict):
         # Minted ids count up per instance, so two renders of the same state
         # would never hash the same. One the caller passed is in model_fields_set.
-        if "id" not in value.model_fields_set:
+        # A class whose output can depend on state the dump leaves out keeps the
+        # id: it is then the only part of the dump that changes per instance.
+        if "id" not in value.model_fields_set and not _has_undumped_state(value):
             dumped.pop("id", None)
         _drop_auto_ids(value, dumped)
         # Two classes can dump the same fields and still render different
