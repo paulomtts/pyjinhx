@@ -5,9 +5,9 @@ The interface a framework adapter implements to wire pyjinhx into an app, and th
 PyJinHx ships one adapter, `pyjinhx.integrations.fastapi`, and this interface is what a Flask, bare-WSGI, or other adapter would implement to plug in the same way.
 
 !!! warning "Internal modules — for adapter authors"
-    Nothing on this page is part of the public API: `IntegrationBackend`,
-    `register_backend`, `request_scope` and `get_load_context` are all absent from
-    `pyjinhx.__all__`. App code does not need any of it — `setup(app, context_factory=...)`
+    Nothing on this page is part of the public API except `request_scope`, which
+    `pyjinhx` re-exports: `IntegrationBackend`, `register_backend` and
+    `get_load_context` are all absent from `pyjinhx.__all__`. App code does not need any of it — `setup(app, context_factory=...)`
     is the public seam, and components read context through their `load()`'s annotated
     `ctx` parameter (see [Reactivity → Load context](../reactivity.md#load-context)).
 
@@ -47,7 +47,7 @@ def get_backend() -> IntegrationBackend | None
 
 ## Request-scoped load context
 
-A backend binds one `request_scope(load_context=...)` (from `pyjinhx.rendering.session`) per request around its handler. The `load_context` is whatever the app's `context_factory` derives from the framework's native request object — headers, auth info, whatever a component's `load()` needs.
+A backend binds one `request_scope(load_context=...)` (`from pyjinhx import request_scope`) per request around its handler. The `load_context` is whatever the app's `context_factory` derives from the framework's native request object — headers, auth info, whatever a component's `load()` needs.
 
 ```python
 from pyjinhx.integrations.base import load_context_for

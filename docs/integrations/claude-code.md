@@ -218,7 +218,7 @@ Full reference (props, classes, `--pjx-*` tokens, JS helpers per component): [Co
 
 ## Registry & configuration
 
-Two registries, deliberately separate. Classes register once at definition/discovery time under their snake_case tag name — that is the one PascalCase tags resolve through. Instances register **after they render**, under the composite key `ClassName_id` (so different types can share an id), into a request-scoped store used only by reactivity; `PjxScopeMiddleware` subscribes `register_rendered_instance` for you under `setup(app)`. A miss there is routine, never "the region is gone". Outside a wired app, isolate per request yourself with `from pyjinhx.rendering.session import request_scope; with request_scope(): ...` — `pyjinhx.rendering.session` is an internal module, not public API, so prefer `setup(app)` wherever it works.
+Two registries, deliberately separate. Classes register once at definition/discovery time under their snake_case tag name — that is the one PascalCase tags resolve through. Instances register **after they render**, under the composite key `ClassName_id` (so different types can share an id), into a request-scoped store used only by reactivity; `PjxScopeMiddleware` subscribes `register_rendered_instance` for you under `setup(app)`. A miss there is routine, never "the region is gone". Outside a wired app, isolate per request yourself with `from pyjinhx import request_scope; with request_scope(): ...` — but prefer `setup(app)` wherever it works.
 
 Set the components/template root via `setup(components_root="./components")` (or `PjxSettings(components_root=...)`); see [Configuration](../guide/configuration.md) for the full settings surface.
 
@@ -239,6 +239,7 @@ from pyjinhx import (
     RenderSession,       # per-request render state
     setup,               # process config + optional framework middleware wiring
     PjxContext,          # read-only per-request context (session, dirtied keys, load context)
+    request_scope,       # per-request render scope; yields the bound RenderSession
     mutates,             # decorator on store methods; state keys only
     dirty,               # mark MutationKey members dirty outside a @mutates call
     MutationKey,         # base class for declaring your own reactive keys
@@ -252,7 +253,6 @@ from pyjinhx import (
 # Below: internal modules. NOT public API, no stability guarantee; reach for
 # them only when the public surface has no equivalent.
 from pyjinhx.rendering.assets import all_assets           # (css_paths, js_paths) for every registered class
-from pyjinhx.rendering.session import request_scope       # per-request isolation context manager
 from pyjinhx.integrations.responses import compose, PjxResponse, PASSTHROUGH  # handler return -> wire response
 from pyjinhx.reactive.fanout import oob_swaps, walk_manifest     # manual OOB walk (tests/advanced)
 from pyjinhx.client.inject import PJX_MOUNTED_HEADER, PJX_TRIGGER_HEADER

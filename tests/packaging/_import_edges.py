@@ -689,6 +689,9 @@ ALLOWED_INTERNAL_IMPORTS: dict[str, frozenset[str]] = {
             # same coercion fanout's _load_key() reads it back with (E16), or
             # the two spellings of one key would not compare equal.
             "pyjinhx.reactive.keys",
+            # has_auto_id: the minted-id warning must ask the same question the
+            # render cache asks, or the two could disagree on what a minted id is.
+            "pyjinhx.rendering.render_cache",
             "pyjinhx.rendering.root_attrs",
             "pyjinhx.rendering.segments",
             "pyjinhx.rendering.session",

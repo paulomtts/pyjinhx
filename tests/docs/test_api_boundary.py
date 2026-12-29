@@ -69,3 +69,19 @@ def test_mutations_page_has_no_client_backend_claim():
         "enable_reactive_dev() has no backend-presence guardrail — pyjinhx.dev "
         "only implements warn_unconsumed_mutations(); the claim is stale"
     )
+
+
+def test_docs_import_request_scope_from_the_package():
+    """Fails when a doc page teaches the internal import
+    `from pyjinhx.rendering.session import request_scope` instead of
+    `from pyjinhx import request_scope`."""
+    internal = "from pyjinhx.rendering.session import request_scope"
+    offenders = [
+        str(path.relative_to(_ROOT))
+        for path in sorted(_DOCS.rglob("*.md"))
+        # Historical design notes quote the old spelling on purpose.
+        if "superpowers" not in path.relative_to(_DOCS).parts
+        and internal in path.read_text(encoding="utf-8")
+    ]
+
+    assert offenders == []
