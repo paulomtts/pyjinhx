@@ -1,7 +1,7 @@
 """Doc-lint: the 1.23.0 changelog entry and the docs describe what 1.23.0 ships.
 
 The changelog and the docs are written by hand, so these check that the entry
-heads the changelog with the right sections, that it and the docs name every
+has the right sections, that it and the docs name every
 new public name, and that its links point at real doc sections.
 """
 
@@ -50,16 +50,17 @@ _ENTRY_NAMES = _DOC_NAMES[:-3] + (
 )
 
 
-def _entry() -> str:
-    """The 1.23.0 entry: its heading line up to the next ``## `` heading."""
-    text = _CHANGELOG.read_text(encoding="utf-8")
-    starts = [m.start() for m in _H2.finditer(text)]
-    assert starts, "CHANGELOG.md has no ## heading"
-    end = starts[1] if len(starts) > 1 else len(text)
-    entry = text[starts[0] : end]
-    first = entry.splitlines()[0]
-    assert first.startswith("## 1.23.0 "), f"first ## heading is {first!r}"
-    return entry
+def _entry(text: str | None = None) -> str:
+    """The 1.23.0 entry of ``text`` (CHANGELOG.md by default): its heading line
+    up to the next ``## `` heading, wherever it stands."""
+    if text is None:
+        text = _CHANGELOG.read_text(encoding="utf-8")
+    headings = list(_H2.finditer(text))
+    found = [i for i, m in enumerate(headings) if _HEADING.match(m[0])]
+    assert found, "CHANGELOG.md has no ## 1.23.0 — <title> (YYYY-MM-DD) heading"
+    [index] = found
+    end = headings[index + 1].start() if index + 1 < len(headings) else len(text)
+    return text[headings[index].start() : end]
 
 
 def _subsection(name: str) -> str:
@@ -86,17 +87,11 @@ def _slug(heading: str) -> str:
     return re.sub(r"\s+", "-", words)
 
 
-def test_1_23_0_heads_the_changelog():
-    """Fails when the first ## heading is not ## 1.23.0 — <title> (YYYY-MM-DD)
-    with a title of two to six words, or when the next ## heading is not the
-    1.22.0 one."""
-    text = _CHANGELOG.read_text(encoding="utf-8")
-    headings = _H2.findall(text)
-    assert headings, "CHANGELOG.md has no ## heading"
-    match = _HEADING.match(headings[0])
-    assert match, f"first ## heading is {headings[0]!r}"
+def test_1_23_0_heading_has_a_short_title():
+    """Fails when the ## 1.23.0 heading's title is not two to six words."""
+    match = _HEADING.match(_entry().splitlines()[0])
+    assert match, "the entry does not start with its ## 1.23.0 heading"
     assert 2 <= len(match["title"].split()) <= 6, f"title is {match['title']!r}"
-    assert headings[1] == "## 1.22.0 — Graph groups (2026-12-28)", headings[1]
 
 
 def test_1_23_0_has_added_fixed_changed():
@@ -144,3 +139,12 @@ def test_1_23_0_links_resolve():
             )
             slugs = {_slug(heading) for heading in headings}
             assert anchor in slugs, f"{path} has no heading for #{anchor}"
+
+
+def test_the_entry_is_found_below_a_later_release():
+    """Fails if _entry() takes the first ## heading: the test file then breaks
+    as soon as a later release adds its entry above 1.23.0."""
+    later = "## 1.24.0 — Later (2027-01-01)\n\n### Added\n- x\n\n"
+    text = later + _CHANGELOG.read_text(encoding="utf-8")
+    assert _entry(text) == _entry()
+    assert _entry(text).startswith("## 1.23.0 ")
