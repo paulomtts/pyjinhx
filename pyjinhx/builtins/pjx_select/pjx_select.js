@@ -270,6 +270,12 @@
         );
     }
 
+    function selectedValues(root) {
+        return selectedOptions(root).map(function (option) {
+            return option.getAttribute('data-value');
+        });
+    }
+
     function labelOf(option) {
         return option.textContent.trim();
     }
@@ -297,9 +303,7 @@
     // re-derived from the option buttons rather than patched incrementally.
     function syncNative(root, parts) {
         if (!parts.native) return;
-        const values = selectedOptions(root).map(function (opt) {
-            return opt.getAttribute('data-value');
-        });
+        const values = selectedValues(root);
         Array.prototype.forEach.call(parts.native.options, function (nativeOption) {
             nativeOption.selected = values.indexOf(nativeOption.value) !== -1;
         });
@@ -571,4 +575,31 @@
             }
         }
     });
+
+    // --- public API ----------------------------------------------------
+
+    // The root itself, never resolved upward from a descendant: a call aimed
+    // at the wrong element fails loudly instead of acting on its select.
+    function checkRoot(name, root) {
+        if (!(root instanceof Element) || !root.matches('[data-pjx-select]')) {
+            throw new Error('pjx.select.' + name + ': expected a select root ([data-pjx-select])');
+        }
+    }
+
+    /**
+     * Return a select's value: the selected option's data-value, or "" when
+     * nothing is selected.
+     *
+     * Takes the select root, the element carrying data-pjx-select. A multiple
+     * select returns a new array of the selected values in option order, []
+     * when none. Throws when root is anything else.
+     */
+    function getValue(root) {
+        checkRoot('get', root);
+        const values = selectedValues(root);
+        if (isMultiple(root)) return values;
+        return values.length ? values[0] : '';
+    }
+
+    pjx.select = { get: getValue };
 }());
