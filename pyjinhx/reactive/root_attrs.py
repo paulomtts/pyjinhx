@@ -1,7 +1,7 @@
 """The reactive branch of ``on_rendered``: stamp id + state hash on the root tag.
 
 Lives under reactive/ because the import rule runs one way — reactive/ may
-import the spine (session, segments, root_attrs), never the reverse. The
+import from rendering/, never the reverse. The
 subscriber is exported, not auto-registered: callers append it to
 ``RenderSession.on_rendered``, exactly like ``accumulate_assets`` and
 ``register_rendered_instance``.
