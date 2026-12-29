@@ -31,6 +31,10 @@
   `hasSavedView()`.
 
 ### Changed
+- `pjx.rosterPicker.clear()` also empties the search box and the result rows, cancels a
+  search still waiting or in flight, and closes the list, on a picker with no chips too.
+  Before, the rows of an earlier search could show again after the candidates had changed.
+  An app that counted on the typed text staying sees it go.
 - `pjx:graph:deselect` carried `detail: null`. It now carries `{reason}`: `"background"`
   when a click on the stage background cleared the selection, `"api"` when the instance's
   `deselect()` did. `deselect()` ignores any argument. A listener that tests
@@ -38,7 +42,7 @@
   `event.detail.reason` instead.
 
 An app that uses none of the new props, attributes, events or calls sees only the Changed
-item. See [the Graph guide](docs/guide/graph.md): [PJXGraph](docs/guide/graph.md#pjxgraph),
+items. See [the Graph guide](docs/guide/graph.md): [PJXGraph](docs/guide/graph.md#pjxgraph),
 [Interaction](docs/guide/graph.md#interaction),
 [Event list](docs/guide/graph.md#event-list),
 [`window.pjx.graph`](docs/guide/graph.md#windowpjxgraph),

@@ -712,10 +712,11 @@ def test_focus_inside_a_modal_dialog_leaves_escape_to_the_dialog(
 def test_clear_empties_the_picker_and_announces_one_change(
     page: Page, session: RenderSession, page_errors: list[str], portal: bool
 ):
-    """Fails when clear is missing, leaves the cleared values' rows hidden,
-    closes the list, fires a remove or pick event, or fires change more than
-    once. With portal=True it fails when the rows are looked for inside the
-    picker instead of in its list on body."""
+    """Fails when clear is missing, leaves the list open or its rows behind,
+    keeps the cleared values out of the next search's rows, fires a remove or
+    pick event, or fires change more than once. With portal=True it fails when
+    the rows are looked for inside the picker instead of in its list on
+    body."""
     _serve(
         page, session, _picker(session, items=[_item("v0"), _item("v1")], portal=portal)
     )
@@ -731,10 +732,14 @@ def test_clear_empties_the_picker_and_announces_one_change(
 
     assert _api(page, "values") == []
     assert page.locator("#p .pjx-roster-picker__chip-input").count() == 0
-    assert _hidden_rows(page) == {"v0": False, "v1": False, "v2": False}
-    assert _state(page) == OPEN
+    assert _hidden_rows(page) == {}
+    assert _state(page) == CLOSED
     assert page.evaluate("() => window.names") == ["change"]
     assert _changes(page) == [[]]
+    _api(page, "open")
+    _wait_rows(page)
+    _settle(page)
+    assert _hidden_rows(page) == {"v0": False, "v1": False, "v2": False}
     assert page_errors == []
 
 
@@ -884,4 +889,105 @@ def test_clear_empties_a_disabled_picker_and_announces_it(
     assert _api(page, "values") == []
     assert page.locator("#p .pjx-roster-picker__chip-input").count() == 0
     assert _changes(page) == [[]]
+    assert page_errors == []
+
+
+# clear() also forgets the search: text, kept rows and anything still on its way.
+
+
+def _typed(page: Page, session: RenderSession, **kwargs: Any) -> list[str]:
+    """A picker with "tab" typed and its rows in, the list open."""
+    requests = _serve(page, session, _picker(session, **kwargs))
+    _input(page).click()
+    _input(page).press_sequentially("tab")
+    _wait_last_query(page, "tab")
+    return requests
+
+
+def _search_state(page: Page) -> list[Any]:
+    """The box's text, the query its rows answer, the row count and aria-expanded."""
+    return page.evaluate(
+        """() => { const input = document.querySelector('#p .pjx-roster-picker__input');
+            return [input.value, input.getAttribute('data-last-query'),
+                    document.getElementById('p-results').childElementCount,
+                    input.getAttribute('aria-expanded')]; }"""
+    )
+
+
+@pytest.mark.parametrize("chips", [0, 1], ids=["empty", "with-a-chip"])
+def test_clear_forgets_the_typed_text_and_the_rows(
+    page: Page, session: RenderSession, page_errors: list[str], chips: int
+):
+    """Fails when clear keeps the text, data-last-query or the rows: a source
+    that changed would show its old rows again, with no search."""
+    requests = _typed(page, session, items=[_item("v0")] * chips)
+
+    _api(page, "clear")
+
+    assert _search_state(page) == ["", None, 0, "false"]
+    assert len(_changes(page)) == chips
+    sent = len(requests)
+    assert _api(page, "open") is True
+    _settle(page)
+    assert len(requests) == sent + 1
+    assert page_errors == []
+
+
+def test_a_late_answer_from_before_clear_fills_nothing(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when clear leaves the search in flight: its answer, about the old
+    source, would refill the emptied list."""
+    _serve(page, session, _picker(session))
+    held: list[Route] = []
+    page.unroute(CANDIDATES)
+    page.route(CANDIDATES, lambda route: held.append(route))
+    with page.expect_request(CANDIDATES, timeout=5000):
+        _input(page).click()
+
+    _api(page, "clear")
+    rows = render(PJXRosterResults(picker_id="p", items=[_item("v0")]), session)
+    held[0].fulfill(body=rows, content_type="text/html")
+    _settle(page)
+
+    assert _search_state(page) == ["", None, 0, "false"]
+    assert page_errors == []
+
+
+def test_a_search_still_waiting_when_clear_is_called_is_never_sent(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when clear leaves the debounced search to fire: it would fill the
+    emptied list after the fact."""
+    requests = _serve(page, session, _picker(session))
+
+    page.evaluate(
+        """() => { const root = document.getElementById('p');
+            window.pjx.rosterPicker.open(root);
+            window.pjx.rosterPicker.clear(root); }"""
+    )
+    _settle(page)
+
+    assert requests == []
+    assert _search_state(page) == ["", None, 0, "false"]
+    assert page_errors == []
+
+
+def test_an_open_right_after_clear_still_searches(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when clear cancels searches asked for after it, such as by the
+    time of the request instead of by the order of the asks."""
+    requests = _typed(page, session)
+    sent = len(requests)
+
+    page.evaluate(
+        """() => { const root = document.getElementById('p');
+            window.pjx.rosterPicker.clear(root);
+            window.pjx.rosterPicker.open(root); }"""
+    )
+    _settle(page)
+
+    assert len(requests) == sent + 1
+    assert _search_state(page)[:3] == ["", "", 1]
     assert page_errors == []

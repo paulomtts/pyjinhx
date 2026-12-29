@@ -469,32 +469,49 @@
         return true;
     }
 
+    // How often each box has been cleared, and the count when each search was
+    // asked for: a search asked for before a clear is about what it cleared.
+    const clears = new WeakMap();
+    const askedAt = new WeakMap();
+
+    function clearCount(input) {
+        return clears.get(input) || 0;
+    }
+
+    // Puts the search back to never having run: the next open asks again, and
+    // nothing already asked for can fill the list.
+    function forgetSearch(picker, input) {
+        clears.set(input, clearCount(input) + 1);
+        window.htmx.trigger(input, 'htmx:abort');
+        if (input.value !== '') input.value = '';
+        input.removeAttribute('data-last-query');
+        if (isOpen(input)) setOpen(picker, false);
+        const mount = resultsMount(picker);
+        // A disabled picker renders no list.
+        if (mount) mount.replaceChildren();
+    }
+
     /**
-     * Remove every chip from a picker and announce the change once.
+     * Empty a picker: its chips, the typed text, the result rows and any
+     * search still on its way, and close the list.
      *
-     * Takes the picker root. The removed values' rows show again, the limit
-     * and the validity input follow, and the next open searches afresh. One
-     * pjx:roster-picker:change with no values is fired, and no remove
-     * events; an empty picker changes nothing. Focus moves to the search
-     * box, without opening the list, only when it was in a removed chip.
-     * A disabled picker is emptied too. Throws when root is not a picker
-     * root.
+     * Takes the picker root, like values(). The next open searches again.
+     * Fires one pjx:roster-picker:change with [] when chips were removed,
+     * none otherwise, and no remove events. Focus moves to the search box,
+     * without opening the list, only when it was in a removed chip. A
+     * disabled picker is emptied too. Throws when root is not a picker root.
      */
     function clear(root) {
         checkRoot('clear', root);
+        const input = searchInput(root);
+        if (input) forgetSearch(root, input);
         if (chippedValues(root).length === 0) return;
         const chips = root.querySelector('.pjx-roster-picker__chips');
         // Read before the chips go: a removed element holds no focus.
         const focusWasInChip = chips.contains(document.activeElement);
         chips.replaceChildren();
         syncSelection(root);
-        const input = searchInput(root);
-        if (input) {
-            // The kept rows were fetched with these values excluded, so only
-            // a fresh search can bring them back.
-            input.removeAttribute('data-last-query');
-            if (focusWasInChip) quietFocus(input);
-        }
+        if (input && focusWasInChip) quietFocus(input);
         announceChange(root);
     }
 
@@ -732,6 +749,13 @@
         if (picker) removeChip(picker, chip);
     });
 
+    // In the capture phase, so the count is read before htmx starts its delay.
+    ['input', 'roster-picker-open'].forEach((type) => {
+        document.addEventListener(type, (event) => {
+            if (isSearchInput(event.target)) askedAt.set(event, clearCount(event.target));
+        }, true);
+    });
+
     // Read when the request is built, not at load, so the route sees the
     // chips as they are now and can leave those people out of the rows.
     document.addEventListener('htmx:configRequest', function (event) {
@@ -756,6 +780,10 @@
         const input = event.target;
         if (!isSearchInput(input)) return;
         const trigger = event.detail.requestConfig.triggeringEvent;
+        if (askedAt.has(trigger) && askedAt.get(trigger) !== clearCount(input)) {
+            event.preventDefault();
+            return;
+        }
         const picker = pickerOf(input);
         if (
             picker &&
