@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -64,9 +65,23 @@ def _load(page: Page, body: str) -> Page:
 
 
 def _point_at(page: Page, selector: str) -> None:
-    box = page.locator(selector).bounding_box()
-    assert box is not None
-    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    """Move the pointer onto ``selector`` and wait until its ``pointerenter`` ran: under
+    load the first move can be handled before the element is on screen, and miss it."""
+    target = page.locator(selector)
+    target.evaluate(
+        "el => { window.arrived = false;"
+        " el.addEventListener('pointerenter', () => { arrived = true; }, { once: true }); }"
+    )
+    for nudge in range(40):
+        box = target.bounding_box()
+        assert box is not None
+        page.mouse.move(
+            box["x"] + box["width"] / 2 + nudge % 2, box["y"] + box["height"] / 2
+        )
+        if page.evaluate("arrived"):
+            return
+        time.sleep(0.05)
+    raise AssertionError(f"the pointer never reached {selector}")
 
 
 def test_hovered_notification_waits_then_hides_after_the_time_that_was_left(
