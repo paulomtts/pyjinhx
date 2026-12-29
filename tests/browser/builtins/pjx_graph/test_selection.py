@@ -19,6 +19,7 @@ from markupsafe import Markup
 from pyjinhx.builtins.pjx_graph import PJXGraph
 from pyjinhx.builtins.pjx_graph_controls import PJXGraphControls
 from pyjinhx.builtins.pjx_graph_edges import PJXGraphEdges
+from pyjinhx.builtins.pjx_graph_group import PJXGraphGroup
 from pyjinhx.builtins.pjx_graph_node import PJXGraphNode
 from pyjinhx.builtins.pjx_graph_nodes import PJXGraphNodes
 from pyjinhx.rendering.pipeline import render
@@ -32,6 +33,7 @@ CSS = "".join(
     (UI / name / f"{name}.css").read_text(encoding="utf-8")
     for name in ("pjx_graph", "pjx_graph_node", "pjx_graph_controls")
 )
+GROUP_CSS = (UI / "pjx_graph_group" / "pjx_graph_group.css").read_text(encoding="utf-8")
 URL = "http://pjx.test/"
 RECORD = "pjx-graph:flow"
 IDENTITY = json.dumps({"view": {"x": 0, "y": 0, "k": 1}})
@@ -290,6 +292,188 @@ def test_a_nested_stage_selects_its_own_node_and_the_outer_stage_ignores_it(
         _ev("select", "b", "in"),
     ]
     assert sorted(_selected_nodes(page)) == ["g-b", "in-b"]
+    assert page_errors == []
+
+
+# Marked controls
+
+COUNTER = "window.__clicks=(window.__clicks||0)+1"
+MARKED = f'<button id="ctl" type="button" data-pjx-graph-no-select onclick="{COUNTER}">go</button>'
+
+
+def _clicks(page: Page) -> int:
+    return page.evaluate("() => window.__clicks || 0")
+
+
+def test_a_marked_control_does_its_work_and_keeps_the_selection(
+    page, page_errors, session
+):
+    """Fails if the click selection listener has no guard for
+    data-pjx-graph-no-select (b gets before-select and select), if the guard
+    treats the click as a background click (deselect fires, or the edge loses
+    its selection), or if it stops the click's propagation or default (the
+    button's counter stays 0)."""
+    nodes = [_node("a", 10, 10), _node("b", 330, 10, icon=Markup(MARKED))]
+    _serve(page, _stage(session, nodes, edges=_edges(session, ("e1", "a", "b"))))
+    page.click("#g-a")
+    _forget(page)
+    page.click("#ctl")
+    assert _events(page) == []
+    assert _selected_nodes(page) == ["g-a"]
+    assert _clicks(page) == 1
+    _click_edge(page, "e1")
+    _forget(page)
+    page.click("#ctl")
+    assert _events(page) == []
+    assert _edge_classes(page, "e1") == [
+        "pjx-graph__edge-hit",
+        "pjx-graph__edge pjx-graph__edge--selected",
+    ]
+    assert _clicks(page) == 2
+    assert page_errors == []
+
+
+def test_a_click_inside_a_marked_control_selects_nothing(page, page_errors, session):
+    """Fails if the guard checks only the click target's own attribute
+    (target.hasAttribute) instead of target.closest, so a click on a child
+    of the marked button selects the node."""
+    control = '<button type="button" data-pjx-graph-no-select><span id="ctl-x">i</span></button>'
+    nodes = [_node("a", 10, 10), _node("b", 330, 10, icon=Markup(control))]
+    _serve(page, _stage(session, nodes))
+    page.click("#ctl-x")
+    assert _events(page) == []
+    assert _selected_nodes(page) == []
+    assert page_errors == []
+
+
+@pytest.mark.parametrize("key", ["Enter", " "], ids=["enter", "space"])
+def test_the_button_keys_on_a_marked_control_select_nothing(
+    page, page_errors, session, key
+):
+    """Fails if the guard applies only to pointer clicks (for example keyed off
+    event.detail > 0 or a pointer event) instead of every click, so Enter or
+    Space on the focused button selects the node; or if the engine moves focus."""
+    nodes = [_node("a", 10, 10), _node("b", 330, 10, icon=Markup(MARKED))]
+    _serve(page, _stage(session, nodes))
+    page.locator("#ctl").focus()
+    page.keyboard.press(key)
+    assert _events(page) == []
+    assert _selected_nodes(page) == []
+    assert _clicks(page) == 1
+    assert page.evaluate("() => document.activeElement.id") == "ctl"
+    assert page_errors == []
+
+
+def test_an_unmarked_control_still_selects_its_node(page, page_errors, session):
+    """Fails if the guard matches any button or interactive element instead of
+    the data-pjx-graph-no-select marker."""
+    control = f'<button id="ctl" type="button" onclick="{COUNTER}">go</button>'
+    nodes = [_node("a", 10, 10), _node("b", 330, 10, icon=Markup(control))]
+    _serve(page, _stage(session, nodes))
+    page.click("#ctl")
+    assert _events(page) == [_ev("before-select", "b"), _ev("select", "b")]
+    assert _selected_nodes(page) == ["g-b"]
+    assert _clicks(page) == 1
+    assert page_errors == []
+
+
+def test_a_marker_outside_the_node_does_not_stop_selection(page, page_errors, session):
+    """Fails if the guard drops its node.contains(marked) check, so a marker on
+    the stage root silences every node."""
+    stage = _stage(session, _pair(), extra_attrs={"data-pjx-graph-no-select": ""})
+    _serve(page, stage)
+    page.click("#g-a")
+    assert _events(page) == [_ev("before-select", "a"), _ev("select", "a")]
+    assert _selected_nodes(page) == ["g-a"]
+    assert page_errors == []
+
+
+def test_a_marker_on_the_node_root_stops_clicks_but_not_select(
+    page, page_errors, session
+):
+    """Fails if the guard skips the node root itself (for example it looks for a
+    marker strictly inside the node, or reads the attribute's value), or if it
+    leaks into select(), which must still select the node."""
+    nodes = [
+        _node("a", 10, 10, extra_attrs={"data-pjx-graph-no-select": "false"}),
+        _node("b", 330, 10),
+    ]
+    _serve(page, _stage(session, nodes))
+    page.click("#g-a")
+    assert _events(page) == []
+    assert _selected_nodes(page) == []
+    assert _call(page, "select", "a") == {"value": True}
+    assert _events(page) == [_ev("before-select", "a"), _ev("select", "a")]
+    assert _selected_nodes(page) == ["g-a"]
+    assert page_errors == []
+
+
+def test_a_nested_node_inside_a_marked_wrapper_still_selects(
+    page, page_errors, session
+):
+    """Fails if the guard counts a marker that is outside the clicked node, so a
+    marked wrapper around a nested stage silences the nested stage's nodes."""
+    inner = _stage(session, _pair("in"), "in")
+    wrapper = Markup(f"<div data-pjx-graph-no-select>{inner}</div>")
+    outer = [_node("a", 20, 20, icon=wrapper), _node("b", 800, 20)]
+    _serve(page, _stage(session, outer), NESTED_CSS)
+    page.click("#in-b")
+    assert _events(page) == [
+        _ev("before-select", "b", "in"),
+        _ev("select", "b", "in"),
+    ]
+    assert _selected_nodes(page) == ["in-b"]
+    assert page_errors == []
+
+
+NODE_X = (
+    """id => document.getElementById(id).style.getPropertyValue('--pjx-graph-node-x')"""
+)
+
+
+def test_a_marked_span_still_drags_its_node(page, page_errors, session):
+    """Fails if the marker is added to the drag check (INTERACTIVE or
+    draggable()), so a press on a marked non-interactive element no longer
+    drags the node."""
+    tag = '<span id="tag" data-pjx-graph-no-select>tag</span>'
+    nodes = [_node("a", 10, 10, icon=Markup(tag)), _node("b", 330, 10)]
+    _serve(page, _stage(session, nodes))
+    box = page.locator("#tag").bounding_box()
+    assert box is not None
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 60, y + 40, steps=4)
+    page.mouse.up()
+    assert page.evaluate(NODE_X, "g-a") == "70px"
+    assert page_errors == []
+
+
+def test_a_marked_control_in_a_group_does_not_select_the_group(
+    page, page_errors, session
+):
+    """Fails if the guard is placed where a group's click does not reach it, or
+    if it suppresses the whole group so its title no longer selects it."""
+    group = PJXGraphGroup(
+        id="g-grp",
+        group_id="grp",
+        title="Group",
+        x=10,
+        y=150,
+        width=300,
+        height=160,
+        icon=Markup(MARKED),
+    )
+    _serve(page, _stage(session, _pair(), groups=group), GROUP_CSS)
+    page.click("#ctl")
+    assert _events(page) == []
+    assert (
+        "pjx-graph__node--selected"
+        not in (page.locator("#g-grp").get_attribute("class") or "").split()
+    )
+    assert _clicks(page) == 1
+    page.click("#g-grp .pjx-graph__group-title")
+    assert _events(page) == [_ev("before-select", "grp"), _ev("select", "grp")]
     assert page_errors == []
 
 

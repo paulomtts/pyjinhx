@@ -126,7 +126,10 @@
       if (node && viewport.contains(node)) {
         // A group's collapse button only collapses it.
         const button = target.closest('[data-pjx-graph-group-collapse]');
-        if (node.closest('[data-pjx-graph]') === root && !(button && node.contains(button))) {
+        // A marked control does only its own work; a marker around the node is not the node's.
+        const marked = target.closest('[data-pjx-graph-no-select]');
+        if (node.closest('[data-pjx-graph]') === root && !(button && node.contains(button))
+          && !(marked && node.contains(marked))) {
           choose('node', node.getAttribute('data-node-id'));
         }
         return;
