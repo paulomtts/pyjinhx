@@ -184,3 +184,15 @@ def test_showing_again_starts_with_the_full_timeout(page: Page):
     assert page.evaluate("log") == ["n"]
     page.clock.run_for(2)
     assert page.evaluate("log") == ["n", "n"]
+
+
+def test_pointer_leaving_a_hidden_notification_arms_no_timer(page: Page):
+    """Fails if arm() lets the pointer leaving a notification that has
+    finished hiding arm a timer for it (it only checks for the hiding class)."""
+    _load(page, _notification(timeout=5000))
+    _point_at(page, "#n")
+    page.evaluate("pjx.notification.hide('n')")
+    page.clock.run_for(1000)
+    assert page.locator("#n.pjx-notification--visible").count() == 0
+    page.mouse.move(0, 0)
+    assert page.evaluate("live.size") == 0
