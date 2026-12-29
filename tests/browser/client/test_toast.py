@@ -203,8 +203,8 @@ def test_hovering_one_toast_does_not_hold_another(page: Page):
 
 
 def test_dismissing_a_hovered_toast_leaves_no_timer_behind(page: Page):
-    """Fails if the dismiss button leaves the auto-dismiss timer pending, or if
-    the pointer leaving the dismissed toast arms a new one."""
+    """Fails if the pointer leaving a toast dismissed while hovered arms a new
+    auto-dismiss timer or hides it a second time."""
     _toast_page(page)
     page.evaluate("pjx.toast('a', { timeout: 5000 })")
     _point_at(page, ".pjx-toast__dismiss")
@@ -228,3 +228,14 @@ def test_toast_with_timeout_zero_never_dismisses_itself(page: Page):
     page.clock.run_for(60000)
     assert page.evaluate("hiding") == []
     assert page.locator(".pjx-toast").count() == 1
+
+
+def test_dismissing_a_toast_that_is_not_held_clears_its_timer(page: Page):
+    """Fails if the dismiss button does not cancel a running auto-dismiss
+    timer (dismiss activated without hover or focus, e.g. from script)."""
+    _toast_page(page)
+    page.evaluate("pjx.toast('a', { timeout: 5000 })")
+    page.evaluate("document.querySelector('.pjx-toast__dismiss').click()")
+    page.clock.run_for(1000)
+    assert page.evaluate("live.size") == 0
+    assert page.evaluate("hides") == 1
