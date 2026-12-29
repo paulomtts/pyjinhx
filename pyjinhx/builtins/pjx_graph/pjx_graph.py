@@ -14,6 +14,8 @@ class PJXGraph(BaseComponent):
     ``groups`` renders first in the viewport, under the edges and the nodes.
     An empty ``storage_key`` disables persistence. ``edge_labels="horizontal"``
     draws each edge label upright on the middle of its curve instead of along it.
+    ``focusable_edges`` makes each drawn edge a tab stop that Enter and Space
+    select, and exposes the edge plane to assistive technology.
     """
 
     nodes: Slot
@@ -26,6 +28,7 @@ class PJXGraph(BaseComponent):
     scale_max: float = Field(default=2.0, gt=0, allow_inf_nan=False)
     aria_label: str = "Graph"
     edge_labels: Literal["path", "horizontal"] = "path"
+    focusable_edges: bool = False
     class_name: AttrValue = ""
     extra_attrs: ExtraAttrs = Field(default_factory=dict)
 

@@ -7,17 +7,21 @@ from pyjinhx.components.base import (
     validate_attr_value,
 )
 
-_EDGE_KEYS = frozenset({"id", "from", "to", "port", "to_port", "state", "label"})
+_EDGE_KEYS = frozenset(
+    {"id", "from", "to", "port", "to_port", "state", "label", "aria_label"}
+)
 
 
 class PJXGraphEdges(BaseComponent):
     """The edge layer of a :class:`PJXGraph`: one hidden ``span`` per edge.
 
     Each edge is a dict with ``id``, ``from`` and ``to`` (required) and
-    optional ``port``, ``to_port``, ``state`` and ``label``. The graph engine
-    reads the spans' ``data-*`` attributes and draws the edges; nothing here
-    is visible. ``to_port`` is written only when set, so an edge without it
-    renders as it always did.
+    optional ``port``, ``to_port``, ``state``, ``label`` and ``aria_label``.
+    The graph engine reads the spans' ``data-*`` attributes and draws the
+    edges; nothing here is visible. ``to_port`` and ``aria_label`` are written
+    only when set, so an edge without them renders as it always did.
+    ``aria_label`` is free text, like ``label``: the edge's accessible name on
+    a stage with ``focusable_edges``.
     Apps subclass it to make the layer reactive.
     """
 

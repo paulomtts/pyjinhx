@@ -89,6 +89,7 @@ The stage: canvas, viewport, edge plane, and the slots for the layers, the contr
 | `scale_max` | `float` | `2.0` | Largest zoom. Must be finite and greater than 0. |
 | `aria_label` | `str` | `"Graph"` | The root's `aria-label`. The root has `role="group"`. |
 | `edge_labels` | `"path"` or `"horizontal"` | `"path"` | How edge labels are drawn. `"path"` writes each label along its curve. `"horizontal"` writes it upright, centred on the middle of the curve, so a right-to-left edge still reads left to right. Any other value raises a `pydantic.ValidationError`. |
+| `focusable_edges` | `bool` | `False` | Makes each drawn edge with a non-empty id a tab stop: Enter or Space selects the focused edge as a click does. The edge plane is then exposed to assistive technology, and each edge is named by its `aria_label`, else its `label`, else `Edge from <from> to <to>`. Off, the markup and behaviour are unchanged. See [Interaction](#interaction). |
 
 `PJXGraph(id="g", nodes=layer, scale_min=3, scale_max=1)` raises a `pydantic.ValidationError`
 (a `ValueError`): `scale_min` must not exceed `scale_max`.
@@ -184,11 +185,12 @@ draws the visible edges in the SVG edge plane. Nothing in this layer is visible 
 | `to_port` | no | The target's in-port key. With none, or no matching port, the edge enters at the middle of the target's left edge. Written as `data-to-port` only when set. |
 | `state` | no | A single class token. The drawn edge gets `pjx-graph__edge--<state>`. A state with whitespace in it gets no class. |
 | `label` | no | Text drawn along the edge. Always shown as text, never markup. |
+| `aria_label` | no | The edge's accessible name on a stage with `focusable_edges=True`. Free text like `label`: shown as text, never markup, and it may contain a double quote. Written as `data-aria-label` only when set. |
 
 To draw labels upright on the middle of each edge instead of along it, pass `edge_labels="horizontal"` to the `PJXGraph`.
 
 An edge dict raises a validation error when `id`, `from` or `to` is missing or empty, when it has a
-key outside the seven above, when its `id` repeats another edge's, or when `id`, `from`, `to`, `port`,
+key outside the eight above, when its `id` repeats another edge's, or when `id`, `from`, `to`, `port`,
 `to_port` or `state` contains a double quote (`"`). An edge whose `from` or `to` node is missing, or hidden with
 `display: none`, is not an error. It is skipped silently and drawn at the next reconcile after both ends show. If you reveal a node
 by changing its class or style rather than by a swap, call `drawEdges()`. Edges between
