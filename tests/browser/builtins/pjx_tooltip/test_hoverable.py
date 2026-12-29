@@ -220,3 +220,28 @@ def test_a_graph_port_under_a_shown_tip_still_starts_a_wire(
     assert page.evaluate(GHOSTS) == 1
     page.mouse.up()
     assert page_errors == []
+
+
+@pytest.mark.parametrize("portal", [False, True])
+def test_a_click_on_a_link_in_a_hoverable_tip_lands_while_the_trigger_has_focus(
+    page: Page, portal: bool
+):
+    """Fails when the trigger's focusout hides a portalled tip as the press
+    moves focus into it: the tip is gone before the click lands."""
+    _load(
+        page,
+        _tooltip(portal).replace(
+            "a fairly long tip text",
+            'see <a id="link" href="#docs" onclick="window.clicked = true">docs</a>',
+        ),
+    )
+    page.click(".pjx-tooltip__trigger")
+    page.wait_for_selector(VISIBLE)
+    page.wait_for_timeout(150)  # the fade-in
+    page.mouse.move(*_center(page, "#link"), steps=8)
+    _settle(page)
+    page.mouse.down()
+    _settle(page)
+    assert _tip_is_shown(page)
+    page.mouse.up()
+    assert page.evaluate("window.clicked") is True

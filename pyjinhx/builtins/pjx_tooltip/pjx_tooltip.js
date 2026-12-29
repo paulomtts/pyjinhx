@@ -255,7 +255,10 @@
         const root = e.target.closest('.pjx-tooltip');
         if (!root) return;
         setTimeout(() => {
-            if (root.contains(document.activeElement)) return;
+            // Focus moving into this root's own hoverable tip, portalled out
+            // of the root (a press on a link in it), is not leaving.
+            const active = document.activeElement;
+            if (root.contains(active) || rootOf(active) === root) return;
             // A dismissal lasts only while the focus it was made under does.
             if (dismissedRoot === root) dismissedRoot = null;
             hide(root);
