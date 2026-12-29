@@ -6,7 +6,9 @@ finished HTML string for a childless component (render, public API).
 """
 
 import html
+import logging
 import time
+from pathlib import Path
 from typing import Any, cast
 
 import jinja2
@@ -14,7 +16,7 @@ from pydantic import TypeAdapter
 
 from pyjinhx.components.base import BaseComponent, _pascal_to_snake
 from pyjinhx.components.classless import component_for_tag
-from pyjinhx.components.discovery import get_class
+from pyjinhx.components.discovery import get_class, get_orphan_templates
 from pyjinhx.components.props_header import warn_stale_def_header
 from pyjinhx.rendering.assets import emit_assets, place_head_tags
 from pyjinhx.rendering.render_cache import (
@@ -34,7 +36,11 @@ from pyjinhx.rendering.segments import (
     VerbatimParser,
     serialize,
 )
-from pyjinhx.rendering.session import RenderSession, accumulate_assets
+from pyjinhx.rendering.session import (
+    RenderSession,
+    accumulate_assets,
+    get_dev_enabled,
+)
 from pyjinhx.rendering.template_context import (
     SLOT_TOKEN_RE,
     build_context,
@@ -46,6 +52,8 @@ from pyjinhx.rendering.template_context import (
 # at most; a component that re-instantiates itself with no base case blows past
 # this, and does so well inside Python's recursion limit.
 MAX_CHAIN_REPEATS = 32
+
+logger = logging.getLogger("pyjinhx")
 
 
 def _passthrough_markup(ref: ChildRef) -> str:
@@ -68,6 +76,16 @@ def _passthrough_markup(ref: ChildRef) -> str:
     if ref.inner is None:
         return f"<{ref.tag}{attrs}/>"
     return f"<{ref.tag}{attrs}>{ref.inner}</{ref.tag}>"
+
+
+def _warn_unimported_template(tag: str, paths: tuple[Path, ...]) -> None:
+    """Log that ``<tag>`` rendered as text although a template exists for it."""
+    logger.warning(
+        "<%s> was rendered as text: no class is registered for %s. Import the "
+        "module that defines its class before setup().",
+        tag,
+        ", ".join(str(path) for path in paths),
+    )
 
 
 def _child_kwargs(ref: ChildRef, cls: type[BaseComponent]) -> dict[str, str]:
@@ -160,6 +178,8 @@ def _fill_children(level: RenderedLevel) -> list[tuple[int, BaseComponent]]:
     A tag no class claims may still name a header-only template, which the
     classless factory turns into a class on first use. Tags left unclaimed
     stop being holes here and go back to being markup.
+    In dev mode, a tag left unclaimed although a template exists for it is
+    logged once, since that usually means its class was never imported.
     Tags that do resolve are built once, in document order — a reactive class
     through its cache-routed ``load()`` factory, a plain one through its
     constructor — and returned with their segment index so the recursive step
@@ -169,8 +189,15 @@ def _fill_children(level: RenderedLevel) -> list[tuple[int, BaseComponent]]:
     for index, segment in enumerate(level.segments):
         if not isinstance(segment, ChildRef):
             continue
-        cls = get_class(_pascal_to_snake(segment.tag)) or component_for_tag(segment.tag)
+        tag = _pascal_to_snake(segment.tag)
+        # Read before the classless factory runs: it forgets headerless
+        # orphans on their first miss, which is also what keeps this warning
+        # to once per tag.
+        orphans = get_orphan_templates(tag) if get_dev_enabled() else ()
+        cls = get_class(tag) or component_for_tag(segment.tag)
         if cls is None:
+            if orphans:
+                _warn_unimported_template(segment.tag, orphans)
             level.segments[index] = _passthrough_markup(segment)
             continue
         cls = cast(type[BaseComponent], cls)
