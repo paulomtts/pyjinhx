@@ -311,8 +311,12 @@ Opening the panel is the app's job; see [Events and JavaScript API](#events-and-
   `select(id)` still selects the node.
 - **Controls**: zoom in and zoom out step by a factor of √2 about the canvas center. Fit frames
   every visible node and group.
-- Nodes and edges are not keyboard-focusable, so selection is pointer-only. For keyboard use, drive
-  `select(id)` and `pjx.graph.panel.open` from your own controls. A group is focusable, and
+- Nodes are not keyboard-focusable. For keyboard use, drive `select(id)` and
+  `pjx.graph.panel.open` from your own controls. With `focusable_edges=True`, each drawn edge
+  with a non-empty id is a tab stop, in the order of the edge spans. Enter or Space on it selects
+  it as a click does, and the key is prevented so Space does not scroll; with Ctrl or Meta held
+  the key is left alone. Focus stays on the edge, also across a redraw. The arrow keys and Escape
+  are not taken, so a dialog around the stage still closes on Escape. A group is focusable, and
   moves and resizes by the keyboard (see above).
 - Zoom always stays within `scale_min..scale_max`. A fresh stage frames its nodes once it is laid
   out, unless it restores a stored view.
@@ -381,8 +385,8 @@ are data fields.
 |---|---|---|---|
 | `pjx:graph:before-select` | `{id}` | yes | A node is about to be selected, by click or `select(id)`. |
 | `pjx:graph:select` | `{id}` | no | A node was selected. |
-| `pjx:graph:before-select-edge` | `{id}` | yes | An edge is about to be selected by click. |
-| `pjx:graph:select-edge` | `{id}` | no | An edge was selected. |
+| `pjx:graph:before-select-edge` | `{id}` | yes | An edge is about to be selected: by click, by Enter or Space on the focused edge (`focusable_edges=True`), or by `selectEdge(id)`. |
+| `pjx:graph:select-edge` | `{id}` | no | An edge was selected, in any of those ways. |
 | `pjx:graph:deselect` | `{reason}` | no | The selection was cleared. `reason` is `"background"` when a click on the stage background cleared it, and `"api"` when the instance's `deselect()` did. |
 | `pjx:graph:move` | `{id, x, y, moves}` | no | A node was dropped after a drag, a group was dropped after a drag by its tab, or a focused group was moved by an arrow key. `moves` is an array of `{id, x, y}` for every element moved: the node, or the group and each member it carries. Its first entry is repeated as the top-level `id`, `x`, `y`. All are world pixels. |
 | `pjx:graph:group:before-enter` | `{node, group}` | yes | Node `node` was released with its centre inside group `group`'s box and is not its member, or `groups.setMember` asked to put it in `group`. Canceling it puts the node back; no `move` fires. |
@@ -430,6 +434,7 @@ The instance from `mount()`/`get()` has:
 |---|---|
 | `root` | The stage root element. |
 | `select(id)` | Selects node `id`. Returns `false` if `before-select` was canceled, `true` otherwise. Throws when `id` is not a string or names no node. |
+| `selectEdge(id)` | Selects edge `id` as a click on it does. Returns `false` if `before-select-edge` was canceled, `true` otherwise, also when it is already selected. An edge that is declared but not drawn now, because an end is hidden, can be selected; it shows as selected when it is drawn again. Throws when `id` is not a string, or when no edge span of this stage has that `data-edge-id` (`""` always throws). Works whatever `focusable_edges` is. |
 | `deselect()` | Clears the selection and fires `deselect` with `{reason: "api"}`. Takes no argument: anything passed is ignored. Does nothing when nothing is selected. |
 | `fit()` | Frames every visible node and every visible group, a group larger than its members included. |
 | `zoomBy(dir)` | Zooms `dir` steps of √2 about the canvas center (`1` in, `-1` out). Throws when `dir` is not a finite number. |

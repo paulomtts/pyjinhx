@@ -400,3 +400,145 @@ def test_the_marker_is_read_at_each_draw(page, page_errors, session):
     _call(page, "drawEdges")
     assert _attrs(page, "e1") == {}
     assert page_errors == []
+
+
+# Keys
+
+
+def test_tab_reaches_an_edge_and_enter_selects_it(page, page_errors, session):
+    """End to end. Fails if the visible path is not a named button tab stop,
+    Enter does not run the click's sequence, the key is not prevented, the
+    selected path lacks the selected class or aria-pressed="true", or focus
+    leaves the edge."""
+    edges = _edges(session, _edge("e1"), _edge("e2"))
+    _serve(page, _around(_stage(session, _pair(), edges=edges)))
+    _tab_from(page)
+    assert _focused(page)["edge"] == "e1"
+    assert _attrs(page, "e1") == {
+        "tabindex": "0",
+        "role": "button",
+        "aria-label": "Edge from a to b",
+        "aria-pressed": "false",
+    }
+    page.keyboard.press("Enter")
+    assert _events(page) == [_ev("before-select-edge", "e1"), _ev("select-edge", "e1")]
+    assert _focused(page)["edge"] == "e1"
+    assert _focused(page)["cls"] == "pjx-graph__edge pjx-graph__edge--selected"
+    assert _attrs(page, "e1")["aria-pressed"] == "true"
+    assert _keys(page, "Enter") == [True]
+    _forget(page)
+    page.keyboard.press("Enter")
+    assert _events(page) == []
+    assert page_errors == []
+
+
+def test_space_selects_and_is_prevented(page, page_errors, session):
+    """Fails if Space is not handled like Enter, or its keydown is not
+    prevented, which would scroll the page."""
+    _serve(page, _stage(session, _pair(), edges=_edges(session, _edge("e1"))))
+    _focus_edge(page, "e1")
+    page.keyboard.press("Space")
+    assert _events(page) == [_ev("before-select-edge", "e1"), _ev("select-edge", "e1")]
+    assert _keys(page, " ") == [True]
+    assert page_errors == []
+
+
+def test_a_vetoed_before_select_edge_selects_nothing_by_key(page, page_errors, session):
+    """Fails if the key handler selects without going through choose(), so a
+    canceled before-select-edge is ignored, or a vetoed key is not prevented."""
+    _serve(page, _stage(session, _pair(), edges=_edges(session, _edge("e1"))))
+    _veto(page, "before-select-edge")
+    _focus_edge(page, "e1")
+    page.keyboard.press("Enter")
+    assert _events(page) == [_ev("before-select-edge", "e1")]
+    assert _focused(page)["cls"] == "pjx-graph__edge"
+    assert _attrs(page, "e1")["aria-pressed"] == "false"
+    assert _keys(page, "Enter") == [True]
+    assert page_errors == []
+
+
+def test_a_key_selection_replaces_a_node_selection(page, page_errors, session):
+    """Fails if the key path bypasses choose(), so the node keeps its selected
+    class or a deselect fires between the node and the edge."""
+    _serve(page, _stage(session, _pair(), edges=_edges(session, _edge("e1"))))
+    _call(page, "select", "a")
+    _forget(page)
+    _focus_edge(page, "e1")
+    page.keyboard.press("Enter")
+    assert _events(page) == [_ev("before-select-edge", "e1"), _ev("select-edge", "e1")]
+    assert (
+        page.evaluate(
+            "() => document.querySelectorAll('.pjx-graph__node--selected').length"
+        )
+        == 0
+    )
+    assert page_errors == []
+
+
+def test_modified_and_foreign_keys_are_left_alone(page, page_errors, session):
+    """Fails if the handler selects on Ctrl+Enter or Meta+Enter, or takes an
+    arrow key (plain, Shift or Alt) on a focused edge."""
+    _serve(page, _stage(session, _pair(), edges=_edges(session, _edge("e1"))))
+    _focus_edge(page, "e1")
+    for key in (
+        "Control+Enter",
+        "Meta+Enter",
+        "ArrowRight",
+        "Shift+ArrowRight",
+        "Alt+ArrowRight",
+    ):
+        page.keyboard.press(key)
+    assert _events(page) == []
+    assert _keys(page, "Enter") == [False, False]
+    assert _keys(page, "ArrowRight") == [False, False, False]
+    assert _focused(page)["edge"] == "e1"
+    assert page_errors == []
+
+
+NESTED_CSS = (
+    "#g-a { width: 700px; } #in { width: 600px; }"
+    " #in > .pjx-graph__canvas { min-height: 0; height: 200px; }"
+)
+
+
+def test_a_nested_stage_edge_key_is_left_to_the_nested_stage(
+    page, page_errors, session
+):
+    """Fails if Enter on the inner stage's edge does not select it in the inner
+    stage, or also selects or fires in the outer stage. The inner handler
+    prevents the key first, so the outer stage's own-plane check is a second
+    guard that this test cannot isolate; the test pins the observable result."""
+    inner_edges = _edges(session, _edge("e1"), stage_id="in")
+    inner = _stage(session, _pair("in"), "in", edges=inner_edges)
+    outer = [_node("a", 20, 20, icon=Markup(inner)), _node("b", 800, 20)]
+    _serve(page, _stage(session, outer, edges=_edges(session, _edge("e1"))), NESTED_CSS)
+    _focus_edge(page, "e1", "in")
+    page.keyboard.press("Enter")
+    assert _events(page) == [
+        _ev("before-select-edge", "e1", "in"),
+        _ev("select-edge", "e1", "in"),
+    ]
+    assert page.evaluate("() => window.__edge('g', 'e1').getAttribute('class')") == (
+        "pjx-graph__edge"
+    )
+    assert page_errors == []
+
+
+def test_inside_a_modal_dialog_tab_enter_and_escape_work(page, page_errors, session):
+    """Fails if an edge cannot be reached by Tab inside a modal dialog, Enter
+    does not select it there, or the handler takes Escape so the dialog stays
+    open."""
+    stage = _stage(session, _pair(), edges=_edges(session, _edge("e1")))
+    body = (
+        f'<dialog id="d"><button id="before">before</button>{stage}</dialog>'
+        "<script>document.getElementById('d').showModal();</script>"
+    )
+    _serve(page, body, "#d { width: 640px; }")
+    _tab_from(page)
+    assert _focused(page)["edge"] == "e1"
+    page.keyboard.press("Enter")
+    assert _events(page) == [_ev("before-select-edge", "e1"), _ev("select-edge", "e1")]
+    page.keyboard.press("Escape")
+    assert page.evaluate("() => document.getElementById('d').open") is False
+    assert _keys(page, "Escape") == [False]
+    assert page_errors == []

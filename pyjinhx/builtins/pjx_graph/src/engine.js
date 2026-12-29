@@ -821,6 +821,17 @@
       return choose('node', id);
     }
 
+    // Looked up among the declared spans, not the drawn paths, so an edge with
+    // an end hidden is selected for when it shows again, as a click's is kept.
+    // An empty id cannot be named in an event, so it never names an edge.
+    function selectEdge(id) {
+      if (typeof id !== 'string') throw new Error('pjx.graph.selectEdge: expected a string id');
+      const declared = id !== '' && edgesOf(root, viewport)
+        .some((edge) => edge.getAttribute('data-edge-id') === id);
+      if (!declared) throw new Error('pjx.graph.selectEdge: no edge "' + id + '"');
+      return choose('edge', id);
+    }
+
     // The reason tells a background click from the app's own call.
     function deselect(reason) {
       if (selected === null) return;
@@ -1760,6 +1771,23 @@
       }, { signal: signal });
     }
 
+    // Enter and Space select a focused edge as a click does. Matched on the
+    // target itself, so a nested stage's edge is left to that stage. The arrows
+    // stay the groups', and Escape is left to a dialog around the stage.
+    function listenForEdgeKeys() {
+      canvas.addEventListener('keydown', (event) => {
+        if (event.defaultPrevented || event.ctrlKey || event.metaKey) return;
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        const target = event.target;
+        if (target.parentNode !== plane || !target.classList.contains('pjx-graph__edge')) return;
+        const id = target.getAttribute('data-edge-id');
+        if (!id) return;
+        // Taken even when vetoed or already selected, so Space never scrolls.
+        event.preventDefault();
+        choose('edge', id);
+      }, { signal: signal });
+    }
+
     // Delegated, so a button swapped in later needs no rebinding. ownNode
     // leaves a nested stage's button to that stage, and a button that is not
     // inside one of this stage's groups does nothing. The click does not
@@ -1797,6 +1825,7 @@
     listenForWire();
     listenForResize();
     listenForKeys();
+    listenForEdgeKeys();
     listenForCollapse();
     groupChanges.set(root, changeGroup);
     groupFits.set(root, fitAround);
@@ -1804,7 +1833,8 @@
     return {
       root: root, box: box, inAnchor: inAnchor, outAnchor: outAnchor, fit: fit, zoomBy: zoomBy,
       // An argument is never a reason: the app's call is always "api".
-      drawEdges: drawEdges, select: select, deselect: () => deselect('api'), reconcile: reconcile,
+      drawEdges: drawEdges, select: select, selectEdge: selectEdge,
+      deselect: () => deselect('api'), reconcile: reconcile,
       setPositions: setPositions, hasSavedView: hasSavedView,
     };
   }

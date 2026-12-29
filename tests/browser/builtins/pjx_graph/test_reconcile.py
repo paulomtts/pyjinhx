@@ -101,6 +101,7 @@ def test_mount_still_returns_the_same_instance(page, page_errors, session):
             "zoomBy",
             "drawEdges",
             "select",
+            "selectEdge",
             "deselect",
             "reconcile",
             "setPositions",

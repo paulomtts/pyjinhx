@@ -800,6 +800,93 @@ def test_select_ignores_a_nested_stage_node(page, page_errors, session):
     assert page_errors == []
 
 
+# selectEdge()
+
+
+def test_select_edge_runs_the_click_sequence_and_returns_true(
+    page, page_errors, session
+):
+    """Fails if selectEdge is missing from the instance or bypasses choose(),
+    so the events, the class or the repeat rule differ from a click. The stage
+    has focusable_edges off: selectEdge does not need it."""
+    _serve(page, _stage(session, _pair(), edges=_edges(session, ("e1", "a", "b"))))
+    page.click("#g-a")
+    _forget(page)
+    assert _call(page, "selectEdge", "e1") == {"value": True}
+    assert _events(page) == [_ev("before-select-edge", "e1"), _ev("select-edge", "e1")]
+    assert _edge_classes(page, "e1") == [
+        "pjx-graph__edge-hit",
+        "pjx-graph__edge pjx-graph__edge--selected",
+    ]
+    assert _selected_nodes(page) == []
+    _forget(page)
+    assert _call(page, "selectEdge", "e1") == {"value": True}
+    assert _events(page) == []
+    assert page_errors == []
+
+
+def test_select_edge_returns_false_when_vetoed(page, page_errors, session):
+    """Fails if selectEdge drops choose()'s return value."""
+    _serve(page, _stage(session, _pair(), edges=_edges(session, ("e1", "a", "b"))))
+    _veto(page, "before-select-edge")
+    assert _call(page, "selectEdge", "e1") == {"value": False}
+    assert _events(page) == [_ev("before-select-edge", "e1")]
+    assert _edge_classes(page, "e1") == ["pjx-graph__edge-hit", "pjx-graph__edge"]
+    assert page_errors == []
+
+
+@pytest.mark.parametrize(
+    ("bad", "message"),
+    [
+        (42, "pjx.graph.selectEdge: expected a string id"),
+        (None, "pjx.graph.selectEdge: expected a string id"),
+        ("nope", 'pjx.graph.selectEdge: no edge "nope"'),
+        ("", 'pjx.graph.selectEdge: no edge ""'),
+    ],
+    ids=["number", "null", "unknown", "empty"],
+)
+def test_select_edge_throws_on_a_non_string_or_unknown_id(
+    page, page_errors, session, bad, message
+):
+    """Fails if selectEdge skips its type or lookup check, accepts the empty id
+    although a span declares it, or words a message differently."""
+    span = '<span hidden data-pjx-graph-edge data-edge-id="" data-from="a" data-to="b"></span>'
+    edges = Markup(span) + _edges(session, ("e1", "a", "b"))
+    _serve(page, _stage(session, _pair(), edges=edges))
+    assert _call(page, "selectEdge", bad) == {"error": message}
+    assert _events(page) == []
+    assert page_errors == []
+
+
+def test_select_edge_selects_a_declared_edge_that_is_not_drawn(
+    page, page_errors, session
+):
+    """Fails if selectEdge looks the id up among drawn paths instead of
+    declared spans, or the selection's class and aria-pressed are not put on
+    once the edge is drawn again."""
+    edges = _edges(session, ("e1", "a", "b"))
+    _serve(page, _stage(session, _pair(), edges=edges, focusable_edges=True))
+    redraw = "pjx.graph.get(document.getElementById('g')).drawEdges()"
+    page.evaluate(
+        f"() => {{ document.getElementById('g-b').style.display = 'none'; {redraw}; }}"
+    )
+    assert _edge_classes(page, "e1") == []
+    assert _call(page, "selectEdge", "e1") == {"value": True}
+    assert _events(page) == [_ev("before-select-edge", "e1"), _ev("select-edge", "e1")]
+    page.evaluate(
+        f"() => {{ document.getElementById('g-b').style.display = ''; {redraw}; }}"
+    )
+    assert _edge_classes(page, "e1") == [
+        "pjx-graph__edge-hit",
+        "pjx-graph__edge pjx-graph__edge--selected",
+    ]
+    pressed = page.evaluate(
+        "() => document.querySelector('#g path.pjx-graph__edge').getAttribute('aria-pressed')"
+    )
+    assert pressed == "true"
+    assert page_errors == []
+
+
 # Styling
 
 THEME = (
