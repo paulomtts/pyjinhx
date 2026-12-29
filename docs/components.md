@@ -1536,7 +1536,7 @@ HX-Trigger-driven toast container singleton. Mount once in the layout. **Assets:
     | Field | Type | Default | Description |
     | --- | --- | --- | --- |
     | `position` | literal | `"bottom-right"` | `top-right`, `top-left`, `bottom-right`, `bottom-left`. |
-    | `timeout` | `int` | `4000` | Default auto-dismiss ms; `0` disables. |
+    | `timeout` | `int` | `4000` | Default auto-dismiss ms; `0` disables. The timer of each toast pauses while the pointer is over it or focus is inside it, and continues with the time that was left once both have left. |
     | `dismiss_label` | `str` | `"Dismiss"` | `aria-label` for dismiss buttons on individual toasts. |
     | `event_name` | `str` | `"pjx:toast"` | Custom event name to listen for (wired on mount). |
 
