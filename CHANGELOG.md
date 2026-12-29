@@ -31,8 +31,9 @@
   `hasSavedView()`.
 
 ### Changed
-- `pjx.rosterPicker.clear()` also empties the search box and the result rows, cancels a
-  search still waiting or in flight, and closes the list, on a picker with no chips too.
+- `pjx.rosterPicker.clear()` also empties the search box and the result rows and closes the
+  list, on a picker with no chips too. A search still waiting is never sent, and the answer
+  to one in flight is ignored. Focus on a result row moves to the search box.
   Before, the rows of an earlier search could show again after the candidates had changed.
   An app that counted on the typed text staying sees it go.
 - `pjx:graph:deselect` carried `detail: null`. It now carries `{reason}`: `"background"`

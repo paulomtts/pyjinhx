@@ -572,15 +572,21 @@
         return clears.get(input) || 0;
     }
 
+    // Whether a search was asked for before its box was last cleared.
+    function isStale(input, trigger) {
+        return askedAt.has(trigger) && askedAt.get(trigger) !== clearCount(input);
+    }
+
     // Puts the search back to never having run: the next open asks again, and
     // nothing already asked for can fill the list.
     function forgetSearch(picker, input) {
         clears.set(input, clearCount(input) + 1);
-        window.htmx.trigger(input, 'htmx:abort');
+        const mount = resultsMount(picker);
+        // A row about to be removed would take the focus with it.
+        if (mount && mount.contains(document.activeElement)) quietFocus(input);
         if (input.value !== '') input.value = '';
         input.removeAttribute('data-last-query');
         if (isOpen(input)) setOpen(picker, false);
-        const mount = resultsMount(picker);
         // A disabled picker renders no list.
         if (mount) mount.replaceChildren();
     }
@@ -863,7 +869,17 @@
     // successful, so the rows on screen still answer the old query.
     document.addEventListener('htmx:afterRequest', function (event) {
         if (!isSearchInput(event.target) || event.detail.successful !== true) return;
+        if (isStale(event.target, event.detail.requestConfig.triggeringEvent)) return;
         event.target.setAttribute('data-last-query', event.detail.requestConfig.parameters.q);
+    });
+
+    // An answer already on its way when the box was cleared is dropped here
+    // rather than aborted, which htmx would log as an error.
+    document.addEventListener('htmx:beforeSwap', function (event) {
+        const config = event.detail.requestConfig;
+        if (isSearchInput(config.elt) && isStale(config.elt, config.triggeringEvent)) {
+            event.detail.shouldSwap = false;
+        }
     });
 
     // A reopen over the text the kept rows were fetched for has nothing new
@@ -874,7 +890,7 @@
         const input = event.target;
         if (!isSearchInput(input)) return;
         const trigger = event.detail.requestConfig.triggeringEvent;
-        if (askedAt.has(trigger) && askedAt.get(trigger) !== clearCount(input)) {
+        if (isStale(input, trigger)) {
             event.preventDefault();
             return;
         }

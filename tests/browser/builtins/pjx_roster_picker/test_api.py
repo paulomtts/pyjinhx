@@ -936,8 +936,10 @@ def test_clear_forgets_the_typed_text_and_the_rows(
 def test_a_late_answer_from_before_clear_fills_nothing(
     page: Page, session: RenderSession, page_errors: list[str]
 ):
-    """Fails when clear leaves the search in flight: its answer, about the old
-    source, would refill the emptied list."""
+    """Fails when the answer to a search asked before clear is swapped in, it
+    records its query, or cancelling it logs a console error."""
+    console: list[str] = []
+    page.on("console", lambda m: console.append(m.text) if m.type == "error" else None)
     _serve(page, session, _picker(session))
     held: list[Route] = []
     page.unroute(CANDIDATES)
@@ -951,6 +953,7 @@ def test_a_late_answer_from_before_clear_fills_nothing(
     _settle(page)
 
     assert _search_state(page) == ["", None, 0, "false"]
+    assert console == []
     assert page_errors == []
 
 
@@ -990,4 +993,20 @@ def test_an_open_right_after_clear_still_searches(
 
     assert len(requests) == sent + 1
     assert _search_state(page)[:3] == ["", "", 1]
+    assert page_errors == []
+
+
+def test_clear_keeps_focus_in_the_picker_when_it_was_on_a_row(
+    page: Page, session: RenderSession, page_errors: list[str]
+):
+    """Fails when clear removes the focused row without moving focus first: it
+    drops to the page, and in a modal the keyboard user is stranded."""
+    _typed(page, session)
+    page.keyboard.press("ArrowDown")
+    assert not _box_has_focus(page)
+
+    _api(page, "clear")
+
+    assert _box_has_focus(page)
+    assert _search_state(page) == ["", None, 0, "false"]
     assert page_errors == []
