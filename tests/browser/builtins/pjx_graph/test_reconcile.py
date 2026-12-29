@@ -136,6 +136,31 @@ def test_redraw_fires_before_rendered_on_reconcile_and_draw_edges(
     assert page_errors == []
 
 
+def test_a_drawing_that_throws_fires_no_redraw(page, page_errors, session):
+    """Fails if pjx:graph:redraw is dispatched even when drawing the edges throws."""
+    page.add_init_script(DRAWN)
+    _serve(page, _stage(session))
+    _frames(page, 4)
+    result = page.evaluate(
+        """() => {
+            window.__drawn = [];
+            const append = Element.prototype.append;
+            Element.prototype.append = () => { throw new Error('boom'); };
+            try {
+                pjx.graph.get(document.getElementById('g')).drawEdges();
+                return null;
+            } catch (error) {
+                return error.message;
+            } finally {
+                Element.prototype.append = append;
+            }
+        }"""
+    )
+    assert result == "boom"
+    assert page.evaluate("() => window.__drawn") == []
+    assert page_errors == []
+
+
 def test_reconcile_twice_draws_the_same_edges(page, page_errors, session):
     _serve(page, _stage(session))
     page.evaluate(RECONCILE, "g")
