@@ -455,6 +455,10 @@
     // Only the last pass's own elements are cleared, so anything else in the
     // plane survives a redraw.
     let drawn = [];
+    // Per end node that an edge or a held wire is drawn over: a copy of those
+    // lines inside the node, so the browser stacks it with the node.
+    const overs = new Map();
+    let overCount = 0;
     // At most one selection, a node or an edge. Kind and id are kept
     // together, so a node and an edge sharing an id are different selections.
     let selected = null;
@@ -782,8 +786,13 @@
         const node = findNode(selected.id);
         return node ? [node] : [];
       }
-      return drawn.filter((el) => el.classList.contains('pjx-graph__edge')
-        && el.getAttribute('data-edge-id') === selected.id);
+      return drawn.concat(copies())
+        .filter((el) => el.classList.contains('pjx-graph__edge')
+          && el.getAttribute('data-edge-id') === selected.id);
+    }
+
+    function copies() {
+      return Array.from(overs.values()).flatMap((over) => over.lines);
     }
 
     // aria-pressed follows the class only on an edge drawn focusable; a node,
@@ -880,6 +889,154 @@
         : { point: { x: b.x + b.width, y: y }, side: 'right' };
     }
 
+    // The copy layer of node, appended last so it paints above what the node
+    // holds. It carries an id of its own so a morph does not take it for an
+    // svg of the app's; one that was rewritten anyway is the app's now.
+    function overOf(node) {
+      let over = overs.get(node);
+      if (over && !over.svg.classList.contains(OVER)) {
+        overs.delete(node);
+        over = null;
+      }
+      if (!over) {
+        const layer = svg('svg', {
+          class: OVER, id: prefix + 'over-' + (++overCount), 'aria-hidden': 'true',
+        });
+        const group = svg('g', {});
+        layer.append(group);
+        over = { svg: layer, group: group, lines: [], wire: null, before: null };
+        overs.set(node, over);
+      }
+      // Moved back to the end once per element found after it: an app that
+      // keeps its own last would otherwise trade places with it for ever.
+      const last = node.lastElementChild;
+      if (over.svg.parentNode !== node || (last !== over.svg && last !== over.before)) {
+        over.before = last === over.svg ? null : last;
+        node.append(over.svg);
+      }
+      return over;
+    }
+
+    // Puts each node's layer over what the node shows and maps it to the
+    // plane's world coordinates, so a copied path needs no new geometry. The
+    // mapping is read off the screen, so the node's own transform and scroll
+    // are part of it. Everything is read before it is written, in two passes:
+    // a read between writes lays the page out again.
+    function sizeOvers(nodes) {
+      if (nodes.length === 0) return;
+      // A copied label must set as the plane's does, not as the node's text.
+      const font = getComputedStyle(plane);
+      const type = {
+        font: font.font, letterSpacing: font.letterSpacing,
+        wordSpacing: font.wordSpacing, textTransform: font.textTransform,
+      };
+      const boxes = nodes.map((node) => {
+        const style = getComputedStyle(node);
+        // A scroller's layer stays inside its padding box, where it can add no
+        // room to scroll; elsewhere it covers the border too.
+        const scrolls = /auto|scroll/.test(style.overflowX + style.overflowY);
+        return {
+          layer: overs.get(node).svg,
+          left: scrolls ? node.scrollLeft : -node.clientLeft,
+          top: scrolls ? node.scrollTop : -node.clientTop,
+          width: scrolls ? node.clientWidth : node.offsetWidth,
+          height: scrolls ? node.clientHeight : node.offsetHeight,
+        };
+      });
+      boxes.forEach(({ layer, left, top, width, height }) => {
+        Object.assign(layer.style, type, {
+          position: 'absolute', display: 'block',
+          left: left + 'px', top: top + 'px', width: width + 'px', height: height + 'px',
+        });
+      });
+      const world = plane.getScreenCTM();
+      const maps = nodes.map((node) => {
+        const layer = overs.get(node);
+        const own = layer.svg.getScreenCTM();
+        return { group: layer.group, map: own && world && own.inverse().multiply(world) };
+      });
+      maps.forEach(({ group, map }) => {
+        if (!map) return;
+        group.setAttribute('transform',
+          'matrix(' + [map.a, map.b, map.c, map.d, map.e, map.f].join(' ') + ')');
+      });
+    }
+
+    // A copy for show only: the plane's element keeps the id a textPath points
+    // at, the tab stop and the name.
+    function copyOf(element) {
+      const copy = element.cloneNode(true);
+      ['id', 'tabindex', 'role', 'aria-label', 'aria-pressed', 'aria-hidden']
+        .forEach((name) => copy.removeAttribute(name));
+      return copy;
+    }
+
+    function dropEmptyOvers() {
+      overs.forEach((over, node) => {
+        if (over.lines.length > 0 || over.wire) return;
+        discarded.add(over.svg);
+        over.svg.remove();
+        overs.delete(node);
+      });
+    }
+
+    // asked holds, per node, the elements drawn for the edges that ask to be
+    // over it.
+    function drawOvers(asked) {
+      // A copy saved in a restored page, or left on a node no longer tracked.
+      viewport.querySelectorAll('svg.' + OVER).forEach((el) => {
+        const node = el.parentElement;
+        if (node.closest('[data-pjx-graph]') === root && overs.get(node)?.svg !== el) {
+          discarded.add(el);
+          el.remove();
+        }
+      });
+      overs.forEach((over) => {
+        over.lines.forEach((el) => el.remove());
+        over.lines = [];
+      });
+      asked.forEach((elements, node) => {
+        const over = overOf(node);
+        over.lines = elements
+          .filter((el) => !el.classList.contains('pjx-graph__edge-hit'))
+          .map(copyOf);
+        over.group.append(...over.lines);
+      });
+      dropEmptyOvers();
+      // A held wire keeps its node's layer, with the box as it is now.
+      sizeOvers(Array.from(overs.keys()).filter((node) => node.isConnected));
+    }
+
+    // The nodes one edge asks to be drawn over. A group lies under the plane
+    // already, and an end folded into a collapsed group is not on its node.
+    function endsAsked(edge, from, to) {
+      const over = attr(edge, 'data-over');
+      const ends = [];
+      if (over === 'from' || over === 'both') ends.push(from);
+      if (over === 'to' || over === 'both') ends.push(to);
+      const nodes = ends.filter((end) => !end.group).map((end) => findNode(end.key))
+        .filter((node) => node && !node.hasAttribute('data-pjx-graph-group'));
+      return new Set(nodes);
+    }
+
+    // :focus-visible does not reach a copy, so the focused edge's is marked.
+    function markFocus(target) {
+      const id = target && target.parentNode === plane && target.matches(':focus-visible')
+        ? target.getAttribute('data-edge-id') : null;
+      copies().forEach((el) => {
+        el.toggleAttribute('data-pjx-graph-focus', id !== null
+          && el.classList.contains('pjx-graph__edge') && el.getAttribute('data-edge-id') === id);
+      });
+    }
+    // On the canvas, not the plane: Chromium makes an svg with a focus listener
+    // a tab stop of its own.
+    canvas.addEventListener('focusin', (event) => markFocus(event.target), { signal: signal });
+    canvas.addEventListener('focusout', () => markFocus(null), { signal: signal });
+    // A scrolled node takes its layer with it; scroll does not bubble.
+    canvas.addEventListener('scroll', (event) => {
+      if (overs.has(event.target)) sizeOvers([event.target]);
+    }, { capture: true, signal: signal });
+
     function drawAll() {
       // Only the exact word: any other value keeps labels along their paths.
       const horizontal = attr(root, 'data-pjx-graph-edge-labels') === 'horizontal';
@@ -915,6 +1072,7 @@
         totals.set(pair, (totals.get(pair) || 0) + 1);
       });
       const seen = new Map();
+      const asked = new Map();
       edges.forEach((e, index) => {
         const edge = e.edge;
         const pair = pairOf(e.from.key, e.to.key);
@@ -930,6 +1088,7 @@
         const curve = edgeCurve(start.point, SIDES[start.side], finish.point, SIDES[finish.side],
           fanOffset(nth, totals.get(pair)));
         const d = pathOf(curve);
+        const first = drawn.length;
         const state = attr(edge, 'data-state');
         // A state is the app's word; only a single token can become a class.
         const modifier = /^\S+$/.test(state) ? ' pjx-graph__edge--' + state : '';
@@ -981,8 +1140,14 @@
           text.append(along);
           drawn.push(text);
         }
+        const elements = drawn.slice(first);
+        endsAsked(edge, e.from, e.to).forEach((node) => {
+          if (!asked.has(node)) asked.set(node, []);
+          asked.get(node).push(...elements);
+        });
       });
       plane.append(...drawn);
+      drawOvers(asked);
       // The redrawn paths are new elements, so the selection's class goes
       // back on; a selected edge that is gone keeps its selection for later.
       mark(true);
@@ -991,6 +1156,7 @@
         const again = drawn.find((el) => el.classList.contains('pjx-graph__edge')
           && el.getAttribute('data-edge-id') === refocus);
         if (again) again.focus({ preventScroll: true });
+        markFocus(document.activeElement);
       }
     }
 
@@ -1467,6 +1633,31 @@
       function clearGhost() {
         if (wire.ghost) wire.ghost.remove();
         wire.ghost = null;
+        drawWireOver();
+      }
+
+      // A handle that asks has its wire drawn over its node too, by the rule
+      // an edge follows.
+      function drawWireOver() {
+        const node = wire.ghost && findNode(wire.from);
+        const asks = node && handlesOf(node, 'out')
+          .some((el) => attr(el, 'data-port') === wire.port && el.hasAttribute('data-over'));
+        overs.forEach((over, other) => {
+          if (over.wire && !(asks && other === node)) {
+            over.wire.remove();
+            over.wire = null;
+          }
+        });
+        if (asks) {
+          const over = overOf(node);
+          if (!over.wire) {
+            over.wire = copyOf(wire.ghost);
+            over.group.append(over.wire);
+            sizeOvers([node]);
+          }
+          over.wire.setAttribute('d', wire.ghost.getAttribute('d'));
+        }
+        dropEmptyOvers();
       }
 
       function report(name, detail, cancelable) {
@@ -1516,6 +1707,7 @@
         }
         wire.ghost.setAttribute('d', edgePath(start.point, SIDES[start.side],
           toWorld(event.clientX, event.clientY), SIDES[OPPOSITE[start.side]], 0));
+        drawWireOver();
       }
 
       function end(event) {
@@ -1855,13 +2047,26 @@
   // An edge or a node is drawn from these. style stays unwatched, since
   // placing a node writes it.
   const WATCHED = ['data-x', 'data-y', 'data-from', 'data-to', 'data-port', 'data-state',
-    'data-label', 'data-to-port', 'data-aria-label'];
+    'data-label', 'data-to-port', 'data-aria-label', 'data-over'];
+
+  // The copies the engine draws inside a node, and the ones it has taken out.
+  const OVER = 'pjx-graph__edge-over';
+  const discarded = new WeakSet();
+
+  // A copy the engine put in or took out itself. One something else removed,
+  // as a morph does, is neither, so it is drawn again.
+  function isOwnCopy(node) {
+    return node.nodeType === 1 && node.classList.contains(OVER)
+      && (node.isConnected || discarded.has(node));
+  }
 
   // The edge planes hold drawing only, the engine's own and a nested stage's,
   // so their changes are skipped; otherwise every redraw would schedule the
   // next. A watched name on the app's own markup inside a node is not ours.
   function concernsGraph(m) {
-    if (m.target.closest('svg.pjx-graph__edge-plane')) return false;
+    if (m.target.closest('svg.pjx-graph__edge-plane, svg.' + OVER)) return false;
+    const moved = [...m.addedNodes, ...m.removedNodes];
+    if (moved.length > 0 && moved.every(isOwnCopy)) return false;
     return m.type === 'childList' || m.target.matches('[data-pjx-graph-edge], [data-node-id]');
   }
 

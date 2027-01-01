@@ -2016,6 +2016,7 @@ PJXGraph(
 The stage also offers:
 
 - `edge_labels="horizontal"` draws each label upright on the middle of its edge; the stage root then carries `data-pjx-graph-edge-labels` ([PJXGraph](guide/graph.md#pjxgraph)).
+- An edge with `over` (`"from"`, `"to"`, `"both"`) is drawn over those end nodes; see the Graph guide.
 - `focusable_edges=True` makes each edge a keyboard button named by its edge `aria_label` (written on the edge span as `data-aria-label`); the stage root carries `data-pjx-graph-focusable-edges`, and the focus stroke uses `--pjx-graph-edge-focus` and `--pjx-graph-edge-focus-width` ([Interaction](guide/graph.md#interaction), [Theming](guide/graph.md#theming)).
 - `PJXGraphControls` takes `zoom_in_icon`, `zoom_out_icon`, `fit_icon` and `extra`; `PJXGraphSidePanel` takes `back_icon` and `close_icon` ([PJXGraphControls](guide/graph.md#pjxgraphcontrols), [PJXGraphSidePanel](guide/graph.md#pjxgraphsidepanel)).
 - `data-pjx-graph-no-select` on a control inside a node keeps a click on it from selecting the node ([Interaction](guide/graph.md#interaction)).
