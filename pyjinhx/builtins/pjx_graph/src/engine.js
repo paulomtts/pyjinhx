@@ -29,6 +29,8 @@
   const groupCollapses = new WeakMap();
   // Room left around the nodes when a fit frames them.
   const FIT_PAD = 48;
+  // How long reveal() and restoreView() take to move the view.
+  const GLIDE_MS = 200;
   // A press that moves no further than this, in screen pixels, is a click.
   const DRAG_SLOP = 4;
   // Room left on a side groups.fit is not told about.
@@ -251,7 +253,17 @@
     return d3.zoomIdentity.translate(view.x, view.y).scale(clampScale(view.k, extent));
   }
 
+  // Within the slop a press is allowed: d3 pans by any tremble of the pointer,
+  // and a press that does not move lands a rounding error away.
+  function sameView(a, b) {
+    return a.k === b.k && Math.hypot(a.x - b.x, a.y - b.y) <= DRAG_SLOP;
+  }
+
   function attachZoom(root, canvas, viewport, signal) {
+    // The view reveal() borrowed: from is what to give back, with the canvas
+    // size it was seen at; set is what the engine last put on screen. from is
+    // null when nothing is borrowed.
+    const loan = { from: null, width: 0, height: 0, set: null, heading: null, frame: 0 };
     const extent = scaleExtent(root);
     const storageKey = root.getAttribute('data-pjx-graph-storage-key');
     const key = storageKey ? 'pjx-graph:' + storageKey : null;
@@ -263,7 +275,15 @@
         || (!event.ctrlKey && !event.button
           && (isBackground(event.target, canvas, viewport)
             || isOwnGroupBox(event.target, root))))
-      .on('zoom', (event) => paint(root, viewport, event.transform));
+      .on('zoom', (event) => {
+        paint(root, viewport, event.transform);
+        // A view the engine did not set is the person's: nothing to give back.
+        if (loan.from && !sameView(event.transform, loan.set)) {
+          loan.from = null;
+          loan.heading = null;
+          cancelAnimationFrame(loan.frame);
+        }
+      });
     // Double-click stays free for selection; zoom is the wheel and the controls.
     d3.select(canvas).call(zoom).on('dblclick.zoom', null);
     // d3 lets a wheel at either end of the range scroll the page.
@@ -271,12 +291,18 @@
       { passive: false, signal: signal });
     const restored = key ? storedView(readRecord(key), extent) : null;
     d3.select(canvas).call(zoom.transform, restored || d3.zoomIdentity);
-    return { zoom: zoom, extent: extent, key: key, restored: restored !== null };
+    signal.addEventListener('abort', () => cancelAnimationFrame(loan.frame));
+    return { zoom: zoom, extent: extent, key: key, restored: restored !== null, loan: loan };
   }
 
   // Listening only now, so the initial view is never written back.
   function settle(root, canvas, view) {
-    if (view.key) view.zoom.on('end', () => saveView(view.key, d3.zoomTransform(canvas)));
+    // A borrowed view is never written, not even by a press that moves nothing.
+    if (view.key) {
+      view.zoom.on('end', () => {
+        if (!view.loan.from) saveView(view.key, d3.zoomTransform(canvas));
+      });
+    }
     root.setAttribute('data-pjx-graph-ready', '');
   }
 
@@ -448,6 +474,13 @@
         if (settled || attempts === 10) done(); else check();
       });
     })();
+  }
+
+  // What was asked of the view before the stage was first framed.
+  function runWaiting(state) {
+    const waiting = state.waiting;
+    state.waiting = null;
+    if (waiting) waiting();
   }
 
   function createInstance(root, canvas, viewport, plane, view, signal, state) {
@@ -650,6 +683,7 @@
       if (!state.framed && canvas.clientWidth > 0 && canvas.clientHeight > 0) {
         state.framed = true;
         fit();
+        runWaiting(state);
       }
       drawEdges();
     });
@@ -776,6 +810,126 @@
       }
       view.zoom.scaleBy(d3.select(canvas), ZOOM_STEP ** dir,
         [canvas.clientWidth / 2, canvas.clientHeight / 2]);
+    }
+
+    // Moves to a view of the engine's own making, in a short glide unless the
+    // person asks for less motion. done runs once it is there.
+    function glide(to, done) {
+      const loan = view.loan;
+      cancelAnimationFrame(loan.frame);
+      loan.heading = to;
+      const arrive = () => {
+        loan.heading = null;
+        done();
+      };
+      const put = (t) => {
+        loan.set = t;
+        d3.select(canvas).call(view.zoom.transform, t);
+      };
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        put(to);
+        arrive();
+        return;
+      }
+      const from = d3.zoomTransform(canvas);
+      let begun = null;
+      const step = (now) => {
+        if (begun === null) begun = now;
+        const p = Math.min(1, (now - begun) / GLIDE_MS);
+        const eased = 1 - (1 - p) ** 3;
+        const mix = (a, b) => a + (b - a) * eased;
+        put(p === 1 ? to : d3.zoomIdentity
+          .translate(mix(from.x, to.x), mix(from.y, to.y)).scale(mix(from.k, to.k)));
+        if (p < 1) loan.frame = requestAnimationFrame(step);
+        else arrive();
+      };
+      loan.frame = requestAnimationFrame(step);
+    }
+
+    // How far to slide so lo..hi lies inside min..max, by the least needed.
+    function slideInto(lo, hi, min, max) {
+      if (lo < min) return min - lo;
+      return hi > max ? max - hi : 0;
+    }
+
+    function amount(value, name) {
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+        throw new Error('pjx.graph.reveal: ' + name + ' must be a number of 0 or more');
+      }
+      return value;
+    }
+
+    // Shows the named nodes in the part of the canvas nothing covers, until
+    // restoreView(). Slides at the present scale by the least each axis needs;
+    // only nodes too big for that part zoom it out, centred there.
+    function reveal(ids, options) {
+      if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) {
+        throw new Error('pjx.graph.reveal: expected an array of node ids');
+      }
+      const given = (options && options.free) || {};
+      const free = {};
+      ['top', 'right', 'bottom', 'left'].forEach((side) => {
+        free[side] = amount(given[side] === undefined ? 0 : given[side], 'free.' + side);
+      });
+      const pad = amount(options && options.pad !== undefined ? options.pad : FIT_PAD, 'pad');
+      const boxes = ids.map(findNode)
+        .filter((node) => node && node.getClientRects().length > 0)
+        .map(boxOf);
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      const room = {
+        left: free.left + pad, top: free.top + pad,
+        right: width - free.right - pad, bottom: height - free.bottom - pad,
+      };
+      // The first fit has not run: it would frame over this, so it waits.
+      if (!state.framed) {
+        state.waiting = () => reveal(ids, options);
+        return;
+      }
+      if (!boxes.length || room.right <= room.left || room.bottom <= room.top) return;
+      const left = Math.min(...boxes.map((b) => b.x));
+      const top = Math.min(...boxes.map((b) => b.y));
+      const right = Math.max(...boxes.map((b) => b.x + b.width));
+      const bottom = Math.max(...boxes.map((b) => b.y + b.height));
+      const loan = view.loan;
+      // Mid-glide, measured from where the view is heading.
+      const now = loan.heading || d3.zoomTransform(canvas);
+      if (!loan.from) {
+        loan.from = now;
+        loan.set = now;
+        loan.width = width;
+        loan.height = height;
+      }
+      const fits = Math.min((room.right - room.left) / Math.max(1, right - left),
+        (room.bottom - room.top) / Math.max(1, bottom - top));
+      let k = now.k;
+      let x;
+      let y;
+      if (fits >= k) {
+        x = now.x + slideInto(now.x + k * left, now.x + k * right, room.left, room.right);
+        y = now.y + slideInto(now.y + k * top, now.y + k * bottom, room.top, room.bottom);
+      } else {
+        k = clampScale(fits, view.extent);
+        x = (room.left + room.right) / 2 - k * (left + right) / 2;
+        y = (room.top + room.bottom) / 2 - k * (top + bottom) / 2;
+      }
+      glide(d3.zoomIdentity.translate(x, y).scale(k), () => {});
+    }
+
+    // Gives back the view from before the first reveal(), unless the person
+    // moved it since. A canvas that changed size gets the same centre.
+    function restoreView() {
+      state.waiting = null;
+      const loan = view.loan;
+      if (!loan.from) return;
+      const from = loan.from;
+      // A canvas with no size is hidden, not resized.
+      const sized = canvas.clientWidth > 0 && canvas.clientHeight > 0;
+      const back = d3.zoomIdentity
+        .translate(from.x + (sized ? canvas.clientWidth - loan.width : 0) / 2,
+          from.y + (sized ? canvas.clientHeight - loan.height : 0) / 2)
+        .scale(from.k);
+      glide(back, () => { loan.from = null; });
     }
 
     // A node's class goes on the node findNode picks; an edge's on each of
@@ -2041,6 +2195,7 @@
       drawEdges: drawEdges, select: select, selectEdge: selectEdge,
       deselect: () => deselect('api'), reconcile: reconcile,
       setPositions: setPositions, hasSavedView: hasSavedView,
+      reveal: reveal, restoreView: restoreView,
     };
   }
 
@@ -2335,6 +2490,7 @@
         state.framed = canvas.clientWidth > 0 && canvas.clientHeight > 0;
         instance.drawEdges();
         settle(root, canvas, view);
+        if (state.framed) runWaiting(state);
       });
     }
     return instance;
