@@ -458,6 +458,7 @@
     // Per end node that an edge or a held wire is drawn over: a copy of those
     // lines inside the node, so the browser stacks it with the node.
     const overs = new Map();
+    let overCount = 0;
     // At most one selection, a node or an edge. Kind and id are kept
     // together, so a node and an edge sharing an id are different selections.
     let selected = null;
@@ -889,37 +890,75 @@
     }
 
     // The copy layer of node, appended last so it paints above what the node
-    // holds.
+    // holds. It carries an id of its own so a morph does not take it for an
+    // svg of the app's; one that was rewritten anyway is the app's now.
     function overOf(node) {
       let over = overs.get(node);
+      if (over && !over.svg.classList.contains(OVER)) {
+        overs.delete(node);
+        over = null;
+      }
       if (!over) {
-        over = { svg: svg('svg', { class: OVER, 'aria-hidden': 'true' }), lines: [], wire: null };
+        const layer = svg('svg', {
+          class: OVER, id: prefix + 'over-' + (++overCount), 'aria-hidden': 'true',
+        });
+        const group = svg('g', {});
+        layer.append(group);
+        over = { svg: layer, group: group, lines: [], wire: null, before: null };
         overs.set(node, over);
       }
-      if (node.lastElementChild !== over.svg) node.append(over.svg);
+      // Moved back to the end once per element found after it: an app that
+      // keeps its own last would otherwise trade places with it for ever.
+      const last = node.lastElementChild;
+      if (over.svg.parentNode !== node || (last !== over.svg && last !== over.before)) {
+        over.before = last === over.svg ? null : last;
+        node.append(over.svg);
+      }
       return over;
     }
 
-    // Sizes each node's layer to its border box and maps it to the plane's
-    // world coordinates, so a copied path needs no new geometry. Every box is
-    // read before any is written: a read between writes lays the page out again.
+    // Puts each node's layer over what the node shows and maps it to the
+    // plane's world coordinates, so a copied path needs no new geometry. The
+    // mapping is read off the screen, so the node's own transform and scroll
+    // are part of it. Everything is read before it is written, in two passes:
+    // a read between writes lays the page out again.
     function sizeOvers(nodes) {
+      if (nodes.length === 0) return;
       // A copied label must set as the plane's does, not as the node's text.
       const font = getComputedStyle(plane);
       const type = {
         font: font.font, letterSpacing: font.letterSpacing,
         wordSpacing: font.wordSpacing, textTransform: font.textTransform,
       };
-      const boxes = nodes.map((node) => ({
-        node: node, box: boxOf(node), left: node.clientLeft, top: node.clientTop,
-      }));
-      boxes.forEach(({ node, box, left, top }) => {
-        const layer = overs.get(node).svg;
-        layer.setAttribute('viewBox', box.x + ' ' + box.y + ' ' + box.width + ' ' + box.height);
+      const boxes = nodes.map((node) => {
+        const style = getComputedStyle(node);
+        // A scroller's layer stays inside its padding box, where it can add no
+        // room to scroll; elsewhere it covers the border too.
+        const scrolls = /auto|scroll/.test(style.overflowX + style.overflowY);
+        return {
+          layer: overs.get(node).svg,
+          left: scrolls ? node.scrollLeft : -node.clientLeft,
+          top: scrolls ? node.scrollTop : -node.clientTop,
+          width: scrolls ? node.clientWidth : node.offsetWidth,
+          height: scrolls ? node.clientHeight : node.offsetHeight,
+        };
+      });
+      boxes.forEach(({ layer, left, top, width, height }) => {
         Object.assign(layer.style, type, {
-          left: -left + 'px', top: -top + 'px',
-          width: box.width + 'px', height: box.height + 'px',
+          position: 'absolute', display: 'block',
+          left: left + 'px', top: top + 'px', width: width + 'px', height: height + 'px',
         });
+      });
+      const world = plane.getScreenCTM();
+      const maps = nodes.map((node) => {
+        const layer = overs.get(node);
+        const own = layer.svg.getScreenCTM();
+        return { group: layer.group, map: own && world && own.inverse().multiply(world) };
+      });
+      maps.forEach(({ group, map }) => {
+        if (!map) return;
+        group.setAttribute('transform',
+          'matrix(' + [map.a, map.b, map.c, map.d, map.e, map.f].join(' ') + ')');
       });
     }
 
@@ -961,7 +1000,7 @@
         over.lines = elements
           .filter((el) => !el.classList.contains('pjx-graph__edge-hit'))
           .map(copyOf);
-        over.svg.append(...over.lines);
+        over.group.append(...over.lines);
       });
       dropEmptyOvers();
       // A held wire keeps its node's layer, with the box as it is now.
@@ -993,6 +1032,10 @@
     // a tab stop of its own.
     canvas.addEventListener('focusin', (event) => markFocus(event.target), { signal: signal });
     canvas.addEventListener('focusout', () => markFocus(null), { signal: signal });
+    // A scrolled node takes its layer with it; scroll does not bubble.
+    canvas.addEventListener('scroll', (event) => {
+      if (overs.has(event.target)) sizeOvers([event.target]);
+    }, { capture: true, signal: signal });
 
     function drawAll() {
       // Only the exact word: any other value keeps labels along their paths.
@@ -1609,7 +1652,7 @@
           const over = overOf(node);
           if (!over.wire) {
             over.wire = copyOf(wire.ghost);
-            over.svg.append(over.wire);
+            over.group.append(over.wire);
             sizeOvers([node]);
           }
           over.wire.setAttribute('d', wire.ghost.getAttribute('d'));

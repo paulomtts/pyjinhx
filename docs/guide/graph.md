@@ -732,8 +732,11 @@ the node and draws copies of those edges into it. What follows from that:
 - Content in the node with a positive `z-index` paints over the line. To put the line above it,
   give the node `isolation: isolate` and the copy layer a larger `z-index`.
 - The layer becomes the node's `:last-child`.
-- A node that is itself a scroll container scrolls the layer with its content; scroll an element
-  inside the node instead.
+- A node that clips or scrolls its own content (`overflow` other than `visible`) shows the line
+  inside its padding box only, so a border leaves a gap that wide where the line leaves it.
+- A custom property such as `--pjx-graph-edge-stroke` set on the node reaches the copy too.
+- A transform of the node's that changes without a redraw, as on `:hover`, shifts the stretch
+  until the next one.
 
 ## Positions and persistence
 

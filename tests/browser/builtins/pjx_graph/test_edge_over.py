@@ -507,3 +507,101 @@ def test_a_graph_nested_in_an_asking_node_draws_once_and_keeps_its_own_lines(
             setTimeout(() => done(n), 500); })"""
     )
     assert draws == 0
+
+
+def test_a_layer_something_else_took_over_is_left_alone(page, session):
+    """Fails if the engine keeps writing into an element a morph rewrote into
+    the app's own, or leaves the layer without an id, which is what lets a morph
+    match it to an app element."""
+    _serve(page, session, [_a(), B], [_edge(over="from")])
+    assert page.evaluate(f"() => !!document.querySelector('#a > {OVER}').id")
+
+    page.evaluate(
+        f"""() => {{ const taken = document.querySelector('#a > {OVER}');
+            taken.setAttribute('class', 'icon'); taken.removeAttribute('style');
+            taken.innerHTML = '<circle r="2"></circle>'; }}"""
+    )
+    page.evaluate("() => pjx.graph.get(document.getElementById('g')).drawEdges()")
+    _frames(page)
+
+    assert page.evaluate(
+        "() => { const i = document.querySelector('#a > .icon');"
+        " return [i.getAttribute('style') || '', i.innerHTML]; }"
+    ) == ["", '<circle r="2"></circle>']
+    _aligned(page)
+
+
+def test_a_scrolling_node_gets_no_scroll_room_and_keeps_its_line(page, session):
+    """Fails if the layer sticks out past the padding box, giving the node
+    scrollbars, or stays where it was when the node scrolls."""
+    scrolling = _a().replace(
+        "padding:0;", "padding:0;overflow:auto;border:8px solid #99b;"
+    )
+    _serve(page, session, [scrolling, B], [_edge(over="from")])
+    sizes = "() => { const a = document.getElementById('a'); return [a.scrollWidth - a.clientWidth, a.scrollHeight - a.clientHeight]; }"
+    assert page.evaluate(sizes) == [0, 0]
+    _aligned(page)
+
+    page.evaluate(
+        """() => { const filler = document.createElement('div');
+            filler.style.height = '600px';
+            document.getElementById('a').prepend(filler); }"""
+    )
+    _frames(page)
+    page.evaluate("() => { document.getElementById('a').scrollTop = 120; }")
+    _frames(page)
+
+    _aligned(page)
+
+
+@pytest.mark.parametrize(
+    "rule", ["transform:scale(1.2)", "transform:rotate(3deg)", "zoom:1.25"]
+)
+def test_a_node_with_a_transform_of_its_own_keeps_the_copy_on_its_line(
+    page, session, rule
+):
+    """Fails if the copy is placed by the node's box alone: the node's own
+    scale or turn then applies to it twice."""
+    _serve(page, session, [_a(), B], [_edge(over="from")], css=f"#a{{{rule}}}")
+
+    _aligned(page)
+
+
+def test_icon_styles_of_the_app_do_not_reach_the_copy(page, session):
+    """Fails if a common reset for icons in a node fills, hides or moves the
+    copy."""
+    css = (
+        ".pjx-graph__node svg path{fill:#000}"
+        ".pjx-graph__node svg{display:none;position:static}"
+    )
+    _serve(page, session, [_a(), B], [_edge(over="from")], css=css)
+
+    _aligned(page)
+    assert (
+        page.evaluate(
+            f"() => getComputedStyle(document.querySelector('{OVER} path')).fill"
+        )
+        == "none"
+    )
+
+
+def test_an_app_that_keeps_its_own_element_last_does_not_set_off_endless_draws(
+    page, session
+):
+    """Fails if the engine and an app observer move each other's element for
+    ever."""
+    _serve(page, session, [_a(), B], [_edge(over="from")])
+
+    draws = page.evaluate(
+        """() => new Promise(done => { let n = 0;
+            document.addEventListener('pjx:graph:redraw', () => n++);
+            const a = document.getElementById('a');
+            const badge = document.createElement('span');
+            new MutationObserver(() => {
+                if (a.lastElementChild !== badge) a.append(badge);
+            }).observe(a, { childList: true });
+            a.append(badge);
+            setTimeout(() => done(n), 500); })"""
+    )
+
+    assert draws < 4

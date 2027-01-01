@@ -115,6 +115,12 @@
   pointer-events: none;
 }
 
+/* Two classes, so an app's reset for icons in a node does not fill a line. */
+.pjx-graph__edge-over .pjx-graph__edge,
+.pjx-graph__edge-over .pjx-graph__wire {
+  fill: none;
+}
+
 .pjx-graph__edge-over .pjx-graph__edge[data-pjx-graph-focus] {
   stroke: var(--pjx-graph-edge-focus);
   stroke-width: var(--pjx-graph-edge-focus-width);
