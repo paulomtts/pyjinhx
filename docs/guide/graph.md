@@ -770,6 +770,8 @@ left out, as for `fit()`.
 that has changed size, the same point stays at the centre. A second `reveal()` changes what is
 shown, not where it returns to. If the viewer pans or zooms meanwhile, by hand, by the zoom
 controls or through `fit()` or `zoomBy()`, the view is theirs and `restoreView()` does nothing.
+A press that moves the view by 4 px or less is a click, not a pan. A `reveal()` asked before
+the stage is first framed, as on a page that loads with the drawer open, happens after that.
 
 Neither call writes the stored view, so a page closed meanwhile opens with the earlier one.
 Redraws and resizes move nothing by themselves; call `reveal()` again if what covers the

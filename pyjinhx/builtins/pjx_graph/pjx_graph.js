@@ -311,8 +311,10 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     return d3.zoomIdentity.translate(view.x, view.y).scale(clampScale(view.k, extent));
   }
 
+  // Within the slop a press is allowed: d3 pans by any tremble of the pointer,
+  // and a press that does not move lands a rounding error away.
   function sameView(a, b) {
-    return a.x === b.x && a.y === b.y && a.k === b.k;
+    return a.k === b.k && Math.hypot(a.x - b.x, a.y - b.y) <= DRAG_SLOP;
   }
 
   function attachZoom(root, canvas, viewport, signal) {
@@ -532,6 +534,13 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     })();
   }
 
+  // What was asked of the view before the stage was first framed.
+  function runWaiting(state) {
+    const waiting = state.waiting;
+    state.waiting = null;
+    if (waiting) waiting();
+  }
+
   function createInstance(root, canvas, viewport, plane, view, signal, state) {
     const prefix = 'pjx-graph-edge-' + (++stageCount) + '-';
     // Only the last pass's own elements are cleared, so anything else in the
@@ -732,6 +741,7 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
       if (!state.framed && canvas.clientWidth > 0 && canvas.clientHeight > 0) {
         state.framed = true;
         fit();
+        runWaiting(state);
       }
       drawEdges();
     });
@@ -929,6 +939,11 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         left: free.left + pad, top: free.top + pad,
         right: width - free.right - pad, bottom: height - free.bottom - pad,
       };
+      // The first fit has not run: it would frame over this, so it waits.
+      if (!state.framed) {
+        state.waiting = () => reveal(ids, options);
+        return;
+      }
       if (!boxes.length || room.right <= room.left || room.bottom <= room.top) return;
       const left = Math.min(...boxes.map((b) => b.x));
       const top = Math.min(...boxes.map((b) => b.y));
@@ -962,12 +977,15 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     // Gives back the view from before the first reveal(), unless the person
     // moved it since. A canvas that changed size gets the same centre.
     function restoreView() {
+      state.waiting = null;
       const loan = view.loan;
       if (!loan.from) return;
       const from = loan.from;
+      // A canvas with no size is hidden, not resized.
+      const sized = canvas.clientWidth > 0 && canvas.clientHeight > 0;
       const back = d3.zoomIdentity
-        .translate(from.x + (canvas.clientWidth - loan.width) / 2,
-          from.y + (canvas.clientHeight - loan.height) / 2)
+        .translate(from.x + (sized ? canvas.clientWidth - loan.width : 0) / 2,
+          from.y + (sized ? canvas.clientHeight - loan.height : 0) / 2)
         .scale(from.k);
       glide(back, () => { loan.from = null; });
     }
@@ -2530,6 +2548,7 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         state.framed = canvas.clientWidth > 0 && canvas.clientHeight > 0;
         instance.drawEdges();
         settle(root, canvas, view);
+        if (state.framed) runWaiting(state);
       });
     }
     return instance;

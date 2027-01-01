@@ -339,3 +339,86 @@ def test_a_reveal_asked_during_a_glide_counts_from_where_it_is_heading(page, ses
     page.wait_for_timeout(400)
 
     _shows(page, -32, 0, 1)
+
+
+def test_restoring_on_a_hidden_canvas_puts_the_exact_view_back(page, session):
+    """Fails if a canvas with no size is taken for a resized one, which shifts
+    the view by half its old size."""
+    _serve(page, session)
+    _reveal(page)
+    hide = "d => { document.getElementById('g').style.display = d; }"
+
+    page.evaluate(hide, "none")
+    _restore(page)
+    page.evaluate(hide, "")
+
+    assert _view(page) == pytest.approx([0, 0, 1])
+
+
+@pytest.mark.parametrize("jitter", [0, 2], ids=["no-movement", "a-tremble"])
+def test_a_click_that_trembles_is_not_a_pan(page, session, jitter):
+    """Fails if a press whose pointer barely moves counts as the person moving
+    the view: the borrowed view is then stored and never given back."""
+    _serve(page, session)
+    _reveal(page)
+    revealed = _view(page)
+
+    page.mouse.move(600, 650)
+    page.mouse.down()
+    page.mouse.move(600 + jitter, 650 + jitter)
+    page.mouse.up()
+
+    assert _stored(page) == {"x": 0, "y": 0, "k": 1}
+    assert _view(page) == pytest.approx(revealed, abs=3)
+    _restore(page)
+    assert _view(page) == pytest.approx([0, 0, 1])
+
+
+def _unframed(session, hidden: bool) -> str:
+    """A page whose stage has no stored view; its script reveals at once."""
+    layer = PJXGraphNodes(
+        id="g-nodes", nodes_html=Markup("".join(_node(*n) for n in PAIR))
+    )
+    stage = render(PJXGraph(id="g", nodes=layer), session)
+    wrap = (
+        f'<div id="wrap" style="display:{"none" if hidden else "block"}">{stage}</div>'
+    )
+    return (
+        f"<html><head><style>{CSS}.pjx-graph__canvas{{border:0;width:1366px;"
+        f"height:712px}}</style></head><body style='margin:0'>{wrap}"
+        f"<script>{ASSET}</script></body></html>"
+    )
+
+
+REVEAL_NOW = """() => pjx.graph.mount(document.getElementById('g'))
+    .reveal(['a', 'b'], { free: { right: 420 }, pad: 28 })"""
+
+
+@pytest.mark.parametrize("hidden", [False, True], ids=["at-mount", "when-shown"])
+def test_a_reveal_asked_before_the_first_fit_happens_after_it(page, session, hidden):
+    """Fails if the first fit runs over an earlier reveal: the nodes end up under
+    whatever covers the canvas."""
+    html = _unframed(session, hidden)
+    call = "document.getElementById('wrap').style.display = 'block';" if hidden else ""
+    html = html.replace(
+        "</body>",
+        f"<script>window.go = () => {{ {call} ({REVEAL_NOW})(); }};"
+        f"{'' if hidden else 'go();'}</script></body>",
+    )
+    page.emulate_media(reduced_motion="reduce")
+    page.set_viewport_size({"width": 1800, "height": 900})
+    page.route(URL, lambda route: route.fulfill(body=html, content_type="text/html"))
+    page.goto(URL)
+    if hidden:
+        page.wait_for_selector("#g[data-pjx-graph-ready]", state="attached")
+        page.evaluate("() => go()")
+    page.wait_for_selector("#g[data-pjx-graph-ready]")
+    page.wait_for_timeout(200)
+
+    x, y, k = _view(page)
+    assert k <= (1366 - 420 - 56) / 1200 + 0.0002
+    assert x + k * 60 >= 27.9 and x + k * 1260 <= 1366 - 420 - 27.9
+
+    _restore(page)
+    fitted = _view(page)
+    assert fitted[0] + fitted[2] * 1260 > 1366 - 420
