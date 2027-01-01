@@ -443,6 +443,8 @@ The instance from `mount()`/`get()` has:
 | `reconcile()` | Places nodes whose `data-x`/`data-y` changed, grows each group to hold its members, and redraws every edge, as a swap does. Held while a drag, wire or resize is in progress. |
 | `setPositions(positions)` | Places nodes from an object of `{x, y}` by node id, in world pixels, exactly as given, also while a gesture is held. A group carries its members by the same distance, as a tab drag does, except a member with its own entry. Ids that name none of this stage's nodes are skipped. With a `storage_key`, each moved node that has a server position is stored as a drop is, a resized group keeping its size. Membership is not judged and no group grows. Redraws the edges once (one `redraw`) when something moved; fires no `move`, `group:*`, `rendered` or selection event. Returns `undefined`. Throws, changing nothing, when `positions` is not an object or any entry, known or not, lacks a finite `x` and `y`. |
 | `hasSavedView()` | `true` when the stage has a `storage_key` and its browser record holds a usable pan/zoom view now, from an earlier visit or from the end of a pan or zoom; `false` otherwise. Never throws. |
+| `reveal(ids, {free, pad})` | Shows those nodes in the uncovered part of the canvas, for a while. See [Bringing nodes into view](#bringing-nodes-into-view). |
+| `restoreView()` | Gives back the view from before the first `reveal()`. |
 | `box(id)` | `{x, y, width, height}` of node `id` in world pixels, or `null`. |
 | `inAnchor(id)` | `{x, y}` where edges enter node `id`, or `null`. |
 | `outAnchor(id, port)` | `{x, y}` where edges leave node `id` from `port`, or `null`. |
@@ -734,11 +736,44 @@ the node and draws copies of those edges into it. What follows from that:
 - Content in the node with a positive `z-index` paints over the line. To put the line above it,
   give the node `isolation: isolate` and the copy layer a larger `z-index`.
 - The layer becomes the node's `:last-child`.
+- The copy carries the edge's label too. An app that takes the labels out of the edge plane
+  and sets its own words hides the copied one with
+  `.pjx-graph__edge-over .pjx-graph__edge-label { display: none }`.
 - A node that clips or scrolls its own content (`overflow` other than `visible`) shows the line
   inside its padding box only, so a border leaves a gap that wide where the line leaves it.
 - A custom property such as `--pjx-graph-edge-stroke` set on the node reaches the copy too.
 - A transform of the node's that changes without a redraw, as on `:hover`, shifts the stretch
   until the next one.
+
+## Bringing nodes into view
+
+When something covers part of the canvas, such as a drawer, an app can move the view for as
+long as it is there:
+
+```js
+const graph = pjx.graph.get(document.getElementById("pipeline"));
+graph.reveal(["fetch", "store"], { free: { right: 420 }, pad: 28 });
+graph.restoreView();
+```
+
+`free` is how many screen pixels are covered on each side (`top`, `right`, `bottom`, `left`;
+each 0 when left out). `pad` is the room kept around the nodes inside what is left, 48 when
+left out, as for `fit()`.
+
+- Nodes already inside the uncovered part: nothing moves.
+- Nodes that fit it at the present scale: the view slides by the least each axis needs.
+- Nodes that do not: the view zooms out just enough and centres them. It never zooms in, and
+  never goes below `scale_min`; there they are centred.
+- An id that is not a shown node of the stage is left out. With none left, nothing moves.
+
+`restoreView()` returns the exact x, y and scale from before the first `reveal()`; on a canvas
+that has changed size, the same point stays at the centre. A second `reveal()` changes what is
+shown, not where it returns to. If the viewer pans or zooms meanwhile, by hand, by the zoom
+controls or through `fit()` or `zoomBy()`, the view is theirs and `restoreView()` does nothing.
+
+Neither call writes the stored view, so a page closed meanwhile opens with the earlier one.
+Redraws and resizes move nothing by themselves; call `reveal()` again if what covers the
+canvas changes. The move takes about 200 ms, none with `prefers-reduced-motion`.
 
 ## Positions and persistence
 

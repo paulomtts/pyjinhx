@@ -2021,6 +2021,7 @@ The stage also offers:
 - `PJXGraphControls` takes `zoom_in_icon`, `zoom_out_icon`, `fit_icon` and `extra`; `PJXGraphSidePanel` takes `back_icon` and `close_icon` ([PJXGraphControls](guide/graph.md#pjxgraphcontrols), [PJXGraphSidePanel](guide/graph.md#pjxgraphsidepanel)).
 - `data-pjx-graph-no-select` on a control inside a node keeps a click on it from selecting the node ([Interaction](guide/graph.md#interaction)).
 - `pjx:graph:redraw` fires after each drawing of the edges, and `pjx:graph:deselect` carries `{reason}` ([Event list](guide/graph.md#event-list)).
+- Instances have `reveal(ids, {free, pad})` and `restoreView()`, which show given nodes beside a covering element and go back ([guide](guide/graph.md#bringing-nodes-into-view)).
 - Instances have `selectEdge(id)`, `setPositions(positions)` and `hasSavedView()` ([`window.pjx.graph`](guide/graph.md#windowpjxgraph)).
 
 Every prop, event, persistence rule and update shape is in the [Graph guide](guide/graph.md).

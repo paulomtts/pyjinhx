@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `graph.reveal(ids, {free, pad})` shows given nodes in the part of the canvas nothing covers,
+  sliding at the present scale when they fit and zooming out only when they cannot, and
+  `graph.restoreView()` gives the earlier view back. Neither is stored, and a view the
+  viewer moved meanwhile is left alone. See
+  [Bringing nodes into view](docs/guide/graph.md#bringing-nodes-into-view).
+
 ## 1.25.0 — A graph line over its own end node (2027-01-01)
 
 ### Added
