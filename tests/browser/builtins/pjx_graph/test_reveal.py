@@ -415,7 +415,7 @@ def test_a_reveal_asked_before_the_first_fit_happens_after_it(page, session, hid
     page.wait_for_selector("#g[data-pjx-graph-ready]")
     page.wait_for_timeout(200)
 
-    x, y, k = _view(page)
+    x, _, k = _view(page)
     assert k <= (1366 - 420 - 56) / 1200 + 0.0002
     assert x + k * 60 >= 27.9 and x + k * 1260 <= 1366 - 420 - 27.9
 

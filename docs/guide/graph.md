@@ -772,6 +772,7 @@ shown, not where it returns to. If the viewer pans or zooms meanwhile, by hand, 
 controls or through `fit()` or `zoomBy()`, the view is theirs and `restoreView()` does nothing.
 A press that moves the view by 4 px or less is a click, not a pan. A `reveal()` asked before
 the stage is first framed, as on a page that loads with the drawer open, happens after that.
+On a hidden stage that already has a stored view, `reveal()` does nothing: call it once shown.
 
 Neither call writes the stored view, so a page closed meanwhile opens with the earlier one.
 Redraws and resizes move nothing by themselves; call `reveal()` again if what covers the
