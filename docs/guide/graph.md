@@ -707,7 +707,9 @@ Edges lie under the nodes, so an edge that starts at a handle inside a node is h
 leaves that node. An edge can ask to be drawn over one or both of its own end nodes:
 
 ```python
-PJXGraphEdges(edges=[{"id": "e1", "from": "flow", "port": "step", "to": "table", "over": "from"}])
+PJXGraphEdges(
+    edges=[{"id": "e1", "from": "flow", "port": "step", "to": "table", "over": "from"}]
+)
 ```
 
 For a wire being dragged, the handle asks instead:
