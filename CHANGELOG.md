@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.26.0 — Bring nodes into view and back (2027-01-01)
 
 ### Added
 - `graph.reveal(ids, {free, pad})` shows given nodes in the part of the canvas nothing covers,
