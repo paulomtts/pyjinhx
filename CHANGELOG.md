@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.25.0 — A graph line over its own end node (2027-01-01)
 
 ### Added
 - A graph edge can be drawn over its own end node: `over` in `PJXGraphEdges` (`"from"`,
