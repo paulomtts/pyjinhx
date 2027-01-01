@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- A graph edge can be drawn over its own end node: `over` in `PJXGraphEdges` (`"from"`,
+  `"to"` or `"both"`), written on the edge span as `data-over`. Only the stretch inside that
+  node is drawn above it, still under every node stacked in front, and it takes no press. A
+  wire dragged from an out-port carrying `data-over` does the same. A graph that does not
+  ask draws as before. See
+  [A line drawn over its own end node](docs/guide/graph.md#a-line-drawn-over-its-own-end-node).
+
 ## 1.24.0 — Graph keyboard edges and icons (2026-12-29)
 
 ### Added

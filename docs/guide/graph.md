@@ -186,6 +186,7 @@ draws the visible edges in the SVG edge plane. Nothing in this layer is visible 
 | `state` | no | A single class token. The drawn edge gets `pjx-graph__edge--<state>`. A state with whitespace in it gets no class. |
 | `label` | no | Text drawn along the edge. Always shown as text, never markup. |
 | `aria_label` | no | The edge's accessible name on a stage with `focusable_edges=True`. Free text like `label`: shown as text, never markup, and it may contain a double quote. Written as `data-aria-label` only when set. |
+| `over` | no | `"from"`, `"to"` or `"both"`: the end nodes the edge is [drawn over](#a-line-drawn-over-its-own-end-node). Written as `data-over` only when set. Any other value raises a `pydantic.ValidationError`. |
 
 To draw labels upright on the middle of each edge instead of along it, pass `edge_labels="horizontal"` to the `PJXGraph`.
 
@@ -700,6 +701,40 @@ stage.addEventListener("pjx:graph:group:leave", (event) => {
 [Events and JavaScript API](#events-and-javascript-api); the classes and attributes are in
 [DOM contract](#dom-contract).
 
+## A line drawn over its own end node
+
+Edges lie under the nodes, so an edge that starts at a handle inside a node is hidden until it
+leaves that node. An edge can ask to be drawn over one or both of its own end nodes:
+
+```python
+PJXGraphEdges(edges=[{"id": "e1", "from": "flow", "port": "step", "to": "table", "over": "from"}])
+```
+
+For a wire being dragged, the handle asks instead:
+
+```html
+<span class="pjx-graph__port" data-pjx-graph-port="out" data-port="step" data-over></span>
+```
+
+- Only the stretch inside that node's box is drawn above it. Every node stacked in front of the
+  node, by `z-index` or by DOM order, still covers it.
+- The stretch shows the edge's state, selection, focus and label. It takes no press.
+- A group needs nothing: edges already paint over its box. An end folded into a collapsed group
+  is drawn on the group as usual.
+
+The engine puts an `<svg class="pjx-graph__edge-over" aria-hidden="true">` as the last child of
+the node and draws copies of those edges into it. What follows from that:
+
+- An asking edge is two elements: `.pjx-graph__edge[data-edge-id]` matches the one in the edge
+  plane and its copy. Only the plane's is focusable and named.
+- CSS of yours scoped under `.pjx-graph__edge-plane`, or on `.pjx-graph__edge:focus-visible`,
+  does not reach the copy. Style the class itself, and `[data-pjx-graph-focus]` for focus.
+- Content in the node with a positive `z-index` paints over the line. To put the line above it,
+  give the node `isolation: isolate` and the copy layer a larger `z-index`.
+- The layer becomes the node's `:last-child`.
+- A node that is itself a scroll container scrolls the layer with its content; scroll an element
+  inside the node instead.
+
 ## Positions and persistence
 
 A node shows at its server `data-x`/`data-y` unless the user dropped it somewhere else. With a
@@ -980,6 +1015,7 @@ These classes, attributes, events and states are versioned API.
 | `.pjx-graph__canvas` | The clipped, gridded surface that takes the gestures |
 | `.pjx-graph__viewport` | The pan/zoom transform target |
 | `.pjx-graph__edge-plane` | The SVG the engine draws edges into |
+| `.pjx-graph__edge-over` | The layer inside an end node that an edge or a held wire is [drawn over](#a-line-drawn-over-its-own-end-node) |
 | `.pjx-graph__nodes` | Node layer root |
 | `.pjx-graph__node` | Node card root |
 | `.pjx-graph__node-icon`, `.pjx-graph__node-body`, `.pjx-graph__node-eyebrow`, `.pjx-graph__node-title`, `.pjx-graph__node-summary`, `.pjx-graph__node-ports` | Node parts |
@@ -1032,6 +1068,9 @@ These classes, attributes, events and states are versioned API.
 | `data-pjx-graph-edge` | Edge span | Marks one edge. |
 | `data-edge-id`, `data-from`, `data-to`, `data-port`, `data-to-port`, `data-state`, `data-label` | Edge span | The edge's fields. Drawn paths repeat `data-edge-id`, and the visible path also `data-from`, `data-to`, `data-state`. |
 | `data-aria-label` | Edge span | The edge's `aria_label`. Present only when set. |
+| `data-over` | Edge span | The edge's `over`. Present only when set. |
+| `data-over` | Out-port handle | Set by the app: a wire dragged from this handle is drawn over its node. |
+| `data-pjx-graph-focus` | Copied edge path | Set by the engine on the copy of the keyboard-focused edge. |
 | `tabindex="0"`, `role="button"`, `aria-label`, `aria-pressed` | Visible edge path | Written by the engine when the stage root has `data-pjx-graph-focusable-edges` and the edge id is not empty. `aria-label` is the span's `data-aria-label`, else its `data-label`, else `Edge from <from> to <to>`. `aria-pressed` is `"true"` while the edge is selected and `"false"` otherwise. |
 | `aria-hidden="true"` | Hit path, edge label, wire | Written by the engine when the stage root has `data-pjx-graph-focusable-edges`, so only the visible path is announced. |
 | `data-pjx-graph-wiring` | Stage root | Present while a wire is held, set to its kind. |

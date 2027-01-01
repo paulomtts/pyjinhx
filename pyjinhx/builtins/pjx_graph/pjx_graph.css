@@ -98,6 +98,28 @@
   pointer-events: none;
 }
 
+/* Copies of the lines that asked to be drawn over an end node, inside that
+   node: its box clips them and whatever is stacked above the node covers them.
+   They take no press, so what the node holds stays usable. */
+.pjx-graph__edge-over {
+  position: absolute;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.pjx-graph__edge-over * {
+  pointer-events: none;
+}
+
+.pjx-graph__edge-over .pjx-graph__edge[data-pjx-graph-focus] {
+  stroke: var(--pjx-graph-edge-focus);
+  stroke-width: var(--pjx-graph-edge-focus-width);
+}
+
 /* No per-state rules: .pjx-graph__edge--<state> is the app's hook. */
 .pjx-graph__edge-label {
   fill: var(--pjx-graph-edge-label-color);

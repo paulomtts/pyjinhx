@@ -8,18 +8,21 @@ from pyjinhx.components.base import (
 )
 
 _EDGE_KEYS = frozenset(
-    {"id", "from", "to", "port", "to_port", "state", "label", "aria_label"}
+    {"id", "from", "to", "port", "to_port", "state", "label", "aria_label", "over"}
 )
+_OVER = frozenset({"", "from", "to", "both"})
 
 
 class PJXGraphEdges(BaseComponent):
     """The edge layer of a :class:`PJXGraph`: one hidden ``span`` per edge.
 
     Each edge is a dict with ``id``, ``from`` and ``to`` (required) and
-    optional ``port``, ``to_port``, ``state``, ``label`` and ``aria_label``.
+    optional ``port``, ``to_port``, ``state``, ``label``, ``aria_label`` and
+    ``over`` (``"from"``, ``"to"`` or ``"both"``: the end nodes the edge is
+    drawn over).
     The graph engine reads the spans' ``data-*`` attributes and draws the
-    edges; nothing here is visible. ``to_port`` and ``aria_label`` are written
-    only when set, so an edge without them renders as it always did.
+    edges; nothing here is visible. ``to_port``, ``aria_label`` and ``over`` are
+    written only when set, so an edge without them renders as it always did.
     ``aria_label`` is free text, like ``label``: the edge's accessible name on
     a stage with ``focusable_edges``.
     Apps subclass it to make the layer reactive.
@@ -43,6 +46,8 @@ class PJXGraphEdges(BaseComponent):
                     raise ValueError(f"edge {key!r} is required and must not be empty")
             for key in ("id", "from", "to", "port", "to_port", "state"):
                 validate_attr_value(edge.get(key, ""))
+            if edge.get("over", "") not in _OVER:
+                raise ValueError("edge over must be 'from', 'to' or 'both'")
             if edge["id"] in seen:
                 raise ValueError(f"duplicate edge id {edge['id']!r}")
             seen.add(edge["id"])

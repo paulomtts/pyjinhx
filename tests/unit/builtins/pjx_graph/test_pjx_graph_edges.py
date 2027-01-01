@@ -337,3 +337,21 @@ def test_exported_from_the_builtins_namespace():
         "PJXGraphNode",
     ]
     assert builtins.PJXGraphEdges is PJXGraphEdges
+
+
+@pytest.mark.parametrize("over", ["from", "to", "both"])
+def test_an_edge_asking_to_be_drawn_over_an_end_says_so_on_its_span(session, over):
+    """Fails if over is refused or not written as data-over."""
+    assert f' data-over="{over}"></span>' in _html(session, {**EDGE, "over": over})
+
+
+def test_an_edge_that_does_not_ask_renders_without_data_over(session):
+    """Fails if the attribute is written empty, changing every edge's markup."""
+    assert "data-over" not in _html(session, EDGE)
+    assert "data-over" not in _html(session, {**EDGE, "over": ""})
+
+
+def test_any_other_word_for_over_is_refused():
+    """Fails if a misspelt value is written and silently draws nothing."""
+    with pytest.raises(ValidationError, match="over must be"):
+        _edges({**EDGE, "over": "start"})
