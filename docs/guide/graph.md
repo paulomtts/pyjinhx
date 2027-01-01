@@ -734,9 +734,6 @@ the node and draws copies of those edges into it. What follows from that:
 - Content in the node with a positive `z-index` paints over the line. To put the line above it,
   give the node `isolation: isolate` and the copy layer a larger `z-index`.
 - The layer becomes the node's `:last-child`.
-- The copy carries the edge's label too. An app that takes the labels out of the edge plane
-  and sets its own words hides the copied one with
-  `.pjx-graph__edge-over .pjx-graph__edge-label { display: none }`.
 - A node that clips or scrolls its own content (`overflow` other than `visible`) shows the line
   inside its padding box only, so a border leaves a gap that wide where the line leaves it.
 - A custom property such as `--pjx-graph-edge-stroke` set on the node reaches the copy too.
