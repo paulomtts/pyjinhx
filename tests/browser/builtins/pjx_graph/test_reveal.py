@@ -509,14 +509,14 @@ def test_nodes_too_big_for_the_scale_are_centred_smaller(page, session):
 
 
 @pytest.mark.parametrize(
-    ("width", "k"), [(890.4, 1), (891, 890 / 891)], ids=["half-a-pixel", "a-pixel"]
+    ("right", "k"), [(420.4, 1), (421, 889 / 890)], ids=["under-half", "a-pixel"]
 )
-def test_half_a_pixel_over_the_room_still_gets_the_scale(page, session, width, k):
-    """Fails if a window sized to the room is shrunk by a rounding error, or a
-    node really too wide is not."""
-    _serve(page, session, [("w1", 500, 300, width, 400)], PANNED)
+def test_half_a_pixel_over_the_room_still_gets_the_scale(page, session, right, k):
+    """Fails if a window sized to the room is shrunk by a fraction of a pixel,
+    or a node really too wide is not."""
+    _serve(page, session, WINDOW, PANNED)
 
-    _at(page, k=1)
+    _at(page, free={"right": right}, k=1)
 
     assert _view(page)[2] == (1 if k == 1 else pytest.approx(k, abs=1e-5))
 
@@ -697,13 +697,14 @@ def test_a_stage_inside_a_revealed_node_keeps_its_view(page, session):
     assert page.evaluate(read) == before
 
 
-def test_a_scale_and_hold_asked_before_the_first_fit_are_kept(page, session):
-    """Fails if the waiting reveal loses its options."""
-    ask = """pjx.graph.mount(document.getElementById('g')).reveal(['a', 'b'],
-        { free: { right: 420 }, pad: 28, k: 0.5, hold: true });"""
-    html = _unframed(session, False).replace(
-        "</body>", f"<script>{ask}</script></body>"
-    )
+@pytest.mark.parametrize("later", ["", "graph.reveal(['a', 'b'], room);"])
+def test_a_scale_and_hold_asked_before_the_first_fit_are_kept(page, session, later):
+    """Fails if the waiting reveal loses its options, or a second one that does
+    not name them drops the first one's."""
+    ask = f"""const graph = pjx.graph.mount(document.getElementById('g'));
+        const room = {{ free: {{ right: 420 }}, pad: 28 }};
+        graph.reveal(['a'], {{ ...room, k: 0.5, hold: true }}); {later}"""
+    html = _unframed(session, False).replace("</body>", f"<script>{ask}</script></body>")
     page.emulate_media(reduced_motion="reduce")
     page.set_viewport_size({"width": 1800, "height": 900})
     page.route(URL, lambda route: route.fulfill(body=html, content_type="text/html"))

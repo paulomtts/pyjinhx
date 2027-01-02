@@ -923,8 +923,8 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     }
 
     // Shows the named nodes in the part of the canvas nothing covers, until
-    // restoreView(). Slides at the present scale by the least each axis needs;
-    // only nodes too big for that part zoom it out, centred there.
+    // restoreView(). Slides by the least each axis needs, at the present scale
+    // or at k; nodes too big for that part zoom out, centred there.
     function reveal(ids, options) {
       if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) {
         throw new Error('pjx.graph.reveal: expected an array of node ids');
@@ -953,8 +953,15 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         right: width - free.right - pad, bottom: height - free.bottom - pad,
       };
       // The first fit has not run: it would frame over this, so it waits.
+      // Only the last one waits, so it takes on a k and hold asked earlier.
       if (!state.framed) {
-        state.waiting = () => reveal(ids, options);
+        const earlier = (state.waiting && state.waiting.options) || {};
+        const kept = Object.assign({}, options, {
+          k: scale === undefined ? earlier.k : scale,
+          hold: hold || earlier.hold,
+        });
+        state.waiting = () => reveal(ids, kept);
+        state.waiting.options = kept;
         return;
       }
       if (!boxes.length || room.right <= room.left || room.bottom <= room.top) return;
@@ -970,7 +977,6 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         loan.set = now;
         loan.width = width;
         loan.height = height;
-        loan.held = false;
       }
       loan.held = loan.held || hold === true;
       const wide = Math.max(1, right - left);

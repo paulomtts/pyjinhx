@@ -776,7 +776,8 @@ viewer pans and zooms:
 graph.reveal(["write"], { free: { right: 420 }, pad: 28, k: 1, hold: true });
 ```
 
-- `k` is a number above 0, kept within `scale_min` and `scale_max`.
+- `k` is a number above 0, kept within `scale_min` and `scale_max`. Any other `k`, and a
+  `hold` that is not `true` or `false`, throws.
 - The middle of the nodes stays where it is on the screen while the scale changes, then the view
   slides by the least each axis needs.
 - Nodes that do not fit at `k` are shown smaller and centred. Half a pixel over still counts
