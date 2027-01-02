@@ -320,8 +320,11 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
   function attachZoom(root, canvas, viewport, signal) {
     // The view reveal() borrowed: from is what to give back, with the canvas
     // size it was seen at; set is what the engine last put on screen. from is
-    // null when nothing is borrowed.
-    const loan = { from: null, width: 0, height: 0, set: null, heading: null, frame: 0 };
+    // null when nothing is borrowed. held keeps the loan through the person's
+    // own moves.
+    const loan = {
+      from: null, width: 0, height: 0, set: null, heading: null, frame: 0, held: false,
+    };
     const extent = scaleExtent(root);
     const storageKey = root.getAttribute('data-pjx-graph-storage-key');
     const key = storageKey ? 'pjx-graph:' + storageKey : null;
@@ -335,9 +338,11 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
             || isOwnGroupBox(event.target, root))))
       .on('zoom', (event) => {
         paint(root, viewport, event.transform);
-        // A view the engine did not set is the person's: nothing to give back.
+        // A view the engine did not set is the person's: it stops a glide, and
+        // unless the loan is held there is nothing left to give back.
         if (loan.from && !sameView(event.transform, loan.set)) {
-          loan.from = null;
+          if (loan.held) loan.set = event.transform;
+          else loan.from = null;
           loan.heading = null;
           cancelAnimationFrame(loan.frame);
         }
@@ -918,8 +923,8 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     }
 
     // Shows the named nodes in the part of the canvas nothing covers, until
-    // restoreView(). Slides at the present scale by the least each axis needs;
-    // only nodes too big for that part zoom it out, centred there.
+    // restoreView(). Slides by the least each axis needs, at the present scale
+    // or at k; nodes too big for that part zoom out, centred there.
     function reveal(ids, options) {
       if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) {
         throw new Error('pjx.graph.reveal: expected an array of node ids');
@@ -930,6 +935,14 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         free[side] = amount(given[side] === undefined ? 0 : given[side], 'free.' + side);
       });
       const pad = amount(options && options.pad !== undefined ? options.pad : FIT_PAD, 'pad');
+      const scale = options ? options.k : undefined;
+      if (scale !== undefined && !(Number.isFinite(scale) && scale > 0)) {
+        throw new Error('pjx.graph.reveal: k must be a number above 0');
+      }
+      const hold = options ? options.hold : undefined;
+      if (hold !== undefined && typeof hold !== 'boolean') {
+        throw new Error('pjx.graph.reveal: hold must be true or false');
+      }
       const boxes = ids.map(findNode)
         .filter((node) => node && node.getClientRects().length > 0)
         .map(boxOf);
@@ -940,8 +953,15 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         right: width - free.right - pad, bottom: height - free.bottom - pad,
       };
       // The first fit has not run: it would frame over this, so it waits.
+      // Only the last one waits, so it takes on a k and hold asked earlier.
       if (!state.framed) {
-        state.waiting = () => reveal(ids, options);
+        const earlier = (state.waiting && state.waiting.options) || {};
+        const kept = Object.assign({}, options, {
+          k: scale === undefined ? earlier.k : scale,
+          hold: hold || earlier.hold,
+        });
+        state.waiting = () => reveal(ids, kept);
+        state.waiting.options = kept;
         return;
       }
       if (!boxes.length || room.right <= room.left || room.bottom <= room.top) return;
@@ -958,14 +978,23 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
         loan.width = width;
         loan.height = height;
       }
-      const fits = Math.min((room.right - room.left) / Math.max(1, right - left),
-        (room.bottom - room.top) / Math.max(1, bottom - top));
-      let k = now.k;
+      loan.held = loan.held || hold === true;
+      const wide = Math.max(1, right - left);
+      const tall = Math.max(1, bottom - top);
+      const roomWidth = room.right - room.left;
+      const roomHeight = room.bottom - room.top;
+      const fits = Math.min(roomWidth / wide, roomHeight / tall);
+      let k = scale === undefined ? now.k : clampScale(scale, view.extent);
+      // Nodes sized to the room can be a rounding error over it.
+      const over = scale === undefined ? 0 : 0.5;
       let x;
       let y;
-      if (fits >= k) {
-        x = now.x + slideInto(now.x + k * left, now.x + k * right, room.left, room.right);
-        y = now.y + slideInto(now.y + k * top, now.y + k * bottom, room.top, room.bottom);
+      if (k * wide <= roomWidth + over && k * tall <= roomHeight + over) {
+        // A new scale is taken about the middle of the nodes, which stays put.
+        const atX = now.x + (now.k - k) * (left + right) / 2;
+        const atY = now.y + (now.k - k) * (top + bottom) / 2;
+        x = atX + slideInto(atX + k * left, atX + k * right, room.left, room.right);
+        y = atY + slideInto(atY + k * top, atY + k * bottom, room.top, room.bottom);
       } else {
         k = clampScale(fits, view.extent);
         x = (room.left + room.right) / 2 - k * (left + right) / 2;
@@ -975,11 +1004,13 @@ var __pjxD3=(()=>{var tn=Object.defineProperty;var Qe=Object.getOwnPropertyDescr
     }
 
     // Gives back the view from before the first reveal(), unless the person
-    // moved it since. A canvas that changed size gets the same centre.
+    // moved it since and the loan was not held. A canvas that changed size gets the same centre.
     function restoreView() {
       state.waiting = null;
       const loan = view.loan;
       if (!loan.from) return;
+      // On its way back the view is the person's again.
+      loan.held = false;
       const from = loan.from;
       // A canvas with no size is hidden, not resized.
       const sized = canvas.clientWidth > 0 && canvas.clientHeight > 0;
