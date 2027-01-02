@@ -443,7 +443,7 @@ The instance from `mount()`/`get()` has:
 | `reconcile()` | Places nodes whose `data-x`/`data-y` changed, grows each group to hold its members, and redraws every edge, as a swap does. Held while a drag, wire or resize is in progress. |
 | `setPositions(positions)` | Places nodes from an object of `{x, y}` by node id, in world pixels, exactly as given, also while a gesture is held. A group carries its members by the same distance, as a tab drag does, except a member with its own entry. Ids that name none of this stage's nodes are skipped. With a `storage_key`, each moved node that has a server position is stored as a drop is, a resized group keeping its size. Membership is not judged and no group grows. Redraws the edges once (one `redraw`) when something moved; fires no `move`, `group:*`, `rendered` or selection event. Returns `undefined`. Throws, changing nothing, when `positions` is not an object or any entry, known or not, lacks a finite `x` and `y`. |
 | `hasSavedView()` | `true` when the stage has a `storage_key` and its browser record holds a usable pan/zoom view now, from an earlier visit or from the end of a pan or zoom; `false` otherwise. Never throws. |
-| `reveal(ids, {free, pad})` | Shows those nodes in the uncovered part of the canvas, for a while. See [Bringing nodes into view](#bringing-nodes-into-view). |
+| `reveal(ids, {free, pad, k, hold})` | Shows those nodes in the uncovered part of the canvas, for a while. See [Bringing nodes into view](#bringing-nodes-into-view). |
 | `restoreView()` | Gives back the view from before the first `reveal()`. |
 | `box(id)` | `{x, y, width, height}` of node `id` in world pixels, or `null`. |
 | `inAnchor(id)` | `{x, y}` where edges enter node `id`, or `null`. |
@@ -762,14 +762,35 @@ left out, as for `fit()`.
 
 - Nodes already inside the uncovered part: nothing moves.
 - Nodes that fit it at the present scale: the view slides by the least each axis needs.
-- Nodes that do not: the view zooms out just enough and centres them. It never zooms in, and
-  never goes below `scale_min`; there they are centred.
-- An id that is not a shown node of the stage is left out. With none left, nothing moves.
+- Nodes that do not: the view zooms out just enough and centres them. Without `k` it never
+  zooms in. It never goes below `scale_min`; there they are centred.
+- An id that is not a shown node of the stage is left out. With none left, or with no uncovered
+  room, nothing moves and nothing is borrowed.
+
+### At a scale of your own
+
+`k` shows the nodes at that scale, in one move. `hold: true` keeps the way back while the
+viewer pans and zooms:
+
+```js
+graph.reveal(["write"], { free: { right: 420 }, pad: 28, k: 1, hold: true });
+```
+
+- `k` is a number above 0, kept within `scale_min` and `scale_max`.
+- The middle of the nodes stays where it is on the screen while the scale changes, then the view
+  slides by the least each axis needs.
+- Nodes that do not fit at `k` are shown smaller and centred. Half a pixel over still counts
+  as fitting, so nodes sized to the room get exactly `k`.
+- A later `reveal()` without `k` works at the scale shown then.
+- With `hold: true`, a pan or zoom meanwhile, through `fit()` and `zoomBy()` too, no longer
+  ends the loan: `restoreView()` still returns the first view, and that stays the stored one.
+  Once one `reveal()` asked for it, it lasts until `restoreView()` is called.
 
 `restoreView()` returns the exact x, y and scale from before the first `reveal()`; on a canvas
 that has changed size, the same point stays at the centre. A second `reveal()` changes what is
-shown, not where it returns to. If the viewer pans or zooms meanwhile, by hand, by the zoom
-controls or through `fit()` or `zoomBy()`, the view is theirs and `restoreView()` does nothing.
+shown, not where it returns to. Without `hold`, if the viewer pans or zooms meanwhile, by hand,
+by the zoom controls or through `fit()` or `zoomBy()`, the view is theirs and `restoreView()`
+does nothing.
 A press that moves the view by 4 px or less is a click, not a pan. A `reveal()` asked before
 the stage is first framed, as on a page that loads with the drawer open, happens after that.
 On a hidden stage that already has a stored view, `reveal()` does nothing: call it once shown.

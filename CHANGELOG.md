@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `graph.reveal()` takes `k`, the scale to show the nodes at, and `hold: true`, with which a
+  pan or zoom meanwhile no longer ends the way back: `restoreView()` still gives the first
+  view. See [At a scale of your own](docs/guide/graph.md#at-a-scale-of-your-own).
+
 ## 1.26.0 — Bring nodes into view and back (2027-01-01)
 
 ### Added

@@ -31,11 +31,13 @@ APART = [("a", 420, 110, 700, 262), ("b", 1360, 60, 250, 214)]
 RIGHT = {"right": 420}
 
 
-def _node(node_id: str, x: float, y: float, width: float, height: float) -> str:
+def _node(
+    node_id: str, x: float, y: float, width: float, height: float, content: str = ""
+) -> str:
     return (
         f'<div id="{node_id}" class="pjx-graph__node" data-node-id="{node_id}"'
         f' data-x="{x}" data-y="{y}" style="box-sizing:border-box;width:{width}px;'
-        f'height:{height}px;border:0;padding:0"></div>'
+        f'height:{height}px;border:0;padding:0">{content}</div>'
     )
 
 
@@ -422,3 +424,322 @@ def test_a_reveal_asked_before_the_first_fit_happens_after_it(page, session, hid
     _restore(page)
     fitted = _view(page)
     assert fitted[0] + fitted[2] * 1260 > 1366 - 420
+
+
+# 890 by 656 is the whole room with RIGHT and pad 28: x 28 to 918, y 28 to 684.
+WINDOW = [("w1", 500, 300, 890, 656), ("a", 60, 110, 700, 262)]
+SMALL = [("a", 400, 300, 200, 100)]
+PANNED = (-200, 50, 0.6)
+
+
+def _at(page: Page, ids=("w1",), pad=28, **options) -> None:
+    page.evaluate(
+        """([ids, options]) => pjx.graph.get(document.getElementById('g'))
+            .reveal(ids, options)""",
+        [list(ids), {"free": RIGHT, "pad": pad, **options}],
+    )
+
+
+def _near(page: Page, x: float, y: float, k: float) -> None:
+    got = _view(page)
+    assert got[:2] == pytest.approx([x, y], abs=0.5)
+    assert got[2] == pytest.approx(k, abs=0.001)
+
+
+def _exact(page: Page, view) -> None:
+    assert _view(page) == pytest.approx(list(view), abs=1e-4)
+
+
+def _drag(page: Page) -> None:
+    """A pan that starts under the window, which covers where _pan presses."""
+    page.mouse.move(600, 700)
+    page.mouse.down()
+    page.mouse.move(560, 670, steps=4)
+    page.mouse.up()
+
+
+@pytest.mark.parametrize("reduced", [True, False], ids=["jumps", "glides"])
+def test_a_scale_is_reached_with_the_nodes_in_the_free_part(page, session, reduced):
+    """Fails if k is ignored, the nodes miss the room, the view does not come
+    back exactly, or the borrowed view is stored."""
+    _serve(page, session, WINDOW, PANNED, reduced=reduced)
+
+    _at(page, k=1)
+    page.wait_for_timeout(400)
+    _near(page, -472, -272, 1)
+    assert _view(page)[2] == 1
+    assert _stored(page) == dict(zip("xyk", PANNED, strict=True))
+
+    _restore(page)
+    page.wait_for_timeout(400)
+    _exact(page, PANNED)
+    assert _stored(page) == dict(zip("xyk", PANNED, strict=True))
+
+
+@pytest.mark.parametrize(
+    ("asked", "shown"),
+    [
+        (1, (0, 10, 1)),
+        (10, (-500, -340, 2)),
+        (0.01, (400, 290, 0.2)),
+    ],
+    ids=["down-to-full-size", "over-the-largest", "under-the-smallest"],
+)
+def test_the_middle_of_the_nodes_stays_while_the_scale_changes(
+    page, session, asked, shown
+):
+    """Fails if the scale is taken about another point, or leaves the stage's
+    limits."""
+    _serve(page, session, SMALL, (-300, -200, 1.6))
+
+    _at(page, ids=["a"], k=asked)
+    _near(page, *shown)
+
+    _restore(page)
+    _exact(page, (-300, -200, 1.6))
+
+
+def test_nodes_too_big_for_the_scale_are_centred_smaller(page, session):
+    """Fails if nodes that do not fit are left over the edge of the room."""
+    _serve(page, session, [("t", 0, 0, 1800, 400)])
+
+    _at(page, ids=["t"], k=1)
+
+    _near(page, 28, 257.1, 890 / 1800)
+
+
+@pytest.mark.parametrize(
+    ("width", "k"), [(890.4, 1), (891, 890 / 891)], ids=["half-a-pixel", "a-pixel"]
+)
+def test_half_a_pixel_over_the_room_still_gets_the_scale(page, session, width, k):
+    """Fails if a window sized to the room is shrunk by a rounding error, or a
+    node really too wide is not."""
+    _serve(page, session, [("w1", 500, 300, width, 400)], PANNED)
+
+    _at(page, k=1)
+
+    assert _view(page)[2] == (1 if k == 1 else pytest.approx(k, abs=1e-5))
+
+
+@pytest.mark.parametrize("move", [_drag, _wheel])
+@pytest.mark.parametrize("hold", [True, False], ids=["held", "not-held"])
+def test_hold_keeps_the_loan_through_the_persons_pan_and_zoom(
+    page, session, move, hold
+):
+    """Fails if hold does not keep the first view through a move by hand, stores
+    the borrowed one, or the default no longer gives the view to the person."""
+    _serve(page, session, WINDOW, PANNED)
+    before = dict(zip("xyk", PANNED, strict=True))
+    _at(page, k=1, hold=hold)
+    revealed = _view(page)
+    assert _stored(page) == before
+
+    move(page)
+    theirs = _view(page)
+    assert theirs != pytest.approx(revealed)
+    if hold:
+        assert _stored(page) == before
+    else:
+        assert list(_stored(page).values()) == pytest.approx(theirs, abs=1e-3)
+
+    _restore(page)
+    end = list(PANNED) if hold else theirs
+    assert _view(page) == pytest.approx(end, abs=1e-4)
+    assert list(_stored(page).values()) == pytest.approx(end, abs=1e-3)
+
+
+def test_hold_asked_once_lasts_the_loan_and_no_longer(page, session):
+    """Fails if a later reveal without hold drops it, or the next loan still
+    has it."""
+    _serve(page, session, WINDOW, PANNED)
+    _at(page, k=1, hold=True)
+    _at(page, ids=["a"])
+    _drag(page)
+    _wheel(page)
+    _restore(page)
+    _exact(page, PANNED)
+
+    _at(page, k=1)
+    _drag(page)
+    theirs = _view(page)
+    _restore(page)
+    assert _view(page) == pytest.approx(theirs)
+
+
+def test_a_pan_during_a_held_glide_stops_it_and_keeps_the_way_back(page, session):
+    """Fails if the glide writes over the person's view, or the pan ends a held
+    loan."""
+    _serve(page, session, WINDOW, PANNED, reduced=False)
+    _at(page, k=1, hold=True)
+
+    _drag(page)
+    theirs = _view(page)
+    page.wait_for_timeout(400)
+    assert _view(page) == pytest.approx(theirs)
+
+    _restore(page)
+    page.wait_for_timeout(400)
+    _exact(page, PANNED)
+
+
+def test_hold_ends_when_the_view_is_on_its_way_back(page, session):
+    """Fails if a pan during the glide back keeps the loan: the person's view is
+    then never stored."""
+    _serve(page, session, WINDOW, PANNED, reduced=False)
+    _at(page, k=1, hold=True)
+    page.wait_for_timeout(400)
+
+    _restore(page)
+    _drag(page)
+    theirs = _view(page)
+    page.wait_for_timeout(400)
+    _restore(page)
+    page.wait_for_timeout(400)
+
+    assert _view(page) == pytest.approx(theirs)
+    assert list(_stored(page).values()) == pytest.approx(theirs, abs=1e-3)
+
+
+def test_a_second_reveal_at_a_scale_counts_from_where_the_glide_is_heading(
+    page, session
+):
+    """Fails if it measures from the view on screen, or takes that view as the
+    one to give back."""
+    _serve(page, session, WINDOW, PANNED, reduced=False)
+
+    page.evaluate(
+        """() => { const graph = pjx.graph.get(document.getElementById('g'));
+            const free = { right: 420 };
+            graph.reveal(['w1'], { free: free, pad: 28, k: 1 });
+            graph.reveal(['a'], { free: free, pad: 28, k: 0.5 }); }"""
+    )
+    page.wait_for_timeout(400)
+    _near(page, -2, -27, 0.5)
+
+    _restore(page)
+    page.wait_for_timeout(400)
+    _exact(page, PANNED)
+
+
+def test_a_reveal_without_a_scale_keeps_the_one_shown(page, session):
+    """Fails if a later reveal goes back to the scale from before the loan."""
+    _serve(page, session, WINDOW, PANNED)
+
+    _at(page, k=1)
+    _at(page, ids=["a"])
+
+    assert _view(page)[2] == 1
+    _restore(page)
+    _exact(page, PANNED)
+
+
+@pytest.mark.parametrize(
+    ("ids", "free"),
+    [(["ghost"], RIGHT), (["w1"], {"right": 2000}), (["w1"], RIGHT)],
+    ids=["no-node", "no-room", "hidden"],
+)
+def test_with_nothing_to_show_a_scale_moves_nothing(page, session, ids, free):
+    """Fails if the scale changes, or a loan begins, with no node or no room."""
+    _serve(page, session, WINDOW, PANNED)
+    if ids == ["w1"] and free == RIGHT:
+        page.evaluate("() => { document.getElementById('w1').style.display = 'none'; }")
+
+    _at(page, ids=ids, free=free, k=1, hold=True)
+    _exact(page, PANNED)
+    _drag(page)
+    theirs = _view(page)
+    _restore(page)
+
+    assert _view(page) == pytest.approx(theirs)
+
+
+def test_a_view_already_there_is_still_borrowed(page, session):
+    """Fails if no loan begins when nothing has to move: later pans are then not
+    undone."""
+    _serve(page, session, SMALL)
+
+    _at(page, ids=["a"], k=1, hold=True)
+    assert _view(page) == [0, 0, 1]
+    _drag(page)
+    _restore(page)
+
+    _exact(page, (0, 0, 1))
+
+
+def test_restoring_twice_ends_the_loan_once(page, session):
+    """Fails if a second restore moves again."""
+    _serve(page, session, WINDOW, PANNED, reduced=False)
+    _at(page, k=1, hold=True)
+
+    _restore(page)
+    _restore(page)
+    page.wait_for_timeout(400)
+    _exact(page, PANNED)
+    _drag(page)
+    theirs = _view(page)
+    _restore(page)
+
+    assert _view(page) == pytest.approx(theirs)
+
+
+def test_a_stage_inside_a_revealed_node_keeps_its_view(page, session):
+    """Fails if the outer stage's scale is written to the inner one."""
+    layer = PJXGraphNodes(id="in-nodes", nodes_html=Markup(_node("w1", 10, 10, 50, 50)))
+    inner = str(render(PJXGraph(id="in", nodes=layer), session))
+    _serve(page, session, [("w1", 500, 300, 890, 656, inner)], PANNED)
+    page.wait_for_selector("#in[data-pjx-graph-ready]")
+    read = "() => document.querySelector('#in .pjx-graph__viewport').style.transform"
+    before = page.evaluate(read)
+
+    _at(page, k=1)
+    _near(page, -472, -272, 1)
+
+    assert page.evaluate(read) == before
+
+
+def test_a_scale_and_hold_asked_before_the_first_fit_are_kept(page, session):
+    """Fails if the waiting reveal loses its options."""
+    ask = """pjx.graph.mount(document.getElementById('g')).reveal(['a', 'b'],
+        { free: { right: 420 }, pad: 28, k: 0.5, hold: true });"""
+    html = _unframed(session, False).replace(
+        "</body>", f"<script>{ask}</script></body>"
+    )
+    page.emulate_media(reduced_motion="reduce")
+    page.set_viewport_size({"width": 1800, "height": 900})
+    page.route(URL, lambda route: route.fulfill(body=html, content_type="text/html"))
+    page.goto(URL)
+    page.wait_for_selector("#g[data-pjx-graph-ready]")
+    page.wait_for_timeout(200)
+    assert _view(page)[2] == 0.5
+
+    _drag(page)
+    _restore(page)
+
+    assert _view(page)[2] != 0.5
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        "k: 0",
+        "k: -1",
+        "k: NaN",
+        "k: Infinity",
+        "k: '1'",
+        "k: null",
+        "hold: 'yes'",
+        "hold: 1",
+    ],
+)
+def test_a_wrong_scale_or_hold_throws_and_moves_nothing(page, session, option):
+    """Fails if a wrong value is taken for left out."""
+    _serve(page, session)
+
+    message = page.evaluate(
+        "() => { try { pjx.graph.get(document.getElementById('g'))"
+        f".reveal(['a'], {{ {option} }}); }}"
+        " catch (error) { return error.message; } return ''; }"
+    )
+
+    assert message.startswith("pjx.graph.reveal:")
+    assert _view(page) == [0, 0, 1]
