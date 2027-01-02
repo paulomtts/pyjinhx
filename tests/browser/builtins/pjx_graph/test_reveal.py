@@ -704,7 +704,9 @@ def test_a_scale_and_hold_asked_before_the_first_fit_are_kept(page, session, lat
     ask = f"""const graph = pjx.graph.mount(document.getElementById('g'));
         const room = {{ free: {{ right: 420 }}, pad: 28 }};
         graph.reveal(['a'], {{ ...room, k: 0.5, hold: true }}); {later}"""
-    html = _unframed(session, False).replace("</body>", f"<script>{ask}</script></body>")
+    html = _unframed(session, False).replace(
+        "</body>", f"<script>{ask}</script></body>"
+    )
     page.emulate_media(reduced_motion="reduce")
     page.set_viewport_size({"width": 1800, "height": 900})
     page.route(URL, lambda route: route.fulfill(body=html, content_type="text/html"))
