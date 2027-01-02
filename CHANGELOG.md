@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.27.0 — Reveal at a scale, and hold the way back (2027-01-02)
 
 ### Added
 - `graph.reveal()` takes `k`, the scale to show the nodes at, and `hold: true`, with which a
